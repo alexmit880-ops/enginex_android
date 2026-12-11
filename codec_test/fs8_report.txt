@@ -1,0 +1,5 @@
+tab=True
+seg=True
+chip=True
+row_test_ac3=True
+shots done

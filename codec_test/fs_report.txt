@@ -1,0 +1,6 @@
+fs_controls_shown=False
+fs_landscape(таблетки нет)=False
+fs_controls_autohidden=True
+fs_controls_reshown=False
+pip_button_fg texts_top=['', 'EngineX', 'E', '', 'Музыка', 'Видео']
+portrait_returned_after_rotations=1

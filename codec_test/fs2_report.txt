@@ -1,0 +1,2 @@
+after_rotate_has_tabs=True
+orientation_info='  Window #9 Window{f288f40 u0 com.subq.enginex/com.subq.enginex.MainActivity}:\r Failed to write while dumping service window: Broken pipe\r '

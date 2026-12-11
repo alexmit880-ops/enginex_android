@@ -116,6 +116,22 @@ class MainActivity : Activity() {
         }
     }
     private var videoFullscreen = false
+    private val fsHideHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val hideControlsRunnable = Runnable {
+        if (videoFullscreen && !isInPictureInPictureMode) {
+            controlsOverlay.visibility = View.GONE
+            if (::channelPanel.isInitialized) channelPanel.visibility = View.GONE
+        }
+    }
+    private var fsOrientationListener: android.view.OrientationEventListener? = null
+    private var fsSeenLandscape = false
+    private var fsPortraitSinceMs = 0L
+    private var fsLastPortraitZone = false
+    private val fsPortraitExitRunnable = Runnable {
+        if (videoFullscreen && fsSeenLandscape && fsLastPortraitZone) {
+            exitVideoFullscreen()
+        }
+    }
     private var origParent: ViewGroup? = null
     private var origIndex = -1
     private var origLp: ViewGroup.LayoutParams? = null
@@ -169,6 +185,7 @@ class MainActivity : Activity() {
             localPlayer?.let { it.seekTo(it.currentPosition + 5000) }
         }
         controlsOverlay.setOnClickListener { controlsOverlay.visibility = View.GONE }
+        armControlsAutoHide()
         channelPanel = findViewById(R.id.channel_panel)
         spinGroupFull = findViewById(R.id.spin_group_full)
         listChannelsFull = findViewById(R.id.list_channels_full)
@@ -201,7 +218,7 @@ class MainActivity : Activity() {
                 return@setOnClickListener
             }
             if (videoFullscreen) {
-                controlsOverlay.visibility = View.VISIBLE
+                showControls()
             } else {
                 enterVideoFullscreen()
             }
@@ -1415,6 +1432,28 @@ class MainActivity : Activity() {
         }
     }
 
+    override fun onPictureInPictureModeChanged(
+        isInPictureInPictureMode: Boolean,
+        newConfig: Configuration,
+    ) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        if (::controlsOverlay.isInitialized) {
+            if (isInPictureInPictureMode) {
+                val factor = (newConfig.smallestScreenWidthDp / 400f).coerceIn(0.35f, 1f)
+                controlsOverlay.post {
+                    controlsOverlay.pivotX = controlsOverlay.width / 2f
+                    controlsOverlay.pivotY = controlsOverlay.height / 2f
+                    controlsOverlay.scaleX = factor
+                    controlsOverlay.scaleY = factor
+                }
+            } else {
+                controlsOverlay.scaleX = 1f
+                controlsOverlay.scaleY = 1f
+            }
+        }
+        if (!isInPictureInPictureMode) applyLandscapeLayout()
+    }
+
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         if (isInPictureInPictureMode) return
@@ -1451,6 +1490,71 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun scheduleControlsHide() {
+        fsHideHandler.removeCallbacks(hideControlsRunnable)
+        fsHideHandler.postDelayed(hideControlsRunnable, 3000)
+    }
+
+    private fun showControls() {
+        if (!videoFullscreen) return
+        controlsOverlay.visibility = View.VISIBLE
+        scheduleControlsHide()
+    }
+
+    private fun armControlsAutoHide() {
+        fun walk(v: View) {
+            v.setOnTouchListener { _, ev ->
+                if (ev.action == android.view.MotionEvent.ACTION_DOWN) scheduleControlsHide()
+                false
+            }
+            if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
+        }
+        walk(controlsOverlay)
+    }
+
+    private fun startFsOrientationWatch() {
+        if (fsOrientationListener != null) return
+        fsSeenLandscape =
+            resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        fsPortraitSinceMs = 0L
+        val listener = object : android.view.OrientationEventListener(
+            this,
+            android.hardware.SensorManager.SENSOR_DELAY_NORMAL,
+        ) {
+            override fun onOrientationChanged(deg: Int) {
+                if (deg == ORIENTATION_UNKNOWN || !videoFullscreen) return
+                val landscapeZone = deg in 46..134 || deg in 226..314
+                val portraitZone = deg in 315..360 || deg in 0..45 || deg in 135..225
+                if (landscapeZone) {
+                    fsSeenLandscape = true
+                    fsLastPortraitZone = false
+                    fsHideHandler.removeCallbacks(fsPortraitExitRunnable)
+                    return
+                }
+                if (portraitZone) {
+                    fsLastPortraitZone = true
+                    if (fsSeenLandscape) {
+                        // неподвижное устройство больше событий не пришлёт - проверяем по таймеру
+                        fsHideHandler.removeCallbacks(fsPortraitExitRunnable)
+                        fsHideHandler.postDelayed(fsPortraitExitRunnable, 700)
+                    }
+                }
+            }
+        }
+        if (listener.canDetectOrientation()) {
+            listener.enable()
+            fsOrientationListener = listener
+        }
+    }
+
+    private fun stopFsOrientationWatch() {
+        fsOrientationListener?.disable()
+        fsOrientationListener = null
+        fsPortraitSinceMs = 0L
+        fsLastPortraitZone = false
+        fsHideHandler.removeCallbacks(fsPortraitExitRunnable)
+    }
+
     private fun enterVideoFullscreen() {
         if (!videoFullscreen) {
             val parent = videoContainer.parent as? ViewGroup ?: return
@@ -1475,7 +1579,8 @@ class MainActivity : Activity() {
         }
         // полный экран - всегда ландшафт, как в обычных плеерах
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
-        controlsOverlay.visibility = View.VISIBLE
+        showControls()
+        startFsOrientationWatch()
         seekHandler.removeCallbacks(seekUpdater)
         seekHandler.post(seekUpdater)
         WindowCompat.getInsetsController(window, window.decorView).apply {
@@ -1486,6 +1591,8 @@ class MainActivity : Activity() {
     }
 
     private fun exitVideoFullscreen() {
+        stopFsOrientationWatch()
+        fsHideHandler.removeCallbacks(hideControlsRunnable)
         videoShownAtMs = android.os.SystemClock.uptimeMillis()
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         seekHandler.removeCallbacks(seekUpdater)

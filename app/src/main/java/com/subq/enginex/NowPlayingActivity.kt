@@ -8,6 +8,14 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.ListView
+import android.widget.BaseAdapter
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.Toast
+import android.app.AlertDialog
 import android.widget.ImageView
 import android.widget.SeekBar
 import android.widget.TextView
@@ -29,6 +37,15 @@ class NowPlayingActivity : Activity() {
     private lateinit var tvCur: TextView
     private lateinit var tvDur: TextView
     private lateinit var btnPlay: Button
+    private lateinit var lvQueue: ListView
+    private lateinit var btnShuffle: Button
+    private lateinit var btnRepeat: Button
+    private lateinit var btnFav: Button
+    private lateinit var btnQueue: Button
+    private lateinit var queueSection: View
+    private lateinit var rowTimes: View
+    private var queueOpen = false
+    private var queueItems: List<androidx.media3.common.MediaItem> = emptyList()
 
     private val handler = Handler(Looper.getMainLooper())
     private var seekDragging = false
@@ -52,6 +69,10 @@ class NowPlayingActivity : Activity() {
         override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) {
             // mediaMetadata сессии отстаёт на один трек - берём метаданные из события перехода
             refreshMeta(mediaItem?.mediaMetadata)
+            if (queueOpen) {
+                refreshQueue()
+                updateQueueButtons()
+            }
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -77,6 +98,41 @@ class NowPlayingActivity : Activity() {
         tvCur = findViewById(R.id.tv_np_cur)
         tvDur = findViewById(R.id.tv_np_dur)
         btnPlay = findViewById(R.id.btn_np_play)
+        lvQueue = findViewById(R.id.lv_queue)
+        btnShuffle = findViewById(R.id.btn_shuffle)
+        btnRepeat = findViewById(R.id.btn_repeat)
+        btnFav = findViewById(R.id.btn_fav)
+        btnQueue = findViewById(R.id.btn_np_queue)
+        queueSection = findViewById(R.id.queue_section)
+        rowTimes = findViewById(R.id.row_np_times)
+        lvQueue.adapter = QueueAdapter()
+        lvQueue.setOnItemClickListener { _, _, position, _ ->
+            val c = controller ?: return@setOnItemClickListener
+            if (position in 0 until c.mediaItemCount) {
+                c.seekTo(position, 0L)
+                c.play()
+            }
+        }
+        btnQueue.setOnClickListener { toggleQueue() }
+        btnShuffle.setOnClickListener {
+            val c = controller ?: return@setOnClickListener
+            c.setShuffleModeEnabled(!c.shuffleModeEnabled)
+            updateQueueButtons()
+            refreshQueue()
+        }
+        btnRepeat.setOnClickListener {
+            val c = controller ?: return@setOnClickListener
+            c.setRepeatMode(
+                when (c.repeatMode) {
+                    Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+                    Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+                    else -> Player.REPEAT_MODE_OFF
+                }
+            )
+            updateQueueButtons()
+        }
+        btnFav.setOnClickListener { toggleCurrentFavorite() }
+        findViewById<Button>(R.id.btn_lyrics).setOnClickListener { showLyrics() }
 
         findViewById<Button>(R.id.btn_np_close).setOnClickListener { finish() }
         findViewById<Button>(R.id.btn_np_prev).setOnClickListener {
@@ -127,6 +183,154 @@ class NowPlayingActivity : Activity() {
             },
             MoreExecutors.directExecutor(),
         )
+    }
+
+    private inner class QueueAdapter : BaseAdapter() {
+        override fun getCount(): Int = queueItems.size
+        override fun getItem(position: Int): androidx.media3.common.MediaItem = queueItems[position]
+        override fun getItemId(position: Int): Long = position.toLong()
+        override fun getView(position: Int, convertView: View?, parent: ViewGroup?): View {
+            val row = (convertView as? LinearLayout) ?: LinearLayout(this@NowPlayingActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                val d = resources.displayMetrics.density
+                setPadding((14 * d).toInt(), (10 * d).toInt(), (14 * d).toInt(), (10 * d).toInt())
+            }
+            row.removeAllViews()
+            val item = queueItems[position]
+            val meta = item.mediaMetadata
+            val current = position == controller?.currentMediaItemIndex
+            row.addView(TextView(this@NowPlayingActivity).apply {
+                text = (if (current) "▶ " else "") +
+                    meta.title?.toString().orEmpty().ifBlank { "Без названия" }
+                setTextColor(if (current) 0xFFFB7185.toInt() else 0xFFFFFFFF.toInt())
+                textSize = 15f
+                maxLines = 1
+                setSingleLine(true)
+            })
+            val artist = meta.artist?.toString().orEmpty()
+            if (artist.isNotBlank()) {
+                row.addView(TextView(this@NowPlayingActivity).apply {
+                    text = artist
+                    setTextColor(0xFF9AA0A6.toInt())
+                    textSize = 12f
+                    maxLines = 1
+                    setSingleLine(true)
+                })
+            }
+            return row
+        }
+    }
+
+    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
+
+    private fun toggleQueue() {
+        queueOpen = !queueOpen
+        queueSection.visibility = if (queueOpen) View.VISIBLE else View.GONE
+        btnQueue.text = if (queueOpen) "⌄ Свернуть" else "☰ Очередь"
+        val lp = ivArt.layoutParams as LinearLayout.LayoutParams
+        if (queueOpen) {
+            lp.width = dp(72); lp.height = dp(72)
+            lp.gravity = Gravity.START
+            lp.topMargin = dp(16)
+            tvTitle.gravity = Gravity.START
+            tvArtist.gravity = Gravity.START
+            seekBar.visibility = View.GONE
+            rowTimes.visibility = View.GONE
+            refreshQueue()
+            updateQueueButtons()
+        } else {
+            lp.width = dp(300); lp.height = dp(300)
+            lp.gravity = Gravity.CENTER_HORIZONTAL
+            lp.topMargin = dp(28)
+            tvTitle.gravity = Gravity.CENTER
+            tvArtist.gravity = Gravity.CENTER
+            seekBar.visibility = View.VISIBLE
+            rowTimes.visibility = View.VISIBLE
+        }
+        ivArt.layoutParams = lp
+        ivArt.requestLayout()
+    }
+
+    private fun refreshQueue() {
+        val c = controller ?: return
+        queueItems = (0 until c.mediaItemCount).mapNotNull {
+            runCatching { c.getMediaItemAt(it) }.getOrNull()
+        }
+        (lvQueue.adapter as? QueueAdapter)?.notifyDataSetChanged()
+        lvQueue.setSelection(c.currentMediaItemIndex.coerceAtLeast(0))
+    }
+
+    private fun updateQueueButtons() {
+        val c = controller ?: return
+        val accent = 0xFFFB7185.toInt()
+        val grey = 0xFF9AA0A6.toInt()
+        btnShuffle.setTextColor(if (c.shuffleModeEnabled) accent else grey)
+        btnRepeat.text = when (c.repeatMode) {
+            Player.REPEAT_MODE_ONE -> "🔁 1"
+            Player.REPEAT_MODE_ALL -> "🔁 Все"
+            else -> "🔁 Повтор"
+        }
+        btnRepeat.setTextColor(if (c.repeatMode != Player.REPEAT_MODE_OFF) accent else grey)
+        val fav = c.currentMediaItem?.mediaId?.let { Catalog.isFavorite(it) } == true
+        btnFav.text = if (fav) "❤️ Нравится" else "🤍 Нравится"
+        btnFav.setTextColor(if (fav) accent else grey)
+    }
+
+    private fun toggleCurrentFavorite() {
+        val c = controller ?: return
+        val item = c.currentMediaItem ?: return
+        val meta = item.mediaMetadata
+        val url = item.localConfiguration?.uri?.toString().orEmpty()
+        if (url.isEmpty()) {
+            Toast.makeText(this, "Недоступно для этого источника", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val st = Station(
+            item.mediaId,
+            meta.title?.toString().orEmpty(),
+            meta.artist?.toString().orEmpty(),
+            url,
+            meta.artworkUri?.toString(),
+        )
+        Catalog.toggleFavorite(st)
+        updateQueueButtons()
+    }
+
+    private fun showLyrics() {
+        val c = controller ?: return
+        val meta = c.currentMediaItem?.mediaMetadata ?: return
+        val title = meta.title?.toString().orEmpty()
+        val artist = meta.artist?.toString().orEmpty()
+        val durSec = if (c.duration > 0) c.duration / 1000 else 0
+        Thread {
+            var text = ""
+            try {
+                val q = java.net.URLEncoder.encode(title, "UTF-8")
+                val a = java.net.URLEncoder.encode(artist, "UTF-8")
+                val urlStr = "https://lrclib.net/api/get?track_name=$q&artist_name=$a" +
+                    if (durSec > 0) "&duration=$durSec" else ""
+                val conn = (java.net.URL(urlStr).openConnection() as java.net.HttpURLConnection).apply {
+                    connectTimeout = 10000; readTimeout = 15000
+                    setRequestProperty("User-Agent", "EngineXPlayer/1.0")
+                }
+                val body = conn.inputStream.bufferedReader().readText()
+                val obj = org.json.JSONObject(body)
+                var synced = obj.optString("syncedLyrics")
+                synced = synced.replace(Regex("\\[\\d+:\\d+(\\.\\d+)?]"), "")
+                    .replace(Regex("(?m)^\\[offset:.*]$"), "").trim()
+                text = synced.ifBlank { obj.optString("plainLyrics").trim() }
+            } catch (e: Exception) {
+                text = ""
+            }
+            val shown = text.ifBlank { "Текст не найден" }
+            runOnUiThread {
+                AlertDialog.Builder(this)
+                    .setTitle(title.ifBlank { "Текст песни" })
+                    .setMessage(shown)
+                    .setPositiveButton("Закрыть", null)
+                    .show()
+            }
+        }.start()
     }
 
     private fun placeholderFor(title: String): android.graphics.drawable.GradientDrawable {

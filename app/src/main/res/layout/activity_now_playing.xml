@@ -55,6 +55,74 @@
         android:textColor="#9aa0a6"
         android:textSize="15sp" />
 
+    <LinearLayout
+        android:id="@+id/queue_section"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:layout_marginTop="16dp"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btn_shuffle"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_glass_btn"
+                android:text="🔀 Шаффл"
+                android:textColor="#9aa0a6"
+                android:textSize="12sp" />
+
+            <Button
+                android:id="@+id/btn_repeat"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_marginStart="8dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_glass_btn"
+                android:text="🔁 Повтор"
+                android:textColor="#9aa0a6"
+                android:textSize="12sp" />
+
+            <Button
+                android:id="@+id/btn_fav"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_marginStart="8dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_glass_btn"
+                android:text="🤍 Нравится"
+                android:textColor="#9aa0a6"
+                android:textSize="12sp" />
+
+            <Button
+                android:id="@+id/btn_lyrics"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_marginStart="8dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_glass_btn"
+                android:text="📝 Текст"
+                android:textColor="#9aa0a6"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <ListView
+            android:id="@+id/lv_queue"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:layout_marginTop="12dp"
+            android:divider="#2A2A2A"
+            android:dividerHeight="1dp" />
+    </LinearLayout>
+
     <SeekBar
         android:id="@+id/seek_np"
         android:layout_width="match_parent"
@@ -62,6 +130,7 @@
         android:layout_marginTop="28dp" />
 
     <LinearLayout
+        android:id="@+id/row_np_times"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal">
@@ -148,6 +217,26 @@
             android:layout_height="wrap_content"
             android:text="🔊"
             android:textSize="16sp" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:gravity="end"
+        android:orientation="horizontal">
+
+        <Button
+            android:id="@+id/btn_np_queue"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_glass_btn"
+            android:minWidth="0dp"
+            android:paddingLeft="16dp"
+            android:paddingRight="16dp"
+            android:text="☰ Очередь"
+            android:textColor="#ffffff"
+            android:textSize="12sp" />
     </LinearLayout>
 
 </LinearLayout>

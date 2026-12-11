@@ -175,6 +175,10 @@ class MainActivity : Activity() {
             if (idx >= 0) playWithVideo(st, direct, idx)
         }
         playerView.setOnClickListener {
+            // тап по строке списка мог "протечь" во вновь появившееся видео - сразу в ФС не уходим
+            if (android.os.SystemClock.uptimeMillis() - videoShownAtMs < 900) {
+                return@setOnClickListener
+            }
             if (videoFullscreen) {
                 controlsOverlay.visibility = View.VISIBLE
             } else {
@@ -653,6 +657,8 @@ class MainActivity : Activity() {
         )
     }
 
+    private var videoShownAtMs: Long = 0
+
     private fun playWithVideo(st: Station, playlist: List<Station>, index: Int) {
         hideKeyboard()
         btnChannels.visibility =
@@ -664,6 +670,7 @@ class MainActivity : Activity() {
         }
         controller?.stop()
         videoContainer.visibility = View.VISIBLE
+        videoShownAtMs = android.os.SystemClock.uptimeMillis()
         playerView.player = lp
         lp.setMediaItems(playlist.map { it.toMediaItem() }, index, 0)
         lp.prepare()
@@ -980,7 +987,9 @@ class MainActivity : Activity() {
         if (isInPictureInPictureMode) return
         applyLandscapeLayout()
         val landscape = newConfig.orientation == Configuration.ORIENTATION_LANDSCAPE
-        if (landscape && videoContainer.visibility == View.VISIBLE) {
+        if (landscape && videoContainer.visibility == View.VISIBLE &&
+            android.os.SystemClock.uptimeMillis() - videoShownAtMs >= 900
+        ) {
             val wasFullscreen = videoFullscreen
             enterVideoFullscreen()
             if (videoFullscreen && !wasFullscreen) {
@@ -1039,6 +1048,7 @@ class MainActivity : Activity() {
     }
 
     private fun exitVideoFullscreen() {
+        videoShownAtMs = android.os.SystemClock.uptimeMillis()
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         seekHandler.removeCallbacks(seekUpdater)
         val contentRoot = findViewById<ViewGroup>(android.R.id.content)

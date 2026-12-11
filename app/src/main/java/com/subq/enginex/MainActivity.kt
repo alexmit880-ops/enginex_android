@@ -22,6 +22,9 @@ import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.graphics.Outline
+import android.util.TypedValue
+import android.view.ViewOutlineProvider
 import android.view.inputmethod.EditorInfo
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
@@ -142,6 +145,7 @@ class MainActivity : Activity() {
         featuredRow = findViewById(R.id.featured_row)
         tvNow = findViewById(R.id.tv_now)
         ivNow = findViewById(R.id.iv_now)
+        roundArt(ivNow)
         sectionTitle = findViewById(R.id.section_title)
         playerView = findViewById(R.id.player_view)
         localPlayer = ExoPlayer.Builder(this).build()
@@ -437,7 +441,7 @@ class MainActivity : Activity() {
                         }
                     }
                 })
-                status.text = "Подключено к плееру. Долгий тап — в избранное."
+                refreshList() // статус по режиму, а не служебное сообщение
             },
             MoreExecutors.directExecutor(),
         )
@@ -1122,6 +1126,7 @@ class MainActivity : Activity() {
             view.findViewById<TextView>(R.id.tv_title).text = st.title
             view.findViewById<TextView>(R.id.tv_sub).text = st.subtitle
             val iv = view.findViewById<ImageView>(R.id.iv_art)
+            roundArt(iv)
             val art = st.artworkUrl
             if (!art.isNullOrBlank()) {
                 iv.setBackgroundColor(Color.TRANSPARENT)
@@ -1131,6 +1136,18 @@ class MainActivity : Activity() {
                 iv.setBackgroundColor(Color.parseColor(paletteColor(st.title)))
             }
             return view
+        }
+    }
+
+    private fun roundArt(v: ImageView) {
+        v.clipToOutline = true
+        v.outlineProvider = object : ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: Outline) {
+                val r = TypedValue.applyDimension(
+                    TypedValue.COMPLEX_UNIT_DIP, 10f, resources.displayMetrics
+                )
+                outline.setRoundRect(0, 0, view.width, view.height, r)
+            }
         }
     }
 
@@ -1361,7 +1378,9 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        if (controller?.playbackState == androidx.media3.common.Player.STATE_IDLE) {
+        if (controller?.playbackState == androidx.media3.common.Player.STATE_IDLE &&
+            tvNow.text != "Ничего не играет"
+        ) {
             tvNow.text = "Остановлено"
         }
     }

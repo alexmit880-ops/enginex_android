@@ -59,6 +59,14 @@ class NowPlayingActivity : Activity() {
                     seekBar.progress = c.currentPosition.toInt()
                     tvCur.text = formatTime(c.currentPosition)
                     tvDur.text = formatTime(dur)
+                    if (!queueOpen) {
+                        seekBar.visibility = View.VISIBLE
+                        rowTimes.visibility = View.VISIBLE
+                    }
+                } else if (!queueOpen) {
+                    // прямой эфир: длительности нет - сикбар не нужен
+                    seekBar.visibility = View.GONE
+                    rowTimes.visibility = View.GONE
                 }
             }
             handler.postDelayed(this, 500)
@@ -257,8 +265,9 @@ class NowPlayingActivity : Activity() {
             lp.topMargin = dp(28)
             tvTitle.gravity = Gravity.CENTER
             tvArtist.gravity = Gravity.CENTER
-            seekBar.visibility = View.VISIBLE
-            rowTimes.visibility = View.VISIBLE
+            val live = (controller?.duration ?: 0L) <= 0
+            seekBar.visibility = if (live) View.GONE else View.VISIBLE
+            rowTimes.visibility = if (live) View.GONE else View.VISIBLE
         }
         ivArt.layoutParams = lp
         ivArt.requestLayout()

@@ -311,6 +311,12 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
+            android:layout_marginEnd="8dp"
+            android:background="@drawable/bg_glass_btn"
+            android:paddingLeft="14dp"
+            android:paddingRight="14dp"
+            android:paddingTop="10dp"
+            android:paddingBottom="10dp"
             android:hint="Поиск на Rutube"
             android:imeOptions="actionSearch"
             android:singleLine="true"
@@ -689,7 +695,9 @@
             android:background="@null"
             android:text="⌂\nГлавная"
             android:textColor="#9aa0a6"
-            android:textSize="10sp" />
+            android:maxLines="2"
+            android:ellipsize="end"
+            android:textSize="9sp" />
 
         <Button
             android:id="@+id/btn_tab_radio"
@@ -699,7 +707,9 @@
             android:background="@null"
             android:text="◉\nРадио"
             android:textColor="#9aa0a6"
-            android:textSize="10sp" />
+            android:maxLines="2"
+            android:ellipsize="end"
+            android:textSize="9sp" />
 
         <Button
             android:id="@+id/btn_tab_library"
@@ -709,7 +719,9 @@
             android:background="@null"
             android:text="♫\nМедиатека"
             android:textColor="#9aa0a6"
-            android:textSize="10sp" />
+            android:maxLines="2"
+            android:ellipsize="end"
+            android:textSize="9sp" />
 
         <Button
             android:id="@+id/btn_tab_iptv"
@@ -719,7 +731,9 @@
             android:background="@null"
             android:text="▣\nIPTV"
             android:textColor="#9aa0a6"
-            android:textSize="10sp" />
+            android:maxLines="2"
+            android:ellipsize="end"
+            android:textSize="9sp" />
 
         <Button
             android:id="@+id/btn_tab_youtube"
@@ -729,7 +743,9 @@
             android:background="@null"
             android:text="▶\nRutube"
             android:textColor="#9aa0a6"
-            android:textSize="10sp" />
+            android:maxLines="2"
+            android:ellipsize="end"
+            android:textSize="9sp" />
 
         <Button
             android:id="@+id/btn_tab_favs"
@@ -739,7 +755,9 @@
             android:background="@null"
             android:text="♥\nИзбранное"
             android:textColor="#9aa0a6"
-            android:textSize="10sp" />
+            android:maxLines="2"
+            android:ellipsize="end"
+            android:textSize="9sp" />
     </LinearLayout>
 
 </LinearLayout>

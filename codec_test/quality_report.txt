@@ -1,0 +1,5 @@
+FAIL папки видео: чип 'Все папки'=False, папка CodecTest=True
+PASS test_ac3: YAVG=70.0 PSNR(кадры)=21.970506 ошибок=0
+PASS test_dts: YAVG=70.0 PSNR(кадры)=22.243098 ошибок=0
+FAIL test_flv: YAVG=70.0 PSNR(кадры)=21.978897 ошибок=6 | 12-11 20:55:17.358 18981 21792 E ExoPlayerImplInternal: Playback error
+INFO IPTV: 'каналов: 4969', 8 свайпов за 5.3с (скриншот iptv_scroll.png - видна полоса)

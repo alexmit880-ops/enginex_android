@@ -155,6 +155,21 @@
     </LinearLayout>
 
     <HorizontalScrollView
+        android:id="@+id/row_video_folders"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:scrollbars="none"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:id="@+id/row_video_folders_inner"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal" />
+    </HorizontalScrollView>
+
+    <HorizontalScrollView
         android:id="@+id/row_lib_tabs"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -578,7 +593,13 @@
                     android:layout_weight="1"
                     android:layout_marginTop="8dp"
                     android:divider="#2a2a2a"
-                    android:dividerHeight="1dp" />
+                    android:dividerHeight="1dp"
+                    android:fastScrollEnabled="true"
+                    android:scrollbarThumbVertical="@drawable/bg_scrollbar_thumb"
+                    android:scrollbarTrackVertical="@drawable/bg_scrollbar_track"
+                    android:scrollbarStyle="outsideOverlay"
+                    android:scrollbarSize="10dp"
+                    android:scrollbars="vertical" />
             </LinearLayout>
         </FrameLayout>
     </FrameLayout>
@@ -606,7 +627,13 @@
         android:layout_weight="1"
         android:layout_marginTop="6dp"
         android:divider="#212121"
-        android:dividerHeight="1dp" />
+        android:dividerHeight="1dp"
+        android:fastScrollEnabled="true"
+        android:scrollbarThumbVertical="@drawable/bg_scrollbar_thumb"
+        android:scrollbarTrackVertical="@drawable/bg_scrollbar_track"
+        android:scrollbarStyle="outsideOverlay"
+        android:scrollbarSize="10dp"
+        android:scrollbars="vertical" />
 
     <LinearLayout
         android:id="@+id/row_nowplay"

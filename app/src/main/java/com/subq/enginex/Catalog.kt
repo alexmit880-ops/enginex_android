@@ -20,6 +20,7 @@ data class Station(
     val subtitle: String,
     val streamUrl: String,
     val artworkUrl: String?,
+    val folder: String = "",
 ) {
     override fun toString(): String =
         if (subtitle.isEmpty()) title else "$title · $subtitle"
@@ -375,6 +376,7 @@ object Catalog {
                             subtitle = sub,
                             streamUrl = ContentUris.withAppendedId(uri, vid).toString(),
                             artworkUrl = thumbUri.toString(),
+                            folder = bucket.ifBlank { "Без папки" },
                         )
                     )
                 }
@@ -386,6 +388,12 @@ object Catalog {
         android.util.Log.e("EngineXLocal", "local videos: ${out.size}")
         return out
     }
+
+    fun videoFolders(): List<Pair<String, Int>> =
+        localVideos.groupBy { it.folder.ifBlank { "Без папки" } }
+            .entries
+            .sortedByDescending { it.value.size }
+            .map { it.key to it.value.size }
 
     // ---------------- Локальные песни (MediaStore) ----------------
 

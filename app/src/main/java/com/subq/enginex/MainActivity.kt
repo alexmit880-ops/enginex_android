@@ -60,6 +60,7 @@ class MainActivity : Activity() {
     private var controller: MediaController? = null
     private var mode = Mode.HOME
     private var libraryVideo = false
+    private var videoFolder: String? = null // null = все папки (сегмент Видео)
     private var libTab = 0 // 0 песни, 1 артисты, 2 папки, 3 плейлисты, 4 загруженные, 5 подборки
     private var libSort = 0 // 0 название, 1 артист, 2 альбом, 3 папка
     private var libGroupKind = 0 // 0 нет, 1 артист, 2 папка, 3 плейлист, 4 подборка
@@ -520,6 +521,8 @@ class MainActivity : Activity() {
         val showLibTabs = mode == Mode.LIBRARY && !libraryVideo
         findViewById<View>(R.id.row_lib_tabs).visibility =
             if (showLibTabs) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.row_video_folders).visibility =
+            if (mode == Mode.LIBRARY && libraryVideo) View.VISIBLE else View.GONE
         findViewById<View>(R.id.ed_lib_search).visibility =
             if (showLibTabs) View.VISIBLE else View.GONE
         styleLibTabs()
@@ -543,6 +546,40 @@ class MainActivity : Activity() {
         }
         val sortNames = listOf("По названию", "По артисту", "По альбому", "По папке")
         findViewById<Button>(R.id.btn_lib_sort).text = "⇅ " + sortNames[libSort]
+    }
+
+    private fun refreshVideoFolderChips() {
+        val row = findViewById<LinearLayout>(R.id.row_video_folders_inner) ?: return
+        row.removeAllViews()
+        val dp = resources.displayMetrics.density
+        fun chip(label: String, selected: Boolean, onClick: () -> Unit) {
+            row.addView(Button(this).apply {
+                text = label
+                isAllCaps = false
+                textSize = 12f
+                minWidth = 0
+                setTextColor(if (selected) 0xFFFFFFFF.toInt() else 0xFF9AA0A6.toInt())
+                setBackgroundResource(
+                    if (selected) R.drawable.bg_chip_selected else R.drawable.bg_glass_btn
+                )
+                setPadding((12 * dp).toInt(), (8 * dp).toInt(), (12 * dp).toInt(), (8 * dp).toInt())
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                ).apply { marginEnd = (8 * dp).toInt() }
+                setOnClickListener { onClick() }
+            })
+        }
+        chip("Все папки (${Catalog.localVideos.size})", videoFolder == null) {
+            videoFolder = null
+            refreshList()
+        }
+        for ((name, count) in Catalog.videoFolders()) {
+            chip("$name · $count", videoFolder == name) {
+                videoFolder = name
+                refreshList()
+            }
+        }
     }
 
     private fun sortedSongs(list: List<Station>): List<Station> = when (libSort) {
@@ -748,7 +785,9 @@ class MainActivity : Activity() {
         items = when (mode) {
             Mode.HOME -> Catalog.somaFm + Catalog.radioTop
             Mode.RADIO -> Catalog.somaFm + Catalog.radioTop
-            Mode.LIBRARY -> if (libraryVideo) Catalog.localVideos else libraryMusicItems()
+            Mode.LIBRARY -> if (libraryVideo) Catalog.localVideos.filter {
+                videoFolder == null || it.folder.ifBlank { "Без папки" } == videoFolder
+            } else libraryMusicItems()
             Mode.IPTV -> {
                 val groups = Catalog.iptvGroups()
                 val spinAdapter = ArrayAdapter(
@@ -770,13 +809,16 @@ class MainActivity : Activity() {
         gvCollections.visibility = if (showGrid) View.VISIBLE else View.GONE
         listView.visibility = if (showGrid) View.GONE else View.VISIBLE
         if (showGrid) refreshCollectionsGrid()
+        if (mode == Mode.LIBRARY && libraryVideo) refreshVideoFolderChips()
         stationAdapter.notifyDataSetChanged()
         if (mode == Mode.HOME) refreshFeatured()
         status.text = when (mode) {
             Mode.HOME -> "Станций: ${items.size} — тап = играть, долгий тап = избранное"
             Mode.RADIO -> "Станций: ${items.size} — тап = играть, долгий тап = избранное"
             Mode.LIBRARY -> if (libraryVideo) {
-                if (items.isEmpty()) "Нет локального видео (или нет доступа)" else "Видео: ${items.size}"
+                if (items.isEmpty()) "Нет локального видео (или нет доступа)"
+                else if (videoFolder != null) "Видео · $videoFolder: ${items.size}"
+                else "Видео: ${items.size} (папок: ${Catalog.videoFolders().size})"
             } else {
                 if (libTab == 5 && libGroupKind == 0) {
                     if (filteredCollections.isEmpty()) "Загружаю подборки…" else "Подборок: ${filteredCollections.size}"
@@ -1116,22 +1158,36 @@ class MainActivity : Activity() {
 
     // ---------------- адаптер списка с миниатюрами ----------------
 
+    private class RowHolder(val title: TextView, val sub: TextView, val art: ImageView)
+
     private inner class StationAdapter : BaseAdapter() {
         override fun getCount(): Int = items.size
         override fun getItem(position: Int): Station = items[position]
         override fun getItemId(position: Int): Long = position.toLong()
 
         override fun getView(position: Int, convertView: View?, parent: ViewGroup?): View {
-            val view = convertView ?: layoutInflater.inflate(
-                R.layout.row_station, parent, false
-            )
+            val holder: RowHolder
+            val view: View
+            if (convertView == null) {
+                view = layoutInflater.inflate(R.layout.row_station, parent, false)
+                holder = RowHolder(
+                    view.findViewById(R.id.tv_title),
+                    view.findViewById(R.id.tv_sub),
+                    view.findViewById(R.id.iv_art),
+                )
+                view.tag = holder
+                roundArt(holder.art)
+            } else {
+                view = convertView
+                holder = convertView.tag as RowHolder
+            }
             val st = items[position]
-            view.findViewById<TextView>(R.id.tv_title).text = st.title
-            view.findViewById<TextView>(R.id.tv_sub).text = st.subtitle
-            val iv = view.findViewById<ImageView>(R.id.iv_art)
-            roundArt(iv)
+            holder.title.text = st.title
+            holder.sub.text = st.subtitle
+            val iv = holder.art
             val art = st.artworkUrl
-            if (!art.isNullOrBlank()) {
+            // IPTV: логотипы не грузим - медленные/битые URL тормозят скролл
+            if (!st.id.startsWith("iptv:") && !art.isNullOrBlank()) {
                 iv.setBackgroundColor(Color.TRANSPARENT)
                 iv.load(art) { crossfade(true) }
             } else {

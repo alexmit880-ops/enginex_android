@@ -12,3 +12,15 @@ wrap_log*.txt
 /logcat_dump*.txt
 /test_report*.txt
 /iptv_seed.json
+/codec_test/shots/
+codec_test/*.mkv
+codec_test/*.mp4
+codec_test/*.webm
+codec_test/*.flv
+codec_test/*.mpg
+codec_test/*.avi
+codec_test/*.wmv
+codec_test/qrun*_out.txt
+codec_test/ui_*.xml
+codec_test/*_texts.txt
+codec_test/dbg.txt

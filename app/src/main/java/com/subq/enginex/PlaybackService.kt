@@ -123,19 +123,33 @@ class PlaybackService : MediaLibraryService() {
                 return super.onSetMediaItems(session, controller, mediaItems, startIndex, startPositionMs)
             }
             val task = Callable {
-                val resolved = mediaItems.map { item ->
-                    if (!Catalog.isRemoteId(item.mediaId)) {
-                        item
-                    } else {
-                        val url = Catalog.resolveRemoteAudio(item.mediaId)
-                        if (url != null) {
-                            item.buildUpon().setUri(url).build()
+                val pool = Executors.newFixedThreadPool(4)
+                try {
+                    val futures = mediaItems.map { item ->
+                        if (!Catalog.isRemoteId(item.mediaId)) {
+                            Futures.immediateFuture(item)
                         } else {
-                            item
+                            pool.submit<MediaItem> {
+                                val url = Catalog.resolveRemoteAudio(item.mediaId)
+                                if (url != null) item.buildUpon().setUri(url).build() else item
+                            }
                         }
                     }
+                    val resolved = mediaItems.mapIndexed { idx, item ->
+                        if (!Catalog.isRemoteId(item.mediaId)) {
+                            item
+                        } else {
+                            try {
+                                futures[idx].get(35, java.util.concurrent.TimeUnit.SECONDS)
+                            } catch (e: Exception) {
+                                item
+                            }
+                        }
+                    }
+                    MediaSession.MediaItemsWithStartPosition(resolved, startIndex, startPositionMs)
+                } finally {
+                    pool.shutdown()
                 }
-                MediaSession.MediaItemsWithStartPosition(resolved, startIndex, startPositionMs)
             }
             return Futures.submit(task, executor)
         }

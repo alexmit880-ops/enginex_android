@@ -775,6 +775,18 @@
             android:textSize="9sp" />
 
         <Button
+            android:id="@+id/btn_tab_rutube"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:background="@null"
+            android:text="▷\nRutube"
+            android:textColor="#9aa0a6"
+            android:maxLines="2"
+            android:ellipsize="end"
+            android:textSize="9sp" />
+
+        <Button
             android:id="@+id/btn_tab_wave"
             android:layout_width="0dp"
             android:layout_height="wrap_content"

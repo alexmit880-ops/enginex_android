@@ -34,6 +34,7 @@ dependencies {
     implementation(libs.media3.session)
     implementation(libs.media3.common)
     implementation("io.coil-kt:coil:2.7.0")
+    implementation("org.videolan.android:libvlc-all:3.7.8")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.github.TeamNewPipe:NewPipeExtractor:v0.24.8")
 }

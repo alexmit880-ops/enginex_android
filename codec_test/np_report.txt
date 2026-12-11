@@ -1,0 +1,10 @@
+tap 'медиатека' -> True 
+tap 'видео' -> True segment
+row=True
+tap 'rutube' -> True 
+search_btn=True
+rutube_status=Найдено: 20
+rutube_first='Daft Punk - Around The World'
+rutube_play_after=12s
+tap 'главная' -> True 
+queue_btn=True

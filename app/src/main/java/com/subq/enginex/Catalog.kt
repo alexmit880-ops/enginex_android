@@ -418,6 +418,30 @@ object Catalog {
             .sortedByDescending { it.value.size }
             .map { it.key to it.value.size }
 
+    /** Реальный путь файла для локального видео; не-null только для .avi (XviD и т.п. — в NP идёт через VLC). */
+    fun localAviPath(st: Station): String? {
+        if (!st.id.startsWith("localvideo:")) return null
+        val vid = st.id.removePrefix("localvideo:").toLongOrNull() ?: return null
+        return try {
+            val uri = ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, vid)
+            appContext.contentResolver.query(
+                uri,
+                arrayOf(MediaStore.Video.Media.DATA),
+                null,
+                null,
+                null,
+            )?.use { c ->
+                if (c.moveToFirst()) {
+                    val p = c.getString(0)
+                    if (p != null && p.lowercase().endsWith(".avi")) p else null
+                } else null
+            }
+        } catch (e: Exception) {
+            android.util.Log.e("EngineXNPVid", "avi path lookup failed: ${e.message}")
+            null
+        }
+    }
+
     // ---------------- Локальные песни (MediaStore) ----------------
 
     @Volatile
@@ -785,6 +809,16 @@ object Catalog {
     var ytSearchCache: Map<String, Station> = emptyMap()
         private set
 
+    // Видео-NP: плейлист/позиция передаются в NowPlayingActivity статически
+    @Volatile
+    var npVideoItems: List<Station> = emptyList()
+
+    @Volatile
+    var npVideoIndex: Int = 0
+
+    @Volatile
+    var npVideoPositionMs: Long = 0L
+
     private fun runsText(o: JSONObject?): String {
         if (o == null) return ""
         val runs = o.optJSONArray("runs") ?: return o.optString("simpleText")
@@ -981,14 +1015,44 @@ object Catalog {
             resolveYouTubeAudio(id.removePrefix("yt:"))
         }
 
+    private val resolvedAudioCache = java.util.concurrent.ConcurrentHashMap<String, String>()
+
     fun resolveYouTubeAudio(videoId: String): String? {
-        val viaNewPipe = try {
-            YoutubeResolver.resolveAudio(videoId)
-        } catch (e: Exception) {
-            android.util.Log.e("EngineXYT", "newpipe resolve failed", e)
-            null
+        resolvedAudioCache[videoId]?.let { return it }
+        val result = java.util.concurrent.atomic.AtomicReference<String?>()
+        val latch = java.util.concurrent.CountDownLatch(2)
+        fun offer(url: String?) {
+            if (url != null) result.compareAndSet(null, url)
+            latch.countDown()
         }
-        if (viaNewPipe != null) return viaNewPipe
+        Thread {
+            try {
+                offer(YoutubeResolver.resolveAudio(videoId))
+            } catch (e: Exception) {
+                android.util.Log.e("EngineXYT", "newpipe resolve failed", e)
+                offer(null)
+            }
+        }.start()
+        Thread {
+            try {
+                offer(resolveInvidiousAudio(videoId))
+            } catch (e: Exception) {
+                android.util.Log.e("EngineXYT", "invidious resolve failed", e)
+                offer(null)
+            }
+        }.start()
+        try {
+            latch.await(30, java.util.concurrent.TimeUnit.SECONDS)
+        } catch (e: InterruptedException) {
+            android.util.Log.e("EngineXYT", "resolve race interrupted")
+        }
+        val url = result.get()
+        if (url != null) resolvedAudioCache[videoId] = url
+        android.util.Log.e("EngineXYT", "resolve $videoId -> ${if (url != null) "OK" else "FAIL"}")
+        return url
+    }
+
+    private fun resolveInvidiousAudio(videoId: String): String? {
         val text = invidiousGetText("videos/$videoId", "local=true") ?: return null
         val data = JSONObject(text)
         val formats = data.optJSONArray("adaptiveFormats") ?: return null

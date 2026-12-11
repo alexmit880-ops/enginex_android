@@ -1,0 +1,5 @@
+probe size=1080x2400
+station_row=True
+nowbar_candidates=1
+np_land_size=(2400, 1080)
+queue_btn=True {'text': '☰ ОЧЕРЕДЬ', 'desc': '', 'x': 2093, 'y': 766, 'clickable': True}

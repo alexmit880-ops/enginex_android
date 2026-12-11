@@ -1,0 +1,5 @@
+tap 'медиатека' -> True 
+tap 'видео' -> True segment
+filmy_chip=True {'text': 'Фильмы · 7', 'desc': '', 'x': 1337, 'y': 701, 'clickable': True}
+tap 'Chas.pik' -> True chaspik row
+phone shots done

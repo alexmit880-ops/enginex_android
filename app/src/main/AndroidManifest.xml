@@ -39,6 +39,8 @@
 
         <activity
             android:name=".NowPlayingActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize"
+            android:supportsPictureInPicture="true"
             android:exported="false" />
 
         <service

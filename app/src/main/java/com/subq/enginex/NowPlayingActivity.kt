@@ -52,6 +52,66 @@ class NowPlayingActivity : Activity() {
     private lateinit var rowQueueBtn: View
     private var queueOpen = false
     private var queueItems: List<androidx.media3.common.MediaItem> = emptyList()
+    private var videoMode = false
+    private var videoPlayer: androidx.media3.exoplayer.ExoPlayer? = null
+    private var videoItems: List<Station> = emptyList()
+    private var videoIndex = 0
+    private var videoDragging = false
+    private lateinit var videoRoot: View
+    private lateinit var videoOverlay: View
+    private lateinit var videoSeek: SeekBar
+    private lateinit var tvVCur: TextView
+    private lateinit var tvVDur: TextView
+    private lateinit var tvVTitle: TextView
+    private lateinit var tvVStatus: TextView
+    private lateinit var btnVPlay: Button
+    private lateinit var btnVChannels: Button
+    private lateinit var playerViewNp: androidx.media3.ui.PlayerView
+    private lateinit var surfaceVlc: android.view.SurfaceView
+    private var vlc: org.videolan.libvlc.LibVLC? = null
+    private var vlcPlayer: org.videolan.libvlc.MediaPlayer? = null
+    private var usingVlc = false
+    private var vlcSurfaceReady = false
+    private var pendingVlcPath: String? = null
+    private var pendingVlcStartPosMs = 0L
+    private var lastVlcVideoW = 0
+    private var lastVlcVideoH = 0
+    private var lastVlcSar = 1f
+    private val videoHideRunnable = Runnable {
+        if (videoMode) videoOverlay.visibility = View.GONE
+    }
+    private val videoTicker = object : Runnable {
+        override fun run() {
+            if (videoMode && !videoDragging) {
+                val dur = videoDurationMs()
+                val pos = videoPositionMs()
+                if (dur > 0) {
+                    videoSeek.max = dur.toInt()
+                    videoSeek.progress = pos.toInt()
+                    tvVCur.text = formatTime(pos)
+                    tvVDur.text = formatTime(dur)
+                    Catalog.npVideoPositionMs = pos
+                }
+            }
+            if (videoMode) handler.postDelayed(this, 500)
+        }
+    }
+
+    private fun videoDurationMs(): Long =
+        if (usingVlc) (vlcPlayer?.length ?: 0L).coerceAtLeast(0L)
+        else (videoPlayer?.duration ?: 0L).takeIf { it > 0 && it != C.TIME_UNSET } ?: 0L
+
+    private fun videoPositionMs(): Long =
+        if (usingVlc) (vlcPlayer?.time ?: 0L).coerceAtLeast(0L)
+        else (videoPlayer?.currentPosition ?: 0L).coerceAtLeast(0L)
+
+    private fun videoSeekTo(ms: Long) {
+        if (usingVlc) {
+            vlcPlayer?.time = ms
+        } else {
+            videoPlayer?.seekTo(ms)
+        }
+    }
 
     private val handler = Handler(Looper.getMainLooper())
     private var seekDragging = false
@@ -133,6 +193,10 @@ class NowPlayingActivity : Activity() {
         rowTransport = findViewById(R.id.row_np_transport)
         rowVolume = findViewById(R.id.row_np_volume)
         rowQueueBtn = findViewById(R.id.row_np_queuebtn)
+        if (intent.getBooleanExtra("video_mode", false)) {
+            setupVideoMode()
+            return
+        }
         if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
             applyLandscapeNp()
         }
@@ -218,6 +282,332 @@ class NowPlayingActivity : Activity() {
             },
             MoreExecutors.directExecutor(),
         )
+    }
+
+    private fun armVideoHide() {
+        handler.removeCallbacks(videoHideRunnable)
+        handler.postDelayed(videoHideRunnable, 3000)
+    }
+
+    private fun showVideoControls() {
+        if (!videoMode) return
+        videoOverlay.visibility = View.VISIBLE
+        armVideoHide()
+    }
+
+    private fun setupVideoMode() {
+        videoMode = true
+        videoItems = Catalog.npVideoItems
+        videoIndex = Catalog.npVideoIndex.coerceIn(0, maxOf(0, videoItems.size - 1))
+        videoRoot = findViewById(R.id.video_root_np)
+        videoOverlay = findViewById(R.id.video_overlay_np)
+        playerViewNp = findViewById(R.id.player_view_np)
+        videoSeek = findViewById(R.id.seek_v_np)
+        tvVCur = findViewById(R.id.tv_vcur_np)
+        tvVDur = findViewById(R.id.tv_vdur_np)
+        tvVTitle = findViewById(R.id.tv_vtitle_np)
+        tvVStatus = findViewById(R.id.tv_vstatus_np)
+        btnVPlay = findViewById(R.id.btn_vplay_np)
+        btnVChannels = findViewById(R.id.btn_vchannels_np)
+        surfaceVlc = findViewById(R.id.surface_vlc_np)
+        val hideIds = listOf(
+            R.id.btn_np_close, R.id.iv_np_art, R.id.tv_np_title, R.id.tv_np_artist,
+            R.id.queue_section, R.id.seek_np, R.id.row_np_times,
+            R.id.row_np_transport, R.id.row_np_volume, R.id.row_np_queuebtn,
+        )
+        for (id in hideIds) findViewById<View>(id).visibility = View.GONE
+        npRoot.setPadding(0, 0, 0, 0)
+        npRoot.setBackgroundColor(android.graphics.Color.BLACK)
+        videoRoot.visibility = View.VISIBLE
+        val selector = androidx.media3.exoplayer.mediacodec.MediaCodecSelector { mimeType, requiresSecureDecoder, requiresTunedDecoder ->
+            val infos = androidx.media3.exoplayer.mediacodec.MediaCodecUtil.getDecoderInfos(
+                mimeType,
+                requiresSecureDecoder,
+                requiresTunedDecoder,
+            )
+            if (mimeType == "video/mp4v-es") {
+                // XviD/GMC: платформенный HW-декодер даёт артефакты — предпочитаем программный
+                androidx.media3.exoplayer.mediacodec.MediaCodecUtil.getDecoderInfosSortedBySoftwareOnly(infos)
+            } else {
+                infos
+            }
+        }
+        val p = androidx.media3.exoplayer.ExoPlayer.Builder(this)
+            .setRenderersFactory(
+                androidx.media3.exoplayer.DefaultRenderersFactory(this).setMediaCodecSelector(selector)
+            )
+            .build()
+        videoPlayer = p
+        playerViewNp.player = p
+        p.addListener(
+            object : Player.Listener {
+                override fun onPlaybackStateChanged(state: Int) {
+                    when (state) {
+                        Player.STATE_READY -> {
+                            tvVStatus.text = ""
+                            showVideoControls()
+                        }
+                        Player.STATE_ENDED ->
+                            if (videoIndex + 1 < videoItems.size) playVideoAt(videoIndex + 1)
+                    }
+                }
+
+                override fun onIsPlayingChanged(isPlaying: Boolean) {
+                    btnVPlay.text = if (isPlaying) "❚❚" else "▶"
+                }
+
+                override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                    tvVStatus.text = "Ошибка потока: ${error.errorCodeName}"
+                    android.util.Log.e("EngineXNPVid", "video error", error)
+                }
+            }
+        )
+        fun walk(v: View) {
+            v.setOnTouchListener { _, ev ->
+                if (ev.action == android.view.MotionEvent.ACTION_DOWN) armVideoHide()
+                false
+            }
+            if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
+        }
+        walk(videoOverlay)
+        findViewById<Button>(R.id.btn_vclose_np).setOnClickListener { finish() }
+        findViewById<Button>(R.id.btn_vpip_np).setOnClickListener { enterPipNp() }
+        btnVChannels.visibility = if (videoItems.size > 1) View.VISIBLE else View.GONE
+        btnVChannels.setOnClickListener { showChannelDialog() }
+        btnVPlay.setOnClickListener {
+            if (usingVlc) {
+                val mp = vlcPlayer
+                if (mp != null) {
+                    if (mp.isPlaying) mp.pause() else mp.play()
+                }
+            } else {
+                val pl = videoPlayer
+                if (pl != null) {
+                    if (pl.isPlaying) pl.pause() else pl.play()
+                }
+            }
+            showVideoControls()
+        }
+        findViewById<Button>(R.id.btn_vback_np).setOnClickListener {
+            videoSeekTo(maxOf(0L, videoPositionMs() - 5000))
+            showVideoControls()
+        }
+        findViewById<Button>(R.id.btn_vfwd_np).setOnClickListener {
+            videoSeekTo(videoPositionMs() + 5000)
+            showVideoControls()
+        }
+        playerViewNp.setOnClickListener {
+            if (videoOverlay.visibility == View.VISIBLE) {
+                videoOverlay.visibility = View.GONE
+                handler.removeCallbacks(videoHideRunnable)
+            } else {
+                showVideoControls()
+            }
+        }
+        videoSeek.setOnSeekBarChangeListener(
+            object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) = Unit
+                override fun onStartTrackingTouch(bar: SeekBar?) {
+                    videoDragging = true
+                }
+                override fun onStopTrackingTouch(bar: SeekBar?) {
+                    videoDragging = false
+                    videoSeekTo(bar?.progress?.toLong() ?: 0L)
+                }
+            }
+        )
+        showVideoControls()
+        handler.post(videoTicker)
+        playVideoAt(videoIndex, Catalog.npVideoPositionMs)
+    }
+
+    private fun playVideoAt(index: Int, startPosMs: Long = 0L) {
+        val st = videoItems.getOrNull(index) ?: return
+        videoIndex = index
+        Catalog.npVideoIndex = index
+        Catalog.npVideoPositionMs = startPosMs
+        tvVTitle.text = st.title
+        btnVChannels.text = "Каналы ${index + 1}/${videoItems.size}"
+        val aviPath = Catalog.localAviPath(st)
+        if (aviPath != null) {
+            ensureVlc()
+            videoPlayer?.stop()
+            playerViewNp.visibility = View.GONE
+            surfaceVlc.visibility = View.VISIBLE
+            usingVlc = true
+            pendingVlcStartPosMs = startPosMs
+            if (vlcSurfaceReady) startVlc(aviPath, startPosMs) else pendingVlcPath = aviPath
+            return
+        }
+        usingVlc = false
+        if (vlcPlayer != null) {
+            vlcPlayer?.stop()
+            playerViewNp.visibility = View.VISIBLE
+            surfaceVlc.visibility = View.GONE
+        }
+        val pl = videoPlayer ?: return
+        fun startWith(url: String) {
+            val item = androidx.media3.common.MediaItem.Builder()
+                .setUri(url)
+                .setMediaMetadata(
+                    androidx.media3.common.MediaMetadata.Builder()
+                        .setTitle(st.title)
+                        .setArtist(st.subtitle.ifEmpty { null })
+                        .setDisplayTitle(st.title)
+                        .build()
+                )
+                .build()
+            pl.setMediaItem(item, startPosMs)
+            pl.prepare()
+            pl.play()
+            showVideoControls()
+        }
+        if (Catalog.isRemoteId(st.id) && st.streamUrl.isEmpty()) {
+            tvVStatus.text = "Загрузка потока…"
+            Thread {
+                val url = Catalog.resolveRemoteAudio(st.id)
+                runOnUiThread {
+                    if (videoIndex == index) {
+                        if (url != null) startWith(url)
+                        else tvVStatus.text = "Не удалось получить поток"
+                    }
+                }
+            }.start()
+        } else {
+            startWith(st.streamUrl)
+        }
+    }
+
+    private fun ensureVlc() {
+        if (vlcPlayer != null) return
+        val lib = org.videolan.libvlc.LibVLC(
+            this,
+            arrayListOf("--codec=avcodec", "--avcodec-hw=none", "--aout=opensles"),
+        )
+        vlc = lib
+        val mp = org.videolan.libvlc.MediaPlayer(lib)
+        vlcPlayer = mp
+        surfaceVlc.holder.addCallback(
+            object : android.view.SurfaceHolder.Callback {
+                override fun surfaceCreated(holder: android.view.SurfaceHolder) {
+                    mp.vlcVout.setVideoView(surfaceVlc)
+                    mp.vlcVout.attachViews()
+                    vlcSurfaceReady = true
+                    applyVlcFit()
+                    pendingVlcPath?.let { startVlc(it, pendingVlcStartPosMs) }
+                    pendingVlcPath = null
+                }
+
+                override fun surfaceChanged(
+                    holder: android.view.SurfaceHolder,
+                    format: Int,
+                    width: Int,
+                    height: Int,
+                ) {
+                    if (width > 0 && height > 0) {
+                        lastVlcVideoW = width
+                        lastVlcVideoH = height
+                    }
+                    applyVlcFit()
+                }
+
+                override fun surfaceDestroyed(holder: android.view.SurfaceHolder) {
+                    vlcSurfaceReady = false
+                    mp.vlcVout.detachViews()
+                }
+            }
+        )
+        mp.setEventListener { event ->
+            when (event.type) {
+                org.videolan.libvlc.MediaPlayer.Event.Playing -> runOnUiThread {
+                    btnVPlay.text = "❚❚"
+                    tvVStatus.text = ""
+                }
+                org.videolan.libvlc.MediaPlayer.Event.Paused,
+                org.videolan.libvlc.MediaPlayer.Event.Stopped -> runOnUiThread {
+                    btnVPlay.text = "▶"
+                }
+                org.videolan.libvlc.MediaPlayer.Event.EndReached -> runOnUiThread {
+                    if (videoIndex + 1 < videoItems.size) playVideoAt(videoIndex + 1)
+                }
+                org.videolan.libvlc.MediaPlayer.Event.EncounteredError -> runOnUiThread {
+                    tvVStatus.text = "Ошибка потока (VLC)"
+                }
+            }
+        }
+    }
+
+    private fun applyVlcFit() {
+        // размер окна для VLC: он сам масштабирует вывод под него
+        val mp = vlcPlayer ?: return
+        val vw = surfaceVlc.width
+        val vh = surfaceVlc.height
+        if (vw <= 0 || vh <= 0) return
+        android.util.Log.e("EngineXNPVid", "setWindowSize ${vw}x$vh")
+        mp.vlcVout.setWindowSize(vw, vh)
+    }
+
+    private fun startVlc(path: String, startPosMs: Long = 0L) {
+        val mp = vlcPlayer ?: return
+        val lib = vlc ?: return
+        val media = org.videolan.libvlc.Media(lib, android.net.Uri.fromFile(java.io.File(path)))
+        media.addOption(":codec=avcodec")
+        media.addOption(":avcodec-hw=none")
+        mp.media = media
+        media.release()
+        mp.play()
+        if (startPosMs > 0) mp.time = startPosMs
+        showVideoControls()
+    }
+
+    private fun showChannelDialog() {
+        if (videoItems.size <= 1) return
+        val names = videoItems.mapIndexed { i, st ->
+            (if (i == videoIndex) "▶ " else "") + st.title
+        }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("Каналы")
+            .setItems(names) { _, which -> playVideoAt(which) }
+            .setNegativeButton("Закрыть", null)
+            .show()
+    }
+
+    private fun enterPipNp() {
+        try {
+            enterPictureInPictureMode(
+                android.app.PictureInPictureParams.Builder()
+                    .setAspectRatio(android.util.Rational(16, 9))
+                    .build()
+            )
+        } catch (e: Exception) {
+            tvVStatus.text = "PiP недоступен: ${e.message}"
+        }
+    }
+
+    override fun onPictureInPictureModeChanged(
+        isInPictureInPictureMode: Boolean,
+        newConfig: Configuration,
+    ) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        if (!videoMode) return
+        if (isInPictureInPictureMode) {
+            val factor = (newConfig.smallestScreenWidthDp / 400f).coerceIn(0.35f, 1f)
+            videoOverlay.post {
+                videoOverlay.pivotX = videoOverlay.width / 2f
+                videoOverlay.pivotY = videoOverlay.height / 2f
+                videoOverlay.scaleX = factor
+                videoOverlay.scaleY = factor
+            }
+            armVideoHide()
+        } else {
+            videoOverlay.scaleX = 1f
+            videoOverlay.scaleY = 1f
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (!videoMode) recreate()
     }
 
     private inner class QueueAdapter : BaseAdapter() {
@@ -314,6 +704,13 @@ class NowPlayingActivity : Activity() {
             rowTimes.visibility = View.GONE
             refreshQueue()
             updateQueueButtons()
+            if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+                rowVolume.visibility = View.GONE
+                val qlp = queueSection.layoutParams as LinearLayout.LayoutParams
+                qlp.height = dp((resources.configuration.screenHeightDp * 0.34f).toInt().coerceIn(120, 190))
+                qlp.weight = 0f
+                queueSection.layoutParams = qlp
+            }
         } else {
             val cw = coverNormalDp(); lp.width = dp(cw); lp.height = dp(cw)
             lp.gravity = Gravity.CENTER_HORIZONTAL
@@ -323,6 +720,13 @@ class NowPlayingActivity : Activity() {
             val live = (controller?.duration ?: 0L) <= 0
             seekBar.visibility = if (live) View.GONE else View.VISIBLE
             rowTimes.visibility = if (live) View.GONE else View.VISIBLE
+            if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+                rowVolume.visibility = View.VISIBLE
+                val qlp = queueSection.layoutParams as LinearLayout.LayoutParams
+                qlp.height = 0
+                qlp.weight = 1f
+                queueSection.layoutParams = qlp
+            }
         }
         ivArt.layoutParams = lp
         ivArt.requestLayout()
@@ -469,6 +873,16 @@ class NowPlayingActivity : Activity() {
     }
 
     override fun onDestroy() {
+        if (videoMode) {
+            handler.removeCallbacks(videoTicker)
+            handler.removeCallbacks(videoHideRunnable)
+            videoPlayer?.release()
+            videoPlayer = null
+            vlcPlayer?.release()
+            vlcPlayer = null
+            vlc?.release()
+            vlc = null
+        }
         handler.removeCallbacks(ticker)
         controller?.removeListener(playerListener)
         controller?.release()

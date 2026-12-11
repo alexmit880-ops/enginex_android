@@ -55,7 +55,7 @@ import com.google.common.util.concurrent.MoreExecutors
 
 class MainActivity : Activity() {
 
-    private enum class Mode { HOME, RADIO, LIBRARY, IPTV, YOUTUBE, WAVE, FAVS }
+    private enum class Mode { HOME, RADIO, LIBRARY, IPTV, YOUTUBE, RUTUBE, WAVE, FAVS }
 
     private var controller: MediaController? = null
     private var mode = Mode.HOME
@@ -72,6 +72,7 @@ class MainActivity : Activity() {
     private lateinit var gvCollections: GridView
     private var items: List<Station> = emptyList()
     private var ytResults: List<Station> = emptyList()
+    private var rutubeResults: List<Station> = emptyList()
     private var waveItems: List<Station> = emptyList()
     private var prevStation: Station? = null
     private var prevStartedAtMs = 0L
@@ -338,6 +339,7 @@ class MainActivity : Activity() {
         findViewById<Button>(R.id.btn_tab_iptv).setOnClickListener { setMode(Mode.IPTV) }
         findViewById<Button>(R.id.btn_tab_youtube).setOnClickListener { setMode(Mode.YOUTUBE) }
         findViewById<Button>(R.id.btn_tab_wave).setOnClickListener { setMode(Mode.WAVE) }
+        findViewById<Button>(R.id.btn_tab_rutube).setOnClickListener { setMode(Mode.RUTUBE) }
         findViewById<Button>(R.id.btn_tab_favs).setOnClickListener { setMode(Mode.FAVS) }
         findViewById<Button>(R.id.btn_lib_music).setOnClickListener {
             libraryVideo = false
@@ -455,6 +457,10 @@ class MainActivity : Activity() {
             {
                 controller = future.get()
                 controller?.addListener(object : androidx.media3.common.Player.Listener {
+                    override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                        status.text = "Поток недоступен (${error.errorCodeName})"
+                    }
+
                     override fun onMediaMetadataChanged(metadata: androidx.media3.common.MediaMetadata) {
                         val t = metadata.title?.toString()
                         if (!t.isNullOrBlank()) tvNow.text = t
@@ -515,7 +521,7 @@ class MainActivity : Activity() {
             }.start()
         }
         findViewById<View>(R.id.row_youtube).visibility =
-            if (mode == Mode.YOUTUBE) View.VISIBLE else View.GONE
+            if (mode == Mode.YOUTUBE || mode == Mode.RUTUBE) View.VISIBLE else View.GONE
         findViewById<View>(R.id.row_iptv).visibility =
             if (mode == Mode.IPTV) View.VISIBLE else View.GONE
         findViewById<View>(R.id.row_library).visibility =
@@ -530,6 +536,7 @@ class MainActivity : Activity() {
             Mode.LIBRARY -> "Медиатека"
             Mode.IPTV -> "Каналы"
             Mode.YOUTUBE -> "Результаты"
+            Mode.RUTUBE -> "Rutube"
             Mode.WAVE -> "Моя волна"
             Mode.FAVS -> "Избранное"
         }
@@ -540,6 +547,7 @@ class MainActivity : Activity() {
             R.id.btn_tab_iptv to Mode.IPTV,
             R.id.btn_tab_youtube to Mode.YOUTUBE,
             R.id.btn_tab_wave to Mode.WAVE,
+            R.id.btn_tab_rutube to Mode.RUTUBE,
             R.id.btn_tab_favs to Mode.FAVS,
         )
         for ((id, m) in tabs) {
@@ -851,6 +859,7 @@ class MainActivity : Activity() {
                 Catalog.iptvInGroup(group)
             }
             Mode.YOUTUBE -> ytResults
+            Mode.RUTUBE -> rutubeResults
             Mode.WAVE -> waveItems
             Mode.FAVS -> Catalog.favoriteStations()
         }
@@ -879,6 +888,7 @@ class MainActivity : Activity() {
             }
             Mode.IPTV -> if (items.isEmpty()) "IPTV пуст: загрузите плейлист (URL или файл)" else "Каналов: ${items.size}"
             Mode.YOUTUBE -> if (items.isEmpty()) "Поиск на YouTube" else "Найдено: ${items.size}"
+            Mode.RUTUBE -> if (items.isEmpty()) "Поиск на Rutube" else "Найдено: ${items.size}"
             Mode.WAVE -> if (items.isEmpty()) "Собираю волну по вашим вкусам…"
                 else "Моя волна: ${items.size} треков — тап = играть, долгий тап = лайк"
             Mode.FAVS -> if (items.isEmpty()) "Избранное пусто: долгий тап по станции" else "В избранном: ${items.size}"
@@ -999,6 +1009,7 @@ class MainActivity : Activity() {
         }
         card("Моя волна", "подборка по вашим вкусам", "#f43f5e") { setMode(Mode.WAVE) }
         card("YouTube", "поиск и музыка", "#ff0000") { setMode(Mode.YOUTUBE) }
+        card("Rutube", "видео, если YouTube недоступен", "#00a1e7") { setMode(Mode.RUTUBE) }
         for ((pickTitle, pickQuery) in Catalog.youtubePicks) {
             card(pickTitle, "подборка YouTube", "#ff0000") {
                 setMode(Mode.YOUTUBE)
@@ -1050,6 +1061,7 @@ class MainActivity : Activity() {
         prevVia = when (mode) {
             Mode.WAVE -> "wave"
             Mode.YOUTUBE -> "search"
+            Mode.RUTUBE -> "rutube"
             Mode.HOME -> "home"
             Mode.RADIO -> "radio"
             Mode.LIBRARY -> "library"
@@ -1061,21 +1073,14 @@ class MainActivity : Activity() {
 
     private fun playWithVideo(st: Station, playlist: List<Station>, index: Int) {
         hideKeyboard()
-        btnChannels.visibility =
-            if (st.id.startsWith("iptv:")) View.VISIBLE else View.GONE
-        val lp = localPlayer
-        if (lp == null) {
-            playAudioList(st, playlist, index)
-            return
-        }
+        localPlayer?.stop()
         controller?.stop()
-        videoContainer.visibility = View.VISIBLE
-        videoShownAtMs = android.os.SystemClock.uptimeMillis()
-        playerView.player = lp
-        lp.setMediaItems(playlist.map { it.toMediaItem() }, index, 0)
-        lp.prepare()
-        lp.play()
-        setNowPlaying(st)
+        Catalog.npVideoItems = playlist
+        Catalog.npVideoIndex = index.coerceIn(0, maxOf(0, playlist.size - 1))
+        Catalog.npVideoPositionMs = 0L
+        val intent = android.content.Intent(this, NowPlayingActivity::class.java)
+        intent.putExtra("video_mode", true)
+        startActivity(intent)
         status.text = "Играет: ${st.title}"
     }
 
@@ -1097,16 +1102,7 @@ class MainActivity : Activity() {
         setNowPlaying(st)
         markStarted(st)
         if (Catalog.isRemoteId(st.id)) {
-            Thread {
-                val url = Catalog.resolveRemoteAudio(st.id)
-                runOnUiThread {
-                    if (url != null) {
-                        playWithVideo(st, listOf(st.copy(streamUrl = url)), 0)
-                    } else {
-                        status.text = "Не удалось получить поток: ${st.title}"
-                    }
-                }
-            }.start()
+            playWithVideo(st, listOf(st), 0)
         } else if (st.id.startsWith("iptv:")) {
             playWithVideo(st, listOf(st), 0)
         } else {
@@ -1141,19 +1137,10 @@ class MainActivity : Activity() {
             return
         }
         if (Catalog.isRemoteId(st.id)) {
-            status.text = "Резолвлю поток: ${st.title}"
             setNowPlaying(st)
             markStarted(st)
-            Thread {
-                val url = Catalog.resolveRemoteAudio(st.id)
-                runOnUiThread {
-                    if (url != null) {
-                        playWithVideo(st, listOf(st.copy(streamUrl = url)), 0)
-                    } else {
-                        status.text = "Не удалось получить поток: ${st.title}"
-                    }
-                }
-            }.start()
+            // резолв — лениво внутри NP-видео (гонка NewPipe∥Invidious + кэш)
+            playWithVideo(st, items, position)
             return
         }
         val direct = items.filter { it.streamUrl.isNotEmpty() }
@@ -1172,14 +1159,20 @@ class MainActivity : Activity() {
     private fun runYtSearch(queryRaw: String) {
         val query = queryRaw.trim()
         if (query.isEmpty()) return
-        status.text = "Ищу на YouTube: $query…"
+        val rutube = mode == Mode.RUTUBE
+        status.text = if (rutube) "Ищу на Rutube: $query…" else "Ищу на YouTube: $query…"
         Thread {
-            val results = Catalog.searchYouTube(query)
-            ytResults = results
+            val results = try {
+                if (rutube) Catalog.searchRutube(query) else Catalog.searchYouTube(query)
+            } catch (e: Exception) {
+                android.util.Log.e("EngineXSearch", "search failed: ${e.message}")
+                emptyList()
+            }
+            if (rutube) rutubeResults = results else ytResults = results
             runOnUiThread {
-                if (mode == Mode.YOUTUBE) refreshList()
+                if (mode == Mode.YOUTUBE || mode == Mode.RUTUBE) refreshList()
                 status.text = if (results.isEmpty()) {
-                    "Ничего не нашлось (YouTube недоступен?)"
+                    if (rutube) "Ничего не нашлось на Rutube" else "Ничего не нашлось (YouTube недоступен?)"
                 } else {
                     "Найдено: ${results.size}"
                 }

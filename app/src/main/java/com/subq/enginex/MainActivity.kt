@@ -1,66 +1,356 @@
 package com.subq.enginex
 
+import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
+import android.app.PictureInPictureParams
+import android.content.pm.PackageManager
+import android.os.Build
 import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
+import android.media.AudioManager
+import android.os.Handler
+import android.os.Looper
+import android.util.Rational
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.os.Bundle
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
+import android.widget.AdapterView
 import android.widget.ArrayAdapter
+import android.widget.BaseAdapter
 import android.widget.Button
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.ListView
+import android.widget.SeekBar
+import android.widget.Spinner
 import android.widget.TextView
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.media3.common.C
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
+import androidx.media3.ui.PlayerView
+import coil.load
 import com.google.common.util.concurrent.MoreExecutors
 
 class MainActivity : Activity() {
 
+    private enum class Mode { HOME, RADIO, LIBRARY, IPTV, YOUTUBE, FAVS }
+
     private var controller: MediaController? = null
-    private var stations: List<Station> = emptyList()
+    private var mode = Mode.HOME
+    private var libraryVideo = false
+    private var items: List<Station> = emptyList()
+    private var ytResults: List<Station> = emptyList()
+
+    private lateinit var status: TextView
+    private lateinit var listView: ListView
+    private lateinit var stationAdapter: StationAdapter
+    private lateinit var spinGroup: Spinner
+    private lateinit var featuredRow: LinearLayout
+    private lateinit var tvNow: TextView
+    private lateinit var ivNow: ImageView
+    private lateinit var sectionTitle: TextView
+    private lateinit var playerView: PlayerView
+    private lateinit var videoContainer: FrameLayout
+    private lateinit var controlsOverlay: View
+    private lateinit var btnPlayCenter: Button
+    private lateinit var seekBar: SeekBar
+    private lateinit var seekVolume: SeekBar
+    private lateinit var tvTimeCur: TextView
+    private lateinit var tvTimeDur: TextView
+    private lateinit var channelPanel: View
+    private lateinit var spinGroupFull: Spinner
+    private lateinit var listChannelsFull: ListView
+    private lateinit var btnChannels: Button
+    private var panelChannels: List<Station> = emptyList()
+    private val seekHandler = Handler(Looper.getMainLooper())
+    private var seekDragging = false
+    private val seekUpdater = object : Runnable {
+        override fun run() {
+            val lp = localPlayer
+            if (videoFullscreen && lp != null) {
+                val dur = lp.duration
+                if (dur > 0) {
+                    seekBar.max = dur.toInt()
+                    if (!seekDragging) seekBar.progress = lp.currentPosition.toInt()
+                    tvTimeCur.text = formatTime(lp.currentPosition)
+                    tvTimeDur.text = formatTime(dur)
+                }
+                seekHandler.postDelayed(this, 500)
+            }
+        }
+    }
+    private var videoFullscreen = false
+    private var origParent: ViewGroup? = null
+    private var origIndex = -1
+    private var origLp: ViewGroup.LayoutParams? = null
+    private var origPlayerLp: ViewGroup.LayoutParams? = null
+    private var localPlayer: ExoPlayer? = null
+
+    private val palette = listOf(
+        "#f43f5e", "#7c4dff", "#0091ea", "#00bfa5", "#ff9100", "#e040fb", "#304ffe",
+    )
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Catalog.init(this)
         setContentView(R.layout.activity_main)
 
-        val listView = findViewById<ListView>(R.id.list_stations)
-        val status = findViewById<TextView>(R.id.status)
-        val adapter = ArrayAdapter<Station>(
-            this,
-            android.R.layout.simple_list_item_1,
-            mutableListOf(),
-        )
-        listView.adapter = adapter
+        val root = findViewById<View>(R.id.root_layout)
+        val density = resources.displayMetrics.density
+        val baseL = (16 * density).toInt()
+        val baseT = (16 * density).toInt()
+        val baseR = (16 * density).toInt()
+        val baseB = (40 * density).toInt()
+        root.setOnApplyWindowInsetsListener { v, insets ->
+            val bars = insets.getInsets(android.view.WindowInsets.Type.systemBars())
+            v.setPadding(baseL + bars.left, baseT + bars.top, baseR + bars.right, baseB + bars.bottom)
+            insets
+        }
+        root.requestApplyInsets()
 
-        Thread {
-            Catalog.ensureLoaded()
-            stations = Catalog.somaFm + Catalog.radioTop
-            runOnUiThread {
-                adapter.clear()
-                adapter.addAll(stations)
-                adapter.notifyDataSetChanged()
-                status.text = "Станций: ${stations.size} — тап = играть"
+        status = findViewById(R.id.status)
+        listView = findViewById(R.id.list_stations)
+        spinGroup = findViewById(R.id.spin_group)
+        featuredRow = findViewById(R.id.featured_row)
+        tvNow = findViewById(R.id.tv_now)
+        ivNow = findViewById(R.id.iv_now)
+        sectionTitle = findViewById(R.id.section_title)
+        playerView = findViewById(R.id.player_view)
+        localPlayer = ExoPlayer.Builder(this).build()
+        playerView.player = localPlayer
+        videoContainer = findViewById(R.id.video_container)
+        controlsOverlay = findViewById(R.id.video_controls_overlay)
+        btnPlayCenter = findViewById(R.id.btn_play_center)
+        btnPlayCenter.setOnClickListener {
+            val lp = localPlayer ?: return@setOnClickListener
+            if (lp.isPlaying) lp.pause() else lp.play()
+        }
+        findViewById<Button>(R.id.btn_skip_back).setOnClickListener {
+            localPlayer?.let { it.seekTo(maxOf(0L, it.currentPosition - 5000)) }
+        }
+        findViewById<Button>(R.id.btn_skip_fwd).setOnClickListener {
+            localPlayer?.let { it.seekTo(it.currentPosition + 5000) }
+        }
+        controlsOverlay.setOnClickListener { controlsOverlay.visibility = View.GONE }
+        channelPanel = findViewById(R.id.channel_panel)
+        spinGroupFull = findViewById(R.id.spin_group_full)
+        listChannelsFull = findViewById(R.id.list_channels_full)
+        btnChannels = findViewById(R.id.btn_channels)
+        btnChannels.setOnClickListener {
+            if (channelPanel.visibility == View.VISIBLE) {
+                channelPanel.visibility = View.GONE
+            } else {
+                refreshChannelPanel()
+                channelPanel.visibility = View.VISIBLE
             }
-        }.start()
+        }
+        channelPanel.setOnClickListener { }
+        spinGroupFull.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                refreshChannelPanelList()
+            }
+            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+        }
+        listChannelsFull.setOnItemClickListener { _, _, position, _ ->
+            val st = panelChannels.getOrNull(position) ?: return@setOnItemClickListener
+            val direct = panelChannels.filter { it.streamUrl.isNotEmpty() }
+            val idx = direct.indexOf(st)
+            channelPanel.visibility = View.GONE
+            if (idx >= 0) playWithVideo(st, direct, idx)
+        }
+        playerView.setOnClickListener {
+            if (videoFullscreen) {
+                controlsOverlay.visibility = View.VISIBLE
+            } else {
+                enterVideoFullscreen()
+            }
+        }
+        seekBar = findViewById(R.id.seek_bar)
+        seekVolume = findViewById(R.id.seek_volume)
+        tvTimeCur = findViewById(R.id.tv_time_cur)
+        tvTimeDur = findViewById(R.id.tv_time_dur)
+        findViewById<Button>(R.id.btn_close_full).setOnClickListener { exitVideoFullscreen() }
+        findViewById<Button>(R.id.btn_pip).setOnClickListener { enterPiP() }
+        findViewById<Button>(R.id.btn_quality).setOnClickListener { showQualityDialog() }
+        seekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) = Unit
+            override fun onStartTrackingTouch(bar: SeekBar?) {
+                seekDragging = true
+            }
+            override fun onStopTrackingTouch(bar: SeekBar?) {
+                seekDragging = false
+                localPlayer?.seekTo(bar?.progress?.toLong() ?: 0L)
+            }
+        })
+        val audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        seekVolume.max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+        seekVolume.progress = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+        seekVolume.post {
+            seekVolume.pivotX = seekVolume.width / 2f
+            seekVolume.pivotY = seekVolume.height / 2f
+        }
+        seekVolume.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
+                if (fromUser) {
+                    audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, progress, 0)
+                }
+            }
+            override fun onStartTrackingTouch(bar: SeekBar?) = Unit
+            override fun onStopTrackingTouch(bar: SeekBar?) = Unit
+        })
+        val cornerRadius = 14 * resources.displayMetrics.density
+        playerView.outlineProvider = object : android.view.ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: android.graphics.Outline) {
+                outline.setRoundRect(0, 0, view.width, view.height, cornerRadius)
+            }
+        }
+        playerView.clipToOutline = true
+        localPlayer?.addListener(object : androidx.media3.common.Player.Listener {
+            override fun onMediaItemTransition(
+                mediaItem: androidx.media3.common.MediaItem?,
+                reason: Int,
+            ) {
+                val title = mediaItem?.mediaMetadata?.title?.toString()
+                if (!title.isNullOrBlank()) {
+                    tvNow.text = title
+                    status.text = "Играет: $title"
+                    val art = mediaItem?.mediaMetadata?.artworkUri
+                    if (art != null) {
+                        ivNow.setBackgroundColor(Color.TRANSPARENT)
+                        ivNow.load(art) { crossfade(true) }
+                    } else {
+                        ivNow.setImageDrawable(null)
+                        ivNow.setBackgroundColor(Color.parseColor(paletteColor(title)))
+                    }
+                }
+            }
 
-        listView.setOnItemClickListener { _, _, position, _ ->
-            val c = controller ?: return@setOnItemClickListener
-            c.setMediaItems(stations.map { it.toMediaItem() }, position, 0)
-            c.prepare()
-            c.play()
-            status.text = "Играет: ${stations[position].title}"
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                if (::btnPlayCenter.isInitialized) {
+                    btnPlayCenter.text = if (isPlaying) "❚❚" else "▶"
+                }
+            }
+
+            private var errorStreak = 0
+
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                android.util.Log.e("EngineXVid", "local player error: ${error.message}", error)
+                errorStreak++
+                val lp = localPlayer
+                val title = lp?.currentMediaItem?.mediaMetadata?.title?.toString() ?: ""
+                if (lp != null && errorStreak <= 3 && lp.hasNextMediaItem()) {
+                    status.text = "Поток недоступен, переключаю дальше: $title"
+                    lp.seekToNextMediaItem()
+                    lp.prepare()
+                    lp.play()
+                } else {
+                    status.text = "Поток недоступен (${error.errorCodeName}): $title"
+                }
+            }
+
+            override fun onPlaybackStateChanged(state: Int) {
+                if (state == androidx.media3.common.Player.STATE_READY) errorStreak = 0
+            }
+        })
+        stationAdapter = StationAdapter()
+        listView.adapter = stationAdapter
+
+        findViewById<Button>(R.id.btn_tab_home).setOnClickListener { setMode(Mode.HOME) }
+        findViewById<Button>(R.id.btn_tab_radio).setOnClickListener { setMode(Mode.RADIO) }
+        findViewById<Button>(R.id.btn_tab_library).setOnClickListener { setMode(Mode.LIBRARY) }
+        findViewById<Button>(R.id.btn_tab_iptv).setOnClickListener { setMode(Mode.IPTV) }
+        findViewById<Button>(R.id.btn_tab_youtube).setOnClickListener { setMode(Mode.YOUTUBE) }
+        findViewById<Button>(R.id.btn_tab_favs).setOnClickListener { setMode(Mode.FAVS) }
+        findViewById<Button>(R.id.btn_lib_music).setOnClickListener {
+            libraryVideo = false
+            styleLibrarySegment()
+            ensureLibraryLoaded()
+            refreshList()
+        }
+        findViewById<Button>(R.id.btn_lib_video).setOnClickListener {
+            libraryVideo = true
+            styleLibrarySegment()
+            ensureLibraryLoaded()
+            refreshList()
+        }
+
+        val ytQuery = findViewById<EditText>(R.id.ed_yt_query)
+        ytQuery.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_SEARCH) {
+                runYtSearch(ytQuery.text.toString())
+                true
+            } else {
+                false
+            }
+        }
+        findViewById<Button>(R.id.btn_yt_search).setOnClickListener {
+            runYtSearch(ytQuery.text.toString())
+        }
+
+        findViewById<Button>(R.id.btn_iptv_url).setOnClickListener { askIptvUrl() }
+        findViewById<Button>(R.id.btn_iptv_file).setOnClickListener { pickIptvFile() }
+        spinGroup.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                if (mode == Mode.IPTV) refreshList()
+            }
+            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+        }
+
+        listView.setOnItemClickListener { _, _, position, _ -> playAt(position) }
+        listView.setOnItemLongClickListener { _, _, position, _ ->
+            val st = items.getOrNull(position) ?: return@setOnItemLongClickListener true
+            val nowFav = Catalog.toggleFavorite(st)
+            status.text = if (nowFav) "В избранном: ${st.title}" else "Убрано из избранного: ${st.title}"
+            if (mode == Mode.FAVS) refreshList()
+            true
         }
 
         findViewById<Button>(R.id.btn_playpause).setOnClickListener {
-            val c = controller ?: return@setOnClickListener
-            if (c.isPlaying) c.pause() else c.play()
+            val lp = localPlayer
+            if (lp != null && videoContainer.visibility == View.VISIBLE) {
+                if (lp.isPlaying) lp.pause() else lp.play()
+            } else {
+                val c = controller ?: return@setOnClickListener
+                if (c.isPlaying) c.pause() else c.play()
+            }
         }
         findViewById<Button>(R.id.btn_prev).setOnClickListener {
-            controller?.seekToPreviousMediaItem()
+            val lp = localPlayer
+            if (lp != null && videoContainer.visibility == View.VISIBLE) lp.seekToPreviousMediaItem()
+            else controller?.seekToPreviousMediaItem()
         }
         findViewById<Button>(R.id.btn_next).setOnClickListener {
-            controller?.seekToNextMediaItem()
+            val lp = localPlayer
+            if (lp != null && videoContainer.visibility == View.VISIBLE) lp.seekToNextMediaItem()
+            else controller?.seekToNextMediaItem()
         }
         findViewById<Button>(R.id.btn_stop).setOnClickListener {
+            if (videoFullscreen) exitVideoFullscreen()
+            localPlayer?.stop()
+            videoContainer.visibility = View.GONE
             controller?.stop()
-            status.text = "Остановлено"
+            tvNow.text = "Остановлено"
+        }
+        findViewById<View>(R.id.row_nowplay).setOnClickListener {
+            if (videoContainer.visibility != View.VISIBLE) {
+                startActivity(Intent(this, NowPlayingActivity::class.java))
+            }
         }
 
         val token = SessionToken(this, ComponentName(this, PlaybackService::class.java))
@@ -68,15 +358,716 @@ class MainActivity : Activity() {
         future.addListener(
             {
                 controller = future.get()
-                status.text = "Подключено к плееру. Станций: ${stations.size}"
+                controller?.addListener(object : androidx.media3.common.Player.Listener {
+                    override fun onMediaItemTransition(
+                        mediaItem: androidx.media3.common.MediaItem?,
+                        reason: Int,
+                    ) {
+                        val title = mediaItem?.mediaMetadata?.title?.toString()
+                        if (!title.isNullOrBlank()) {
+                            tvNow.text = title
+                            status.text = "Играет: $title"
+                            val art = mediaItem?.mediaMetadata?.artworkUri
+                            if (art != null) {
+                                ivNow.setBackgroundColor(Color.TRANSPARENT)
+                                ivNow.load(art) { crossfade(true) }
+                            } else {
+                                ivNow.setImageDrawable(null)
+                                ivNow.setBackgroundColor(Color.parseColor(paletteColor(title)))
+                            }
+                        }
+                    }
+                })
+                status.text = "Подключено к плееру. Долгий тап — в избранное."
             },
             MoreExecutors.directExecutor(),
         )
+
+        Thread {
+            Catalog.ensureLoaded()
+            runOnUiThread {
+                if (mode == Mode.HOME || mode == Mode.RADIO) refreshList()
+            }
+        }.start()
+
+        setMode(Mode.HOME)
+    }
+
+    // ---------------- режимы и списки ----------------
+
+    private fun setMode(newMode: Mode) {
+        mode = newMode
+        if (newMode == Mode.RADIO || newMode == Mode.HOME) {
+            if (videoFullscreen) exitVideoFullscreen()
+            videoContainer.visibility = View.GONE
+            localPlayer?.pause()
+        }
+        if (newMode == Mode.LIBRARY) ensureLibraryLoaded()
+        findViewById<View>(R.id.row_youtube).visibility =
+            if (mode == Mode.YOUTUBE) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.row_iptv).visibility =
+            if (mode == Mode.IPTV) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.row_library).visibility =
+            if (mode == Mode.LIBRARY) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.featured_scroll).visibility =
+            if (mode == Mode.HOME) View.VISIBLE else View.GONE
+        sectionTitle.text = when (mode) {
+            Mode.HOME -> "Быстрый старт"
+            Mode.RADIO -> "Станции"
+            Mode.LIBRARY -> "Медиатека"
+            Mode.IPTV -> "Каналы"
+            Mode.YOUTUBE -> "Результаты"
+            Mode.FAVS -> "Избранное"
+        }
+        val tabs = listOf(
+            R.id.btn_tab_home to Mode.HOME,
+            R.id.btn_tab_radio to Mode.RADIO,
+            R.id.btn_tab_library to Mode.LIBRARY,
+            R.id.btn_tab_iptv to Mode.IPTV,
+            R.id.btn_tab_youtube to Mode.YOUTUBE,
+            R.id.btn_tab_favs to Mode.FAVS,
+        )
+        for ((id, m) in tabs) {
+            findViewById<Button>(id).setTextColor(
+                android.graphics.Color.parseColor(if (m == mode) "#f43f5e" else "#9aa0a6")
+            )
+        }
+        styleLibrarySegment()
+        if ((newMode == Mode.HOME || newMode == Mode.RADIO) && Catalog.radioTop.isEmpty()) {
+            Thread {
+                Catalog.ensureLoaded()
+                runOnUiThread {
+                    if (mode == Mode.HOME || mode == Mode.RADIO) refreshList()
+                }
+            }.start()
+        }
+        refreshList()
+    }
+
+    private fun styleLibrarySegment() {
+        findViewById<Button>(R.id.btn_lib_music).setBackgroundResource(
+            if (!libraryVideo) R.drawable.bg_chip_selected else R.drawable.bg_chip
+        )
+        findViewById<Button>(R.id.btn_lib_video).setBackgroundResource(
+            if (libraryVideo) R.drawable.bg_chip_selected else R.drawable.bg_chip
+        )
+    }
+
+    private fun ensureLibraryLoaded() {
+        if (libraryVideo) {
+            if (hasVideoPermission()) {
+                Thread {
+                    Catalog.loadLocalVideos()
+                    runOnUiThread { if (mode == Mode.LIBRARY) refreshList() }
+                }.start()
+            } else {
+                requestVideoPermission()
+            }
+        } else {
+            if (hasLocalPermission()) {
+                Thread {
+                    Catalog.loadLocalSongs()
+                    runOnUiThread { if (mode == Mode.LIBRARY) refreshList() }
+                }.start()
+            } else {
+                requestLocalPermission()
+            }
+        }
+    }
+
+    private fun refreshList() {
+        items = when (mode) {
+            Mode.HOME -> Catalog.somaFm + Catalog.radioTop
+            Mode.RADIO -> Catalog.somaFm + Catalog.radioTop
+            Mode.LIBRARY -> if (libraryVideo) Catalog.localVideos else Catalog.localSongs
+            Mode.IPTV -> {
+                val groups = Catalog.iptvGroups()
+                val spinAdapter = ArrayAdapter(
+                    this,
+                    android.R.layout.simple_spinner_item,
+                    groups.ifEmpty { listOf("— плейлист не загружен —") },
+                )
+                spinAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+                val prev = spinGroup.selectedItemPosition
+                spinGroup.adapter = spinAdapter
+                if (prev in groups.indices) spinGroup.setSelection(prev)
+                val group = groups.getOrNull(spinGroup.selectedItemPosition).orEmpty()
+                Catalog.iptvInGroup(group)
+            }
+            Mode.YOUTUBE -> ytResults
+            Mode.FAVS -> Catalog.favoriteStations()
+        }
+        stationAdapter.notifyDataSetChanged()
+        if (mode == Mode.HOME) refreshFeatured()
+        status.text = when (mode) {
+            Mode.HOME -> "Станций: ${items.size} — тап = играть, долгий тап = избранное"
+            Mode.RADIO -> "Станций: ${items.size} — тап = играть, долгий тап = избранное"
+            Mode.LIBRARY -> if (libraryVideo) {
+                if (items.isEmpty()) "Нет локального видео (или нет доступа)" else "Видео: ${items.size}"
+            } else {
+                if (items.isEmpty()) "Нет локальных песен (или нет доступа)" else "Песен: ${items.size}"
+            }
+            Mode.IPTV -> if (items.isEmpty()) "IPTV пуст: загрузите плейлист (URL или файл)" else "Каналов: ${items.size}"
+            Mode.YOUTUBE -> if (items.isEmpty()) "Поиск на Rutube (играет звук)" else "Найдено: ${items.size}"
+            Mode.FAVS -> if (items.isEmpty()) "Избранное пусто: долгий тап по станции" else "В избранном: ${items.size}"
+        }
+    }
+
+    // ---------------- карточки «как на главной YouTube Music» ----------------
+
+    private fun refreshFeatured() {
+        featuredRow.removeAllViews()
+        val dp = resources.displayMetrics.density
+        fun card(
+            title: String,
+            subtitle: String,
+            colorHex: String,
+            artworkUrl: String? = null,
+            onClick: () -> Unit,
+        ) {
+            val box = FrameLayout(this).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    (168 * dp).toInt(), (150 * dp).toInt(),
+                ).apply { marginEnd = (12 * dp).toInt() }
+                val base = Color.parseColor(colorHex)
+                fun blend(to: Int, r: Float): Int = Color.argb(
+                    255,
+                    (Color.red(base) * (1 - r) + Color.red(to) * r).toInt(),
+                    (Color.green(base) * (1 - r) + Color.green(to) * r).toInt(),
+                    (Color.blue(base) * (1 - r) + Color.blue(to) * r).toInt(),
+                )
+                val lightTop = blend(Color.WHITE, 0.30f)
+                val darkBottom = blend(Color.BLACK, 0.32f)
+                val bg = GradientDrawable(
+                    GradientDrawable.Orientation.TOP_BOTTOM,
+                    intArrayOf(
+                        Color.argb(242, Color.red(lightTop), Color.green(lightTop), Color.blue(lightTop)),
+                        Color.argb(214, Color.red(darkBottom), Color.green(darkBottom), Color.blue(darkBottom)),
+                    ),
+                ).apply {
+                    cornerRadius = 20 * dp
+                    setStroke((1 * dp).toInt(), 0x59FFFFFF.toInt())
+                }
+                background = bg
+                elevation = 6 * dp
+                clipToOutline = true
+                outlineProvider = object : android.view.ViewOutlineProvider() {
+                    override fun getOutline(
+                        view: View,
+                        outline: android.graphics.Outline,
+                    ) {
+                        outline.setRoundRect(0, 0, view.width, view.height, 20 * dp)
+                    }
+                }
+                setOnClickListener { onClick() }
+            }
+            if (!artworkUrl.isNullOrBlank()) {
+                val iv = ImageView(this).apply {
+                    layoutParams = FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT,
+                        FrameLayout.LayoutParams.MATCH_PARENT,
+                    )
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                    load(artworkUrl) { crossfade(true) }
+                }
+                box.addView(iv)
+            }
+            val texts = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.BOTTOM
+                layoutParams = FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                )
+                setPadding((12 * dp).toInt(), (10 * dp).toInt(), (12 * dp).toInt(), (12 * dp).toInt())
+                if (!artworkUrl.isNullOrBlank()) setBackgroundColor(0x66000000)
+            }
+            val t = TextView(this).apply {
+                text = title
+                setTextColor(Color.WHITE)
+                textSize = 15f
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                maxLines = 2
+            }
+            val s = TextView(this).apply {
+                text = subtitle
+                setTextColor(0xCCFFFFFF.toInt())
+                textSize = 11f
+                maxLines = 2
+            }
+            texts.addView(t)
+            texts.addView(s)
+            box.addView(texts)
+            featuredRow.addView(box)
+        }
+
+        Catalog.somaFm.firstOrNull()?.let { first ->
+            card(first.title, first.subtitle, "#7c4dff", first.artworkUrl) { playStation(first) }
+        }
+        card("Радио Live", "Топ-60 со всего мира", "#ff2d55", Catalog.radioTop.firstOrNull()?.artworkUrl) {
+            val st = Catalog.radioTop.firstOrNull()
+            if (st != null) playStation(st) else status.text = "Каталог ещё грузится…"
+        }
+        val groups = Catalog.iptvGroups()
+        if (groups.isEmpty()) {
+            card("IPTV", "Загрузить плейлист", "#0091ea") { setMode(Mode.IPTV) }
+        } else {
+            card(
+                "IPTV · ${groups.first()}",
+                "каналов: ${Catalog.iptvInGroup(groups.first()).size}",
+                "#0091ea",
+                Catalog.iptvInGroup(groups.first()).firstOrNull()?.artworkUrl,
+            ) {
+                setMode(Mode.IPTV)
+            }
+        }
+        val favCount = Catalog.favorites().size
+        card("Избранное", if (favCount == 0) "долгий тап — добавить" else "станций: $favCount", "#00bfa5") {
+            setMode(Mode.FAVS)
+        }
+        card("Rutube", "видео и музыка из поиска", "#212121") { setMode(Mode.YOUTUBE) }
+    }
+
+    // ---------------- воспроизведение ----------------
+
+    private fun setNowPlaying(st: Station) {
+        tvNow.text = st.title
+        val art = st.artworkUrl
+        if (!art.isNullOrBlank()) {
+            ivNow.setBackgroundColor(Color.TRANSPARENT)
+            ivNow.load(art) { crossfade(true) }
+        } else {
+            ivNow.setImageDrawable(null)
+            ivNow.setBackgroundColor(Color.parseColor(paletteColor(st.title)))
+        }
+    }
+
+    private fun paletteColor(seed: String): String =
+        palette[Math.floorMod(seed.hashCode(), palette.size)]
+
+    private fun hideKeyboard() {
+        val imm = getSystemService(android.content.Context.INPUT_METHOD_SERVICE)
+            as? android.view.inputmethod.InputMethodManager
+        imm?.hideSoftInputFromWindow(
+            currentFocus?.windowToken ?: window.decorView.windowToken, 0
+        )
+    }
+
+    private fun playWithVideo(st: Station, playlist: List<Station>, index: Int) {
+        hideKeyboard()
+        btnChannels.visibility =
+            if (st.id.startsWith("iptv:")) View.VISIBLE else View.GONE
+        val lp = localPlayer
+        if (lp == null) {
+            playAudioList(st, playlist, index)
+            return
+        }
+        controller?.stop()
+        videoContainer.visibility = View.VISIBLE
+        playerView.player = lp
+        lp.setMediaItems(playlist.map { it.toMediaItem() }, index, 0)
+        lp.prepare()
+        lp.play()
+        setNowPlaying(st)
+        status.text = "Играет: ${st.title}"
+    }
+
+    private fun playAudioList(st: Station, playlist: List<Station>, index: Int) {
+        hideKeyboard()
+        val c = controller ?: return
+        if (videoFullscreen) exitVideoFullscreen()
+        videoContainer.visibility = View.GONE
+        localPlayer?.pause()
+        c.setMediaItems(playlist.map { it.toMediaItem() }, index, 0)
+        c.prepare()
+        c.play()
+        setNowPlaying(st)
+        status.text = "Играет: ${st.title}"
+    }
+
+    private fun playStation(st: Station) {
+        status.text = "Играет: ${st.title}"
+        setNowPlaying(st)
+        if (Catalog.isRemoteId(st.id)) {
+            Thread {
+                val url = Catalog.resolveRemoteAudio(st.id)
+                runOnUiThread {
+                    if (url != null) {
+                        playWithVideo(st, listOf(st.copy(streamUrl = url)), 0)
+                    } else {
+                        status.text = "Не удалось получить поток: ${st.title}"
+                    }
+                }
+            }.start()
+        } else if (st.id.startsWith("iptv:")) {
+            playWithVideo(st, listOf(st), 0)
+        } else {
+            playAudioList(st, listOf(st), 0)
+        }
+    }
+
+    private fun playAt(position: Int) {
+        val st = items.getOrNull(position) ?: return
+        if (Catalog.isRemoteId(st.id)) {
+            status.text = "Резолвлю поток: ${st.title}"
+            setNowPlaying(st)
+            Thread {
+                val url = Catalog.resolveRemoteAudio(st.id)
+                runOnUiThread {
+                    if (url != null) {
+                        playWithVideo(st, listOf(st.copy(streamUrl = url)), 0)
+                    } else {
+                        status.text = "Не удалось получить поток: ${st.title}"
+                    }
+                }
+            }.start()
+            return
+        }
+        val direct = items.filter { it.streamUrl.isNotEmpty() }
+        val idx = direct.indexOf(st)
+        if (idx < 0) return
+        if (mode == Mode.IPTV || (mode == Mode.LIBRARY && libraryVideo) ||
+            st.id.startsWith("iptv:") || st.id.startsWith("localvideo:")
+        ) {
+            playWithVideo(st, direct, idx)
+        } else {
+            playAudioList(st, direct, idx)
+        }
+    }
+
+    private fun runYtSearch(queryRaw: String) {
+        val query = queryRaw.trim()
+        if (query.isEmpty()) return
+        status.text = "Ищу на Rutube: $query…"
+        Thread {
+            val results = Catalog.searchYouTube(query)
+            ytResults = results
+            runOnUiThread {
+                if (mode == Mode.YOUTUBE) refreshList()
+                status.text = if (results.isEmpty()) {
+                    "Ничего не нашлось (Invidious недоступен?)"
+                } else {
+                    "Найдено: ${results.size}"
+                }
+            }
+        }.start()
+    }
+
+    // ---------------- IPTV ----------------
+
+    private fun askIptvUrl() {
+        val edit = EditText(this)
+        edit.hint = "https://…/playlist.m3u"
+        AlertDialog.Builder(this)
+            .setTitle("URL плейлиста IPTV")
+            .setView(edit)
+            .setPositiveButton("Загрузить") { _, _ ->
+                val url = edit.text.toString().trim()
+                if (url.isNotEmpty()) loadIptvAsync { Catalog.loadIptvFromUrl(url) }
+            }
+            .setNegativeButton("Отмена", null)
+            .show()
+    }
+
+    private fun pickIptvFile() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            type = "*/*"
+            addCategory(Intent.CATEGORY_OPENABLE)
+        }
+        @Suppress("DEPRECATION")
+        startActivityForResult(intent, REQ_PICK_IPTV)
+    }
+
+    @Deprecated("старый API выбора файла")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQ_PICK_IPTV || resultCode != RESULT_OK) return
+        val uri: Uri = data?.data ?: return
+        loadIptvAsync {
+            val text = contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                ?: throw IllegalStateException("не читается файл")
+            Catalog.loadIptvFromText(text)
+        }
+    }
+
+    private fun loadIptvAsync(loader: () -> Int) {
+        status.text = "Загружаю IPTV…"
+        Thread {
+            val result = runCatching(loader)
+            runOnUiThread {
+                result.fold(
+                    onSuccess = { added ->
+                        refreshList()
+                        status.text = "IPTV: +$added новых (всего ${Catalog.iptvChannels.size})"
+                    },
+                    onFailure = { e ->
+                        status.text = "Ошибка загрузки IPTV: ${e.message}"
+                    },
+                )
+            }
+        }.start()
+    }
+
+    // ---------------- адаптер списка с миниатюрами ----------------
+
+    private inner class StationAdapter : BaseAdapter() {
+        override fun getCount(): Int = items.size
+        override fun getItem(position: Int): Station = items[position]
+        override fun getItemId(position: Int): Long = position.toLong()
+
+        override fun getView(position: Int, convertView: View?, parent: ViewGroup?): View {
+            val view = convertView ?: layoutInflater.inflate(
+                R.layout.row_station, parent, false
+            )
+            val st = items[position]
+            view.findViewById<TextView>(R.id.tv_title).text = st.title
+            view.findViewById<TextView>(R.id.tv_sub).text = st.subtitle
+            val iv = view.findViewById<ImageView>(R.id.iv_art)
+            val art = st.artworkUrl
+            if (!art.isNullOrBlank()) {
+                iv.setBackgroundColor(Color.TRANSPARENT)
+                iv.load(art) { crossfade(true) }
+            } else {
+                iv.setImageDrawable(null)
+                iv.setBackgroundColor(Color.parseColor(paletteColor(st.title)))
+            }
+            return view
+        }
+    }
+
+    private fun refreshChannelPanel() {
+        val groups = Catalog.iptvGroups()
+        val adapter = ArrayAdapter(
+            this,
+            android.R.layout.simple_spinner_item,
+            groups.ifEmpty { listOf("—") },
+        )
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+        val prev = spinGroupFull.selectedItemPosition
+        spinGroupFull.adapter = adapter
+        if (prev in groups.indices) spinGroupFull.setSelection(prev)
+        refreshChannelPanelList()
+    }
+
+    private fun refreshChannelPanelList() {
+        val group = Catalog.iptvGroups().getOrNull(spinGroupFull.selectedItemPosition).orEmpty()
+        panelChannels = Catalog.iptvInGroup(group)
+        listChannelsFull.adapter = ArrayAdapter<Station>(
+            this,
+            android.R.layout.simple_list_item_1,
+            panelChannels,
+        )
+    }
+
+    private fun formatTime(ms: Long): String {
+        val totalSec = (ms / 1000).toInt()
+        val h = totalSec / 3600
+        val m = (totalSec % 3600) / 60
+        val s = totalSec % 60
+        return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
+    }
+
+    private fun enterPiP() {
+        if (videoContainer.visibility != View.VISIBLE) return
+        try {
+            enterPictureInPictureMode(
+                PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).build()
+            )
+        } catch (e: Exception) {
+            status.text = "Картинка в картинке недоступна: ${e.message}"
+        }
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (videoContainer.visibility == View.VISIBLE && localPlayer?.isPlaying == true) {
+            enterPiP()
+        }
+    }
+
+    private fun showQualityDialog() {
+        val lp = localPlayer ?: return
+        val groups = lp.currentTracks.groups.filter { it.type == C.TRACK_TYPE_VIDEO }
+        if (groups.isEmpty()) {
+            status.text = "Вариантов видео нет"
+            return
+        }
+        val labels = mutableListOf("Авто")
+        val options = mutableListOf<Pair<androidx.media3.common.TrackGroup, Int>?>(null)
+        for (group in groups) {
+            for (i in 0 until group.length) {
+                val fmt = group.getTrackFormat(i)
+                val label = when {
+                    fmt.height > 0 && fmt.bitrate > 0 ->
+                        "${fmt.height}p · ${fmt.bitrate / 1000} кбит"
+                    fmt.height > 0 -> "${fmt.height}p"
+                    fmt.bitrate > 0 -> "${fmt.bitrate / 1000}кбит"
+                    else -> "Трек ${options.size}"
+                }
+                labels.add(label)
+                options.add(group.mediaTrackGroup to i)
+            }
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Качество / поток")
+            .setItems(labels.toTypedArray()) { _, which ->
+                val builder = lp.trackSelectionParameters.buildUpon()
+                if (which == 0) {
+                    builder.clearOverridesOfType(C.TRACK_TYPE_VIDEO)
+                } else {
+                    options[which - 1]?.let { (trackGroup, trackIndex) ->
+                        builder.setOverrideForType(
+                            TrackSelectionOverride(trackGroup, listOf(trackIndex))
+                        )
+                    }
+                }
+                lp.trackSelectionParameters = builder.build()
+            }
+            .show()
+    }
+
+    private fun videoPermission(): String =
+        if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_VIDEO
+        else Manifest.permission.READ_EXTERNAL_STORAGE
+
+    private fun hasVideoPermission(): Boolean =
+        checkSelfPermission(videoPermission()) == PackageManager.PERMISSION_GRANTED
+
+    private fun requestVideoPermission() {
+        requestPermissions(arrayOf(videoPermission()), REQ_VIDEO)
+    }
+
+    private fun localPermission(): String =
+        if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO
+        else Manifest.permission.READ_EXTERNAL_STORAGE
+
+    private fun hasLocalPermission(): Boolean =
+        checkSelfPermission(localPermission()) == PackageManager.PERMISSION_GRANTED
+
+    private fun requestLocalPermission() {
+        requestPermissions(arrayOf(localPermission()), REQ_LOCAL)
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_LOCAL) {
+            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
+                Thread {
+                    Catalog.loadLocalSongs()
+                    runOnUiThread { if (mode == Mode.LIBRARY && !libraryVideo) refreshList() }
+                }.start()
+            } else {
+                status.text = "Нужен доступ к аудиофайлам на устройстве"
+            }
+        } else if (requestCode == REQ_VIDEO) {
+            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
+                Thread {
+                    Catalog.loadLocalVideos()
+                    runOnUiThread { if (mode == Mode.LIBRARY && libraryVideo) refreshList() }
+                }.start()
+            } else {
+                status.text = "Нужен доступ к видеофайлам на устройстве"
+            }
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (isInPictureInPictureMode) return
+        applyLandscapeLayout()
+        val landscape = newConfig.orientation == Configuration.ORIENTATION_LANDSCAPE
+        if (landscape && videoContainer.visibility == View.VISIBLE) {
+            val wasFullscreen = videoFullscreen
+            enterVideoFullscreen()
+            if (videoFullscreen && !wasFullscreen) {
+                // вошли в ФС поворотом телефона: разрешаем поворот обратно в портрет (выход из ФС)
+                requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
+            }
+        } else if (!landscape && videoFullscreen) {
+            exitVideoFullscreen()
+        }
+    }
+
+    private fun applyLandscapeLayout() {
+        val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        findViewById<View>(R.id.section_title).visibility =
+            if (landscape) View.GONE else View.VISIBLE
+        if (!videoFullscreen) {
+            val lp = playerView.layoutParams
+            val hDp = minOf(232, (resources.configuration.screenHeightDp * 0.38f).toInt())
+            lp.height = (hDp * resources.displayMetrics.density).toInt()
+            playerView.layoutParams = lp
+        }
+    }
+
+    private fun enterVideoFullscreen() {
+        if (!videoFullscreen) {
+            val parent = videoContainer.parent as? ViewGroup ?: return
+            origParent = parent
+            origIndex = parent.indexOfChild(videoContainer)
+            origLp = videoContainer.layoutParams
+            origPlayerLp = playerView.layoutParams
+            playerView.layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT,
+            )
+            parent.removeView(videoContainer)
+            val contentRoot = findViewById<ViewGroup>(android.R.id.content)
+            contentRoot.addView(
+                videoContainer,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                ),
+            )
+            videoFullscreen = true
+        }
+        // полный экран - всегда ландшафт, как в обычных плеерах
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+        controlsOverlay.visibility = View.VISIBLE
+        seekHandler.removeCallbacks(seekUpdater)
+        seekHandler.post(seekUpdater)
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            hide(WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.navigationBars())
+        }
+    }
+
+    private fun exitVideoFullscreen() {
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        seekHandler.removeCallbacks(seekUpdater)
+        val contentRoot = findViewById<ViewGroup>(android.R.id.content)
+        contentRoot.removeView(videoContainer)
+        val parent = origParent
+        val lp = origLp
+        if (parent != null && lp != null) {
+            parent.addView(videoContainer, origIndex.coerceAtLeast(0), lp)
+        }
+        origPlayerLp?.let { playerView.layoutParams = it }
+        videoFullscreen = false
+        controlsOverlay.visibility = View.GONE
+        channelPanel.visibility = View.GONE
+        WindowCompat.getInsetsController(window, window.decorView)
+            .show(WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.navigationBars())
+        applyLandscapeLayout()
     }
 
     override fun onDestroy() {
+        localPlayer?.release()
+        localPlayer = null
         controller?.release()
         controller = null
         super.onDestroy()
+    }
+
+    private companion object {
+        const val REQ_PICK_IPTV = 42
+        const val REQ_LOCAL = 43
+        const val REQ_VIDEO = 44
     }
 }

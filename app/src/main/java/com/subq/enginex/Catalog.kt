@@ -1,11 +1,18 @@
 package com.subq.enginex
 
+import android.content.ContentUris
+import android.content.Context
+import android.content.SharedPreferences
 import android.net.Uri
+import android.provider.MediaStore
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLEncoder
 
 data class Station(
     val id: String,
@@ -32,10 +39,37 @@ fun Station.toMediaItem(): MediaItem {
         .build()
 }
 
+/** Метаданные без URI: для YouTube-пунктов, URL резолвится перед игрой. */
+fun Station.toMetadataItem(): MediaItem {
+    val meta = MediaMetadata.Builder()
+        .setTitle(title)
+        .setArtist(subtitle.ifEmpty { null })
+        .setDisplayTitle(title)
+        .setIsPlayable(true)
+    artworkUrl?.takeIf { it.isNotBlank() }?.let { meta.setArtworkUri(Uri.parse(it)) }
+    return MediaItem.Builder()
+        .setMediaId(id)
+        .setMediaMetadata(meta.build())
+        .build()
+}
+
 object Catalog {
     const val ROOT_ID = "root"
     const val CAT_RADIO = "cat:radio_top"
     const val CAT_SOMA = "cat:somafm"
+    const val CAT_IPTV = "cat:iptv"
+    const val CAT_FAVS = "cat:favs"
+    const val IPTV_GROUP_PREFIX = "iptvgrp:"
+
+    private lateinit var appContext: Context
+    private lateinit var prefs: SharedPreferences
+
+    fun init(context: Context) {
+        if (::appContext.isInitialized) return
+        appContext = context.applicationContext
+        prefs = appContext.getSharedPreferences("enginex", Context.MODE_PRIVATE)
+        loadIptvCache()
+    }
 
     val somaFm: List<Station> = listOf(
         Station("somafm:groovesalad", "SomaFM Groove Salad", "SomaFM · электроника", "https://ice1.somafm.com/groovesalad-128-mp3", null),
@@ -56,49 +90,593 @@ object Catalog {
         if (loaded) return
         synchronized(this) {
             if (loaded) return
-            radioTop = fetchRadioBrowserTop()
-            loaded = true
+            val fetched = fetchRadioBrowserTop()
+            if (fetched.isNotEmpty()) {
+                radioTop = fetched
+                loaded = true
+            }
+            // пустой результат не фиксируем: следующая попытка - при следующем входе в Радио/Главную
         }
     }
 
+    private fun httpGet(url: String, timeoutMs: Int = 15_000): String {
+        val conn = URL(url).openConnection() as HttpURLConnection
+        conn.connectTimeout = timeoutMs
+        conn.readTimeout = timeoutMs
+        conn.setRequestProperty("User-Agent", "EngineXAndroid/0.1")
+        conn.setRequestProperty("Accept-Encoding", "gzip")
+        conn.instanceFollowRedirects = true
+        if (conn.responseCode !in 200..299) throw IllegalStateException("HTTP ${conn.responseCode}")
+        val raw: java.io.InputStream = conn.inputStream
+        val stream: java.io.InputStream =
+            if (conn.contentEncoding.equals("gzip", ignoreCase = true)) {
+                java.util.zip.GZIPInputStream(raw)
+            } else {
+                raw
+            }
+        return stream.bufferedReader().use { it.readText() }
+    }
+
     private fun fetchRadioBrowserTop(): List<Station> {
-        val out = mutableListOf<Station>()
+        val mirrors = listOf(
+            "https://de1.api.radio-browser.info",
+            "https://de2.api.radio-browser.info",
+        )
+        for (mirror in mirrors) {
+            try {
+                val text = httpGet(
+                    mirror + "/json/stations/topvote/60" +
+                        "?hidebroken=true&order=votes&reverse=true",
+                    timeoutMs = 30_000,
+                )
+                val arr = JSONArray(text)
+                val out = mutableListOf<Station>()
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    val stream = obj.optString("url_resolved").ifEmpty { obj.optString("url") }
+                    val name = obj.optString("name").trim()
+                    if (stream.isEmpty() || name.isEmpty()) continue
+                    if (stream.substringBefore('?').lowercase().endsWith(".pls")) continue
+                    val country = obj.optString("country").trim()
+                    val tags = obj.optString("tags").trim()
+                    val sub = listOf(country, tags).filter { it.isNotEmpty() }.joinToString(" · ")
+                    val favicon = obj.optString("favicon").trim().ifEmpty { null }
+                    out.add(
+                        Station(
+                            id = "radio:" + obj.optString("stationuuid", i.toString()),
+                            title = name,
+                            subtitle = sub,
+                            streamUrl = stream,
+                            artworkUrl = favicon,
+                        )
+                    )
+                }
+                if (out.isNotEmpty()) {
+                    android.util.Log.e("EngineXCatalog", "radio-browser: ${out.size} stations from $mirror")
+                    return out
+                }
+            } catch (e: Exception) {
+                android.util.Log.e("EngineXCatalog", "radio-browser mirror failed: $mirror", e)
+            }
+        }
+        return emptyList()
+    }
+
+    // ---------------- IPTV ----------------
+
+    @Volatile
+    var iptvChannels: List<Station> = emptyList()
+        private set
+
+    private fun iptvFile(): File = File(appContext.filesDir, "iptv_channels.json")
+
+    fun loadIptvCache() {
         try {
-            val url = URL(
-                "https://de1.api.radio-browser.info/json/stations/topvote/60" +
-                    "?hidebroken=true&order=votes&reverse=true"
-            )
-            val conn = url.openConnection() as HttpURLConnection
-            conn.connectTimeout = 10_000
-            conn.readTimeout = 15_000
-            conn.setRequestProperty("User-Agent", "EngineXAndroid/0.1")
-            val text = conn.inputStream.bufferedReader().use { it.readText() }
-            val arr = JSONArray(text)
+            val file = iptvFile()
+            if (!file.exists()) return
+            val arr = JSONArray(file.readText())
+            val list = mutableListOf<Station>()
             for (i in 0 until arr.length()) {
-                val obj = arr.optJSONObject(i) ?: continue
-                val stream = obj.optString("url_resolved").ifEmpty { obj.optString("url") }
-                val name = obj.optString("name").trim()
-                if (stream.isEmpty() || name.isEmpty()) continue
-                if (stream.substringBefore('?').lowercase().endsWith(".pls")) continue
-                val country = obj.optString("country").trim()
-                val tags = obj.optString("tags").trim()
-                val sub = listOf(country, tags).filter { it.isNotEmpty() }.joinToString(" · ")
-                val favicon = obj.optString("favicon").trim().ifEmpty { null }
-                out.add(
+                val o = arr.optJSONObject(i) ?: continue
+                val url = o.optString("url")
+                if (url.isEmpty()) continue
+                list.add(
                     Station(
-                        id = "radio:" + obj.optString("stationuuid", i.toString()),
-                        title = name,
-                        subtitle = sub,
-                        streamUrl = stream,
-                        artworkUrl = favicon,
+                        id = "iptv:$url",
+                        title = o.optString("name").ifEmpty { "Канал" },
+                        subtitle = o.optString("group"),
+                        streamUrl = url,
+                        artworkUrl = o.optString("logo").ifEmpty { null },
                     )
                 )
             }
+            iptvChannels = list
+            android.util.Log.e("EngineXIptv", "cache loaded: ${list.size} channels")
         } catch (e: Exception) {
-            // сеть недоступна: каталог останется только из SomaFM
+            android.util.Log.e("EngineXIptv", "cache load failed: ${e.message}")
+            iptvChannels = emptyList()
+        }
+    }
+
+    private fun saveIptvCache() {
+        try {
+            val arr = JSONArray()
+            for (c in iptvChannels) {
+                arr.put(
+                    JSONObject()
+                        .put("name", c.title)
+                        .put("group", c.subtitle)
+                        .put("url", c.streamUrl)
+                        .put("logo", c.artworkUrl ?: "")
+                )
+            }
+            iptvFile().writeText(arr.toString())
+        } catch (e: Exception) {
+            // не критично
+        }
+    }
+
+    fun parseM3u(text: String): List<Station> {
+        val out = mutableListOf<Station>()
+        var pendingName: String? = null
+        var pendingGroup = ""
+        var pendingLogo: String? = null
+        val attrRe = Regex("""([\w-]+)="([^"]*)"""")
+        for (raw in text.lineSequence()) {
+            val line = raw.trim()
+            when {
+                line.startsWith("#EXTINF") -> {
+                    val attrs = attrRe.findAll(line).associate { it.groupValues[1] to it.groupValues[2] }
+                    pendingGroup = attrs["group-title"].orEmpty()
+                    pendingLogo = attrs["tvg-logo"]?.takeIf { it.isNotBlank() }
+                    pendingName = line.substringAfterLast(',', "").trim()
+                        .ifEmpty { attrs["tvg-name"].orEmpty() }
+                }
+                line.startsWith("#") -> Unit
+                line.isNotEmpty() && pendingName != null -> {
+                    out.add(
+                        Station(
+                            id = "iptv:$line",
+                            title = pendingName!!.ifEmpty { "Канал" },
+                            subtitle = pendingGroup,
+                            streamUrl = line,
+                            artworkUrl = pendingLogo,
+                        )
+                    )
+                    pendingName = null
+                    pendingGroup = ""
+                    pendingLogo = null
+                }
+            }
         }
         return out
     }
+
+    /** Добавляет каналы из текста M3U (дедуп по URL). Возвращает число новых. */
+    fun loadIptvFromText(text: String): Int {
+        val parsed = parseM3u(text)
+        val known = iptvChannels.map { it.streamUrl }.toMutableSet()
+        var added = 0
+        val merged = iptvChannels.toMutableList()
+        for (c in parsed) {
+            if (known.add(c.streamUrl)) {
+                merged.add(c)
+                added++
+            }
+        }
+        iptvChannels = merged
+        saveIptvCache()
+        return added
+    }
+
+    fun loadIptvFromUrl(url: String): Int {
+        val added = loadIptvFromText(httpGet(url, 20_000))
+        prefs.edit().putString("iptv_source", url).apply()
+        return added
+    }
+
+    fun iptvGroups(): List<String> =
+        iptvChannels.map { it.subtitle }.distinct().sortedBy { it.lowercase() }
+
+    fun iptvInGroup(group: String): List<Station> =
+        iptvChannels.filter { it.subtitle == group }.sortedBy { it.title.lowercase() }
+
+    // ---------------- Избранное ----------------
+
+    data class Fav(val id: String, val title: String, val subtitle: String, val artwork: String?)
+
+    fun favorites(): List<Fav> {
+        val raw = prefs.getString("favorites_json", null) ?: return emptyList()
+        return try {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).mapNotNull { i ->
+                val o = arr.optJSONObject(i) ?: return@mapNotNull null
+                val id = o.optString("id")
+                if (id.isEmpty()) null else Fav(id, o.optString("title"), o.optString("subtitle"), o.optString("artwork").ifEmpty { null })
+            }
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
+    fun isFavorite(id: String): Boolean = favorites().any { it.id == id }
+
+    fun toggleFavorite(st: Station): Boolean {
+        val favs = favorites().toMutableList()
+        val existing = favs.firstOrNull { it.id == st.id }
+        val nowFav: Boolean
+        if (existing != null) {
+            favs.removeAll { it.id == st.id }
+            nowFav = false
+        } else {
+            favs.add(Fav(st.id, st.title, st.subtitle, st.artworkUrl))
+            nowFav = true
+        }
+        val arr = JSONArray()
+        for (f in favs) {
+            arr.put(JSONObject().put("id", f.id).put("title", f.title).put("subtitle", f.subtitle).put("artwork", f.artwork ?: ""))
+        }
+        prefs.edit().putString("favorites_json", arr.toString()).apply()
+        return nowFav
+    }
+
+    fun stationById(id: String): Station? =
+        (radioTop + somaFm + iptvChannels + localSongs + localVideos).firstOrNull { it.id == id }
+
+    // ---------------- Локальное видео (MediaStore) ----------------
+
+    @Volatile
+    var localVideos: List<Station> = emptyList()
+        private set
+
+    fun loadLocalVideos(): List<Station> {
+        if (localVideos.isNotEmpty()) return localVideos
+        val out = mutableListOf<Station>()
+        try {
+            val uri = MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+            val proj = arrayOf(
+                MediaStore.Video.Media._ID,
+                MediaStore.Video.Media.TITLE,
+                MediaStore.Video.Media.DURATION,
+                MediaStore.Video.Media.BUCKET_DISPLAY_NAME,
+            )
+            appContext.contentResolver.query(
+                uri,
+                proj,
+                null,
+                null,
+                MediaStore.Video.Media.TITLE + " ASC",
+            )?.use { cursor ->
+                val idIdx = cursor.getColumnIndexOrThrow(MediaStore.Video.Media._ID)
+                val titleIdx = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.TITLE)
+                val durIdx = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DURATION)
+                val bucketIdx = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.BUCKET_DISPLAY_NAME)
+                while (cursor.moveToNext()) {
+                    val vid = cursor.getLong(idIdx)
+                    val title = cursor.getString(titleIdx)?.trim().orEmpty()
+                    if (title.isEmpty()) continue
+                    val durMs = cursor.getLong(durIdx)
+                    val durText = if (durMs > 0) {
+                        val s = (durMs / 1000).toInt()
+                        "%d:%02d".format(s / 60, s % 60)
+                    } else {
+                        ""
+                    }
+                    val bucket = cursor.getString(bucketIdx)?.trim().orEmpty()
+                    val sub = listOf(durText, bucket).filter { it.isNotEmpty() }.joinToString(" · ")
+                    val thumbUri = ContentUris.withAppendedId(
+                        MediaStore.Video.Thumbnails.EXTERNAL_CONTENT_URI,
+                        vid,
+                    )
+                    out.add(
+                        Station(
+                            id = "localvideo:$vid",
+                            title = title,
+                            subtitle = sub,
+                            streamUrl = ContentUris.withAppendedId(uri, vid).toString(),
+                            artworkUrl = thumbUri.toString(),
+                        )
+                    )
+                }
+            }
+        } catch (e: Exception) {
+            android.util.Log.e("EngineXLocal", "video load failed: ${e.message}")
+        }
+        localVideos = out
+        android.util.Log.e("EngineXLocal", "local videos: ${out.size}")
+        return out
+    }
+
+    // ---------------- Локальные песни (MediaStore) ----------------
+
+    @Volatile
+    var localSongs: List<Station> = emptyList()
+        private set
+
+    fun loadLocalSongs(): List<Station> {
+        if (localSongs.isNotEmpty()) return localSongs
+        val out = mutableListOf<Station>()
+        try {
+            val uri = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+            val proj = arrayOf(
+                MediaStore.Audio.Media._ID,
+                MediaStore.Audio.Media.TITLE,
+                MediaStore.Audio.Media.ARTIST,
+                MediaStore.Audio.Media.ALBUM,
+                MediaStore.Audio.Media.ALBUM_ID,
+            )
+            appContext.contentResolver.query(
+                uri,
+                proj,
+                MediaStore.Audio.Media.IS_MUSIC + "=1",
+                null,
+                MediaStore.Audio.Media.TITLE + " ASC",
+            )?.use { cursor ->
+                val idIdx = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
+                val titleIdx = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
+                val artistIdx = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
+                val albumIdx = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
+                val albumIdIdx = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM_ID)
+                while (cursor.moveToNext()) {
+                    val audioId = cursor.getLong(idIdx)
+                    val title = cursor.getString(titleIdx)?.trim().orEmpty()
+                    if (title.isEmpty()) continue
+                    val artist = cursor.getString(artistIdx)?.trim().orEmpty()
+                    val album = cursor.getString(albumIdx)?.trim().orEmpty()
+                    val sub = listOf(artist, album)
+                        .filter { it.isNotEmpty() && it != "<unknown>" }
+                        .joinToString(" · ")
+                    val artUri = ContentUris.withAppendedId(
+                        Uri.parse("content://media/external/audio/albumart"),
+                        cursor.getLong(albumIdIdx),
+                    )
+                    out.add(
+                        Station(
+                            id = "local:$audioId",
+                            title = title,
+                            subtitle = sub,
+                            streamUrl = ContentUris.withAppendedId(uri, audioId).toString(),
+                            artworkUrl = artUri.toString(),
+                        )
+                    )
+                }
+            }
+        } catch (e: Exception) {
+            android.util.Log.e("EngineXLocal", "load failed: ${e.message}")
+        }
+        localSongs = out
+        android.util.Log.e("EngineXLocal", "local songs: ${out.size}")
+        return out
+    }
+
+    fun isRemoteId(id: String): Boolean = id.startsWith("yt:") || id.startsWith("rutube:")
+
+    fun favoriteStations(): List<Station> =
+        favorites().mapNotNull { fav ->
+            stationById(fav.id)
+                ?: if (isRemoteId(fav.id)) {
+                    Station(fav.id, fav.title, fav.subtitle, "", fav.artwork)
+                } else {
+                    null
+                }
+        }
+
+    // ---------------- YouTube через Invidious ----------------
+
+    private val invidiousCandidates = listOf(
+        "https://yt.chocolatemoo53.com",
+        "https://invidious.privacyredirect.com",
+        "https://inv.nadeko.net",
+        "https://invidious.0011.lt",
+        "https://inv.tux.pizza",
+    )
+
+    @Volatile
+    private var invidiousGood: String? = null
+
+    private fun invidiousHosts(): List<String> {
+        if (invidiousGood == null) {
+            invidiousGood = prefs.getString("inv_host", null)
+        }
+        val good = invidiousGood
+        val base = if (good != null) listOf(good) + invidiousCandidates.filter { it != good } else invidiousCandidates
+        val cached = prefs.getString("inv_hosts_json", null)
+        val discovered: List<String> = if (cached != null) {
+            try {
+                val arr = JSONArray(cached)
+                (0 until arr.length()).map { arr.optString(it) }.filter { it.isNotEmpty() }
+            } catch (e: Exception) {
+                emptyList()
+            }
+        } else {
+            discoverHosts()
+        }
+        return (base + discovered.filter { it !in base }).distinct()
+    }
+
+    private fun discoverHosts(): List<String> {
+        return try {
+            val text = httpGet("https://api.invidious.io/instances.json", 12_000)
+            val arr = JSONArray(text)
+            val out = mutableListOf<String>()
+            for (i in 0 until arr.length()) {
+                val entry = arr.optJSONArray(i) ?: continue
+                val domain = entry.optString(0)
+                val meta = entry.optJSONObject(1) ?: continue
+                if (domain.isEmpty()) continue
+                if (meta.optString("type", "https") != "https") continue
+                if (meta.has("api") && !meta.optBoolean("api", true)) continue
+                out.add("https://$domain")
+            }
+            if (out.isNotEmpty()) {
+                prefs.edit().putString("inv_hosts_json", JSONArray(out).toString()).apply()
+            }
+            out
+        } catch (e: Exception) {
+            android.util.Log.e("EngineXInv", "discover failed: ${e.message}")
+            emptyList()
+        }
+    }
+
+    private fun invidiousGetText(path: String, query: String = ""): String? {
+        for (host in invidiousHosts()) {
+            try {
+                val url = if (query.isEmpty()) "$host/api/v1/$path" else "$host/api/v1/$path?$query"
+                val text = httpGet(url, 15_000)
+                invidiousGood = host
+                prefs.edit().putString("inv_host", host).apply()
+                android.util.Log.e("EngineXInv", "ok host=$host path=$path len=${text.length}")
+                return text
+            } catch (e: Exception) {
+                android.util.Log.e("EngineXInv", "host $host failed: ${e.message}")
+                continue
+            }
+        }
+        return null
+    }
+
+    @Volatile
+    var ytSearchCache: Map<String, Station> = emptyMap()
+        private set
+
+    fun searchYouTube(query: String): List<Station> {
+        val viaRutube = try {
+            searchRutube(query)
+        } catch (e: Exception) {
+            android.util.Log.e("EngineXRu", "rutube search failed: ${e.message}")
+            emptyList()
+        }
+        if (viaRutube.isNotEmpty()) {
+            val cache = ytSearchCache.toMutableMap()
+            viaRutube.forEach { cache[it.id] = it }
+            ytSearchCache = cache
+            return viaRutube
+        }
+        val viaNewPipe = try {
+            YoutubeResolver.search(query)
+        } catch (e: Exception) {
+            android.util.Log.e("EngineXYT", "newpipe search failed", e)
+            emptyList()
+        }
+        if (viaNewPipe.isNotEmpty()) {
+            val cache = ytSearchCache.toMutableMap()
+            viaNewPipe.forEach { cache[it.id] = it }
+            ytSearchCache = cache
+            return viaNewPipe
+        }
+        val q = URLEncoder.encode(query, "UTF-8")
+        val text = invidiousGetText("search", "q=$q&type=video") ?: return emptyList()
+        val arr = try {
+            JSONArray(text)
+        } catch (e: Exception) {
+            JSONObject(text).optJSONArray("results") ?: JSONArray()
+        }
+        val out = mutableListOf<Station>()
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val vid = o.optString("videoId")
+            val title = o.optString("title").trim()
+            if (vid.isEmpty() || title.isEmpty()) continue
+            var thumb: String? = null
+            val thumbs = o.optJSONArray("videoThumbnails")
+            if (thumbs != null && thumbs.length() > 0) {
+                thumb = thumbs.optJSONObject(thumbs.length() - 1)?.optString("url")
+            }
+            out.add(
+                Station(
+                    id = "yt:$vid",
+                    title = title,
+                    subtitle = o.optString("author"),
+                    streamUrl = "",
+                    artworkUrl = thumb,
+                )
+            )
+        }
+        val cache = ytSearchCache.toMutableMap()
+        out.forEach { cache[it.id] = it }
+        ytSearchCache = cache
+        return out
+    }
+
+    /** Прямой аудио-URL ролика с живого инстанса (adaptiveFormats, только аудио). */
+    /** Поиск на Rutube: публичный JSON API (без yt-dlp и посредников). */
+    fun searchRutube(query: String): List<Station> {
+        val q = URLEncoder.encode(query, "UTF-8")
+        val text = httpGet("https://rutube.ru/api/search/video/?query=$q&page=1&per_page=20")
+        val results = JSONObject(text).optJSONArray("results") ?: JSONArray()
+        val out = mutableListOf<Station>()
+        for (i in 0 until results.length()) {
+            val o = results.optJSONObject(i) ?: continue
+            val vid = o.optString("id")
+            val title = o.optString("title").trim()
+            if (vid.isEmpty() || title.isEmpty()) continue
+            val author = o.optJSONObject("author")?.optString("name").orEmpty()
+            val thumb = o.optString("thumbnail_url").ifEmpty { null }
+            out.add(
+                Station(
+                    id = "rutube:$vid",
+                    title = title,
+                    subtitle = author,
+                    streamUrl = "",
+                    artworkUrl = thumb,
+                )
+            )
+        }
+        android.util.Log.e("EngineXRu", "rutube search '$query': ${out.size} items")
+        return out
+    }
+
+    /** Прямой HLS-поток Rutube: api/play/options -> video_balancer (m3u8). */
+    fun resolveRutubeAudio(videoId: String): String? {
+        val text = httpGet("https://rutube.ru/api/play/options/$videoId/?format=json&no_404=true")
+        val vb = JSONObject(text).optJSONObject("video_balancer") ?: return null
+        for (key in listOf("m3u8", "default")) {
+            val v = vb.optString(key)
+            if (v.isNotEmpty()) return v
+        }
+        val keys = vb.keys()
+        while (keys.hasNext()) {
+            val v = vb.optString(keys.next())
+            if (v.contains(".m3u8")) return v
+        }
+        return null
+    }
+
+    fun resolveRemoteAudio(id: String): String? =
+        if (id.startsWith("rutube:")) {
+            resolveRutubeAudio(id.removePrefix("rutube:"))
+        } else {
+            resolveYouTubeAudio(id.removePrefix("yt:"))
+        }
+
+    fun resolveYouTubeAudio(videoId: String): String? {
+        val viaNewPipe = try {
+            YoutubeResolver.resolveAudio(videoId)
+        } catch (e: Exception) {
+            android.util.Log.e("EngineXYT", "newpipe resolve failed", e)
+            null
+        }
+        if (viaNewPipe != null) return viaNewPipe
+        val text = invidiousGetText("videos/$videoId", "local=true") ?: return null
+        val data = JSONObject(text)
+        val formats = data.optJSONArray("adaptiveFormats") ?: return null
+        var bestUrl: String? = null
+        var bestBitrate = -1
+        for (i in 0 until formats.length()) {
+            val f = formats.optJSONObject(i) ?: continue
+            val mime = f.optString("mimeType")
+            if (!mime.startsWith("audio/")) continue
+            val bitrate = f.optInt("bitrate", 0)
+            val url = f.optString("url")
+            if (url.isNotEmpty() && bitrate > bestBitrate) {
+                bestBitrate = bitrate
+                bestUrl = url
+            }
+        }
+        return bestUrl
+    }
+
+    // ---------------- Browse-дерево для MediaLibrarySession ----------------
 
     fun rootItem(): MediaItem =
         MediaItem.Builder()
@@ -124,27 +702,68 @@ object Catalog {
             )
             .build()
 
-    fun childrenOf(mediaId: String): List<MediaItem> = when (mediaId) {
-        ROOT_ID -> listOf(
+    fun rootChildren(): List<MediaItem> {
+        val out = mutableListOf(
             categoryItem(CAT_RADIO, "Радио Live (топ-60)"),
             categoryItem(CAT_SOMA, "SomaFM"),
         )
+        if (iptvChannels.isNotEmpty()) out.add(categoryItem(CAT_IPTV, "IPTV"))
+        if (favorites().isNotEmpty()) out.add(categoryItem(CAT_FAVS, "Избранное"))
+        return out
+    }
+
+    fun childrenOf(mediaId: String): List<MediaItem> = when (mediaId) {
+        ROOT_ID -> rootChildren()
         CAT_RADIO -> radioTop.map { it.toMediaItem() }
         CAT_SOMA -> somaFm.map { it.toMediaItem() }
-        else -> emptyList()
+        CAT_IPTV -> iptvGroups().map { g ->
+            categoryItem(
+                IPTV_GROUP_PREFIX + g,
+                g.ifEmpty { "Без жанра" },
+            )
+        }
+        CAT_FAVS -> favoriteStations().map { st ->
+            if (isRemoteId(st.id)) st.toMetadataItem() else st.toMediaItem()
+        }
+        else -> {
+            if (mediaId.startsWith(IPTV_GROUP_PREFIX)) {
+                iptvInGroup(mediaId.removePrefix(IPTV_GROUP_PREFIX)).map { it.toMediaItem() }
+            } else {
+                emptyList()
+            }
+        }
     }
 
     fun itemById(mediaId: String): MediaItem? = when (mediaId) {
         ROOT_ID -> rootItem()
-        CAT_RADIO, CAT_SOMA -> childrenOf(ROOT_ID).firstOrNull { it.mediaId == mediaId }
-        else -> (radioTop + somaFm).firstOrNull { it.id == mediaId }?.toMediaItem()
+        CAT_RADIO, CAT_SOMA, CAT_IPTV, CAT_FAVS ->
+            rootChildren().firstOrNull { it.mediaId == mediaId }
+        else -> {
+            if (mediaId.startsWith(IPTV_GROUP_PREFIX)) {
+                val g = mediaId.removePrefix(IPTV_GROUP_PREFIX)
+                categoryItem(mediaId, g.ifEmpty { "Без жанра" })
+            } else {
+                stationById(mediaId)?.let { st ->
+                    if (isRemoteId(st.id)) st.toMetadataItem() else st.toMediaItem()
+                } ?: ytSearchCache[mediaId]?.toMetadataItem()
+                ?: favorites().firstOrNull { it.id == mediaId }?.let { fav ->
+                    Station(fav.id, fav.title, fav.subtitle, "", fav.artwork).toMetadataItem()
+                }
+            }
+        }
     }
 
     fun search(query: String): List<MediaItem> {
         val q = query.trim().lowercase()
         if (q.isEmpty()) return emptyList()
-        return (radioTop + somaFm)
+        val local = (radioTop + somaFm + iptvChannels)
             .filter { it.title.lowercase().contains(q) || it.subtitle.lowercase().contains(q) }
             .map { it.toMediaItem() }
+        val yt = try {
+            searchYouTube(query).map { it.toMetadataItem() }
+        } catch (e: Exception) {
+            emptyList()
+        }
+        return local + yt
     }
 }

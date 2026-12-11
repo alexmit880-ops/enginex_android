@@ -5,3 +5,10 @@ local.properties
 *.apk
 build_log*.txt
 wrap_log*.txt
+.kotlin/
+/*.png
+/ui*.xml
+/ms_dump*.txt
+/logcat_dump*.txt
+/test_report*.txt
+/iptv_seed.json

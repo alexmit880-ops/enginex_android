@@ -29,6 +29,11 @@ dependencies {
     implementation(libs.androidx.core.ktx)
     implementation("org.jetbrains.kotlin:kotlin-stdlib:2.5.0")
     implementation(libs.media3.exoplayer)
+    implementation("androidx.media3:media3-exoplayer-hls:1.11.1")
+    implementation("androidx.media3:media3-ui:1.11.1")
     implementation(libs.media3.session)
     implementation(libs.media3.common)
+    implementation("io.coil-kt:coil:2.7.0")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("com.github.TeamNewPipe:NewPipeExtractor:v0.24.8")
 }

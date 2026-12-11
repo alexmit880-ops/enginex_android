@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Фон приложения: глубокий тёмный градиент с фиолетовым свечением по центру -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <gradient
+        android:startColor="#0B0E16"
+        android:centerColor="#1C1028"
+        android:endColor="#0B0E16"
+        android:centerY="0.35"
+        android:angle="270" />
+</shape>

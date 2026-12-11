@@ -4,6 +4,7 @@ import android.content.Intent
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaLibraryService
@@ -15,9 +16,11 @@ import java.util.concurrent.Callable
 import java.util.concurrent.Executors
 
 /**
- * MediaLibraryService для Android Auto и телефона:
- * корень -> «Радио Live» / «SomaFM» -> станции. Поиск по каталогу —
- * для голосовых команд Android Auto.
+ * MediaLibraryService для Android Auto и телефона.
+ * Дерево: корень -> Радио Live / SomaFM / IPTV (по группам) / Избранное.
+ * YouTube-пункты приходят без URI и резолвятся в onSetMediaItems (Invidious).
+ * Видео-треки отключены: это аудио-приложение, в Android Auto видео при
+ * движении всё равно заблокировано системой.
  */
 class PlaybackService : MediaLibraryService() {
 
@@ -27,7 +30,12 @@ class PlaybackService : MediaLibraryService() {
 
     override fun onCreate() {
         super.onCreate()
+        Catalog.init(this)
         val player = ExoPlayer.Builder(this).build()
+        player.trackSelectionParameters = player.trackSelectionParameters
+            .buildUpon()
+            .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_VIDEO, true)
+            .build()
         player.addListener(
             object : Player.Listener {
                 private var consecutiveErrors = 0
@@ -99,6 +107,35 @@ class PlaybackService : MediaLibraryService() {
             val task = Callable {
                 if (mediaId.startsWith("radio:")) Catalog.ensureLoaded()
                 LibraryResult.ofItem(Catalog.itemById(mediaId) ?: Catalog.rootItem(), null)
+            }
+            return Futures.submit(task, executor)
+        }
+
+        override fun onSetMediaItems(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            mediaItems: MutableList<MediaItem>,
+            startIndex: Int,
+            startPositionMs: Long,
+        ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+            val hasRemote = mediaItems.any { Catalog.isRemoteId(it.mediaId) }
+            if (!hasRemote) {
+                return super.onSetMediaItems(session, controller, mediaItems, startIndex, startPositionMs)
+            }
+            val task = Callable {
+                val resolved = mediaItems.map { item ->
+                    if (!Catalog.isRemoteId(item.mediaId)) {
+                        item
+                    } else {
+                        val url = Catalog.resolveRemoteAudio(item.mediaId)
+                        if (url != null) {
+                            item.buildUpon().setUri(url).build()
+                        } else {
+                            item
+                        }
+                    }
+                }
+                MediaSession.MediaItemsWithStartPosition(resolved, startIndex, startPositionMs)
             }
             return Futures.submit(task, executor)
         }

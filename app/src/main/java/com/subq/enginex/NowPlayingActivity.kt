@@ -50,7 +50,8 @@ class NowPlayingActivity : Activity() {
 
     private val playerListener = object : Player.Listener {
         override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) {
-            refreshMeta()
+            // mediaMetadata сессии отстаёт на один трек - берём метаданные из события перехода
+            refreshMeta(mediaItem?.mediaMetadata)
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -63,6 +64,13 @@ class NowPlayingActivity : Activity() {
         setContentView(R.layout.activity_now_playing)
 
         ivArt = findViewById(R.id.iv_np_art)
+        val artRadius = 24 * resources.displayMetrics.density
+        ivArt.outlineProvider = object : android.view.ViewOutlineProvider() {
+            override fun getOutline(view: android.view.View, outline: android.graphics.Outline) {
+                outline.setRoundRect(0, 0, view.width, view.height, artRadius)
+            }
+        }
+        ivArt.clipToOutline = true
         tvTitle = findViewById(R.id.tv_np_title)
         tvArtist = findViewById(R.id.tv_np_artist)
         seekBar = findViewById(R.id.seek_np)
@@ -121,17 +129,45 @@ class NowPlayingActivity : Activity() {
         )
     }
 
-    private fun refreshMeta() {
+    private fun placeholderFor(title: String): android.graphics.drawable.GradientDrawable {
+        val palette = intArrayOf(
+            0xFF7C4DFF.toInt(), 0xFFFF2D55.toInt(), 0xFF00BFA5.toInt(), 0xFF0091EA.toInt(),
+            0xFFFF6D00.toInt(), 0xFF00C853.toInt(), 0xFFD500F9.toInt(), 0xFFFF5722.toInt(),
+        )
+        val base = palette[Math.floorMod(title.hashCode(), palette.size)]
+        fun blend(to: Int, r: Float): Int = android.graphics.Color.argb(
+            255,
+            (android.graphics.Color.red(base) * (1 - r) + android.graphics.Color.red(to) * r).toInt(),
+            (android.graphics.Color.green(base) * (1 - r) + android.graphics.Color.green(to) * r).toInt(),
+            (android.graphics.Color.blue(base) * (1 - r) + android.graphics.Color.blue(to) * r).toInt(),
+        )
+        val top = blend(android.graphics.Color.WHITE, 0.48f)
+        val bottom = blend(android.graphics.Color.BLACK, 0.12f)
+        return android.graphics.drawable.GradientDrawable(
+            android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(top, bottom),
+        ).apply {
+            cornerRadius = 24 * resources.displayMetrics.density
+            setStroke((1 * resources.displayMetrics.density).toInt(), 0x59FFFFFF.toInt())
+        }
+    }
+
+    private fun refreshMeta(meta: androidx.media3.common.MediaMetadata? = null) {
         val c = controller ?: return
-        val meta = c.mediaMetadata
+        val meta = meta ?: c.currentMediaItem?.mediaMetadata ?: c.mediaMetadata
         tvTitle.text = meta.title?.toString()?.ifBlank { null } ?: "—"
         tvArtist.text = meta.artist?.toString().orEmpty()
         val art = meta.artworkUri
         if (art != null) {
-            ivArt.load(art) { crossfade(true) }
+            val titleStr = meta.title?.toString().orEmpty()
+            ivArt.background = placeholderFor(titleStr)
+            ivArt.load(art) {
+                crossfade(true)
+                error(placeholderFor(titleStr))
+            }
         } else {
             ivArt.setImageDrawable(null)
-            ivArt.setBackgroundColor(android.graphics.Color.parseColor("#212121"))
+            ivArt.background = placeholderFor(meta.title?.toString().orEmpty())
         }
         btnPlay.text = if (c.isPlaying) "❚❚" else "▶"
     }

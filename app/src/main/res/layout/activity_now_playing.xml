@@ -21,10 +21,13 @@
 
     <ImageView
         android:id="@+id/iv_np_art"
-        android:layout_width="280dp"
-        android:layout_height="280dp"
+        android:layout_width="300dp"
+        android:layout_height="300dp"
         android:layout_gravity="center_horizontal"
         android:layout_marginTop="28dp"
+        android:background="@drawable/bg_np_art_placeholder"
+        android:scaleType="centerCrop"
+        android:elevation="14dp"
         android:contentDescription="" />
 
     <TextView
@@ -96,7 +99,7 @@
             android:id="@+id/btn_np_prev"
             android:layout_width="64dp"
             android:layout_height="64dp"
-            android:background="@null"
+            android:background="@drawable/bg_circle_dark"
             android:text="|◀"
             android:textColor="#ffffff"
             android:textSize="24sp" />
@@ -114,7 +117,7 @@
             android:id="@+id/btn_np_next"
             android:layout_width="64dp"
             android:layout_height="64dp"
-            android:background="@null"
+            android:background="@drawable/bg_circle_dark"
             android:text="▶|"
             android:textColor="#ffffff"
             android:textSize="24sp" />

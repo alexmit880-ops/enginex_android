@@ -2,6 +2,8 @@ package com.subq.enginex
 
 import android.content.Intent
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaLibraryService
@@ -26,6 +28,26 @@ class PlaybackService : MediaLibraryService() {
     override fun onCreate() {
         super.onCreate()
         val player = ExoPlayer.Builder(this).build()
+        player.addListener(
+            object : Player.Listener {
+                private var consecutiveErrors = 0
+
+                override fun onPlayerError(error: PlaybackException) {
+                    consecutiveErrors++
+                    if (consecutiveErrors <= 3 && player.hasNextMediaItem()) {
+                        player.seekToNextMediaItem()
+                        player.prepare()
+                        player.play()
+                    }
+                }
+
+                override fun onPlaybackStateChanged(state: Int) {
+                    if (state == Player.STATE_READY) {
+                        consecutiveErrors = 0
+                    }
+                }
+            }
+        )
         session = MediaLibrarySession.Builder(this, player, LibraryCallback()).build()
     }
 

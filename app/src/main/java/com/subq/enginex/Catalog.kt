@@ -79,6 +79,7 @@ object Catalog {
                 val stream = obj.optString("url_resolved").ifEmpty { obj.optString("url") }
                 val name = obj.optString("name").trim()
                 if (stream.isEmpty() || name.isEmpty()) continue
+                if (stream.substringBefore('?').lowercase().endsWith(".pls")) continue
                 val country = obj.optString("country").trim()
                 val tags = obj.optString("tags").trim()
                 val sub = listOf(country, tags).filter { it.isNotEmpty() }.joinToString(" · ")

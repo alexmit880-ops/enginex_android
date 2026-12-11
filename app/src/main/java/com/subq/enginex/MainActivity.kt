@@ -446,6 +446,7 @@ class MainActivity : Activity() {
             MoreExecutors.directExecutor(),
         )
 
+        applyLandscapeLayout()
         Thread {
             Catalog.ensureLoaded()
             runOnUiThread {
@@ -473,7 +474,9 @@ class MainActivity : Activity() {
         findViewById<View>(R.id.row_library).visibility =
             if (mode == Mode.LIBRARY) View.VISIBLE else View.GONE
         findViewById<View>(R.id.featured_scroll).visibility =
-            if (mode == Mode.HOME) View.VISIBLE else View.GONE
+            if (mode == Mode.HOME &&
+                resources.configuration.orientation != Configuration.ORIENTATION_LANDSCAPE
+            ) View.VISIBLE else View.GONE
         sectionTitle.text = when (mode) {
             Mode.HOME -> "Быстрый старт"
             Mode.RADIO -> "Станции"
@@ -1314,6 +1317,11 @@ class MainActivity : Activity() {
         val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         findViewById<View>(R.id.section_title).visibility =
             if (landscape) View.GONE else View.VISIBLE
+        // лента карточек в альбомной ориентации съедает всю высоту - список важнее
+        findViewById<View>(R.id.featured_scroll).visibility =
+            if (landscape) View.GONE else View.VISIBLE
+        findViewById<View>(R.id.status).visibility =
+            if (landscape && mode == Mode.LIBRARY) View.GONE else View.VISIBLE
         if (!videoFullscreen) {
             val lp = playerView.layoutParams
             val hDp = minOf(232, (resources.configuration.screenHeightDp * 0.38f).toInt())

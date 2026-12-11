@@ -2,6 +2,7 @@ package com.subq.enginex
 
 import android.app.Activity
 import android.content.ComponentName
+import android.content.res.Configuration
 import android.content.Context
 import android.media.AudioManager
 import android.os.Bundle
@@ -44,6 +45,11 @@ class NowPlayingActivity : Activity() {
     private lateinit var btnQueue: Button
     private lateinit var queueSection: View
     private lateinit var rowTimes: View
+    private lateinit var btnClose: Button
+    private lateinit var npRoot: LinearLayout
+    private lateinit var rowTransport: View
+    private lateinit var rowVolume: View
+    private lateinit var rowQueueBtn: View
     private var queueOpen = false
     private var queueItems: List<androidx.media3.common.MediaItem> = emptyList()
 
@@ -122,6 +128,14 @@ class NowPlayingActivity : Activity() {
         btnQueue = findViewById(R.id.btn_np_queue)
         queueSection = findViewById(R.id.queue_section)
         rowTimes = findViewById(R.id.row_np_times)
+        btnClose = findViewById(R.id.btn_np_close)
+        npRoot = findViewById(R.id.np_root)
+        rowTransport = findViewById(R.id.row_np_transport)
+        rowVolume = findViewById(R.id.row_np_volume)
+        rowQueueBtn = findViewById(R.id.row_np_queuebtn)
+        if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+            applyLandscapeNp()
+        }
         lvQueue.adapter = QueueAdapter()
         lvQueue.setOnItemClickListener { _, _, position, _ ->
             val c = controller ?: return@setOnItemClickListener
@@ -155,7 +169,7 @@ class NowPlayingActivity : Activity() {
             finish()
         }
 
-        findViewById<Button>(R.id.btn_np_close).setOnClickListener { finish() }
+        btnClose.setOnClickListener { finish() }
         findViewById<Button>(R.id.btn_np_prev).setOnClickListener {
             controller?.seekToPreviousMediaItem()
         }
@@ -244,6 +258,47 @@ class NowPlayingActivity : Activity() {
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
+    private fun coverNormalDp(): Int {
+        val land = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        return if (land) minOf(300, maxOf(150, resources.configuration.screenHeightDp - 96)) else 300
+    }
+
+    /** Альбомная ориентация NP: обложка слева, управление справа - всё на экране. */
+    private fun applyLandscapeNp() {
+        val left = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(0, 0, dp(16), 0)
+        }
+        val right = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+        }
+
+        fun move(v: View) {
+            (v.parent as? ViewGroup)?.removeView(v)
+        }
+        val rightViews = listOf<View>(
+            tvTitle, tvArtist, queueSection, seekBar, rowTimes,
+            rowTransport, rowVolume, rowQueueBtn,
+        )
+        move(btnClose)
+        move(ivArt)
+        rightViews.forEach(::move)
+        val cw = coverNormalDp()
+        ivArt.layoutParams = LinearLayout.LayoutParams(dp(cw), dp(cw)).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            topMargin = dp(14)
+        }
+        left.addView(btnClose)
+        left.addView(ivArt)
+        rightViews.forEach { right.addView(it) }
+        npRoot.orientation = LinearLayout.HORIZONTAL
+        npRoot.setPadding(dp(18), dp(10), dp(18), dp(10))
+        npRoot.addView(left, 0)
+        npRoot.addView(right, 1)
+    }
+
     private fun toggleQueue() {
         queueOpen = !queueOpen
         queueSection.visibility = if (queueOpen) View.VISIBLE else View.GONE
@@ -260,7 +315,7 @@ class NowPlayingActivity : Activity() {
             refreshQueue()
             updateQueueButtons()
         } else {
-            lp.width = dp(300); lp.height = dp(300)
+            val cw = coverNormalDp(); lp.width = dp(cw); lp.height = dp(cw)
             lp.gravity = Gravity.CENTER_HORIZONTAL
             lp.topMargin = dp(28)
             tvTitle.gravity = Gravity.CENTER

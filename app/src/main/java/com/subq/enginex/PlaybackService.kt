@@ -1,0 +1,127 @@
+package com.subq.enginex
+
+import android.content.Intent
+import androidx.media3.common.MediaItem
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.session.LibraryResult
+import androidx.media3.session.MediaLibraryService
+import androidx.media3.session.MediaSession
+import com.google.common.collect.ImmutableList
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
+import java.util.concurrent.Callable
+import java.util.concurrent.Executors
+
+/**
+ * MediaLibraryService для Android Auto и телефона:
+ * корень -> «Радио Live» / «SomaFM» -> станции. Поиск по каталогу —
+ * для голосовых команд Android Auto.
+ */
+class PlaybackService : MediaLibraryService() {
+
+    private var session: MediaLibrarySession? = null
+    private val executor = Executors.newSingleThreadExecutor()
+    @Volatile private var lastSearchResults: List<MediaItem> = emptyList()
+
+    override fun onCreate() {
+        super.onCreate()
+        val player = ExoPlayer.Builder(this).build()
+        session = MediaLibrarySession.Builder(this, player, LibraryCallback()).build()
+    }
+
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? =
+        session
+
+    override fun onDestroy() {
+        session?.let {
+            it.player.release()
+            it.release()
+        }
+        session = null
+        executor.shutdown()
+        super.onDestroy()
+    }
+
+    inner class LibraryCallback : MediaLibrarySession.Callback {
+
+        override fun onGetLibraryRoot(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            params: LibraryParams?,
+        ): ListenableFuture<LibraryResult<MediaItem>> =
+            Futures.immediateFuture(LibraryResult.ofItem(Catalog.rootItem(), params))
+
+        override fun onGetChildren(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            parentId: String,
+            page: Int,
+            pageSize: Int,
+            params: LibraryParams?,
+        ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> {
+            val task = Callable {
+                if (parentId == Catalog.CAT_RADIO) Catalog.ensureLoaded()
+                LibraryResult.ofItemList(
+                    pageSlice(Catalog.childrenOf(parentId), page, pageSize),
+                    params,
+                )
+            }
+            return Futures.submit(task, executor)
+        }
+
+        override fun onGetItem(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            mediaId: String,
+        ): ListenableFuture<LibraryResult<MediaItem>> {
+            val task = Callable {
+                if (mediaId.startsWith("radio:")) Catalog.ensureLoaded()
+                LibraryResult.ofItem(Catalog.itemById(mediaId) ?: Catalog.rootItem(), null)
+            }
+            return Futures.submit(task, executor)
+        }
+
+        override fun onSearch(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            query: String,
+            params: LibraryParams?,
+        ): ListenableFuture<LibraryResult<Void>> {
+            val task = Callable {
+                Catalog.ensureLoaded()
+                lastSearchResults = Catalog.search(query)
+                LibraryResult.ofVoid()
+            }
+            return Futures.submit(task, executor)
+        }
+
+        override fun onGetSearchResult(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            query: String,
+            page: Int,
+            pageSize: Int,
+            params: LibraryParams?,
+        ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> {
+            val task = Callable {
+                LibraryResult.ofItemList(
+                    pageSlice(lastSearchResults, page, pageSize),
+                    params,
+                )
+            }
+            return Futures.submit(task, executor)
+        }
+
+        private fun pageSlice(all: List<MediaItem>, page: Int, pageSize: Int): ImmutableList<MediaItem> {
+            if (pageSize <= 0) return ImmutableList.copyOf(all)
+            val from = page * pageSize
+            if (from >= all.size) return ImmutableList.of()
+            return ImmutableList.copyOf(all.subList(from, minOf(all.size, from + pageSize)))
+        }
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        super.onStartCommand(intent, flags, startId)
+        return START_STICKY
+    }
+}

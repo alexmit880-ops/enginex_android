@@ -1,0 +1,9 @@
+search submitted, waiting...
+status: Найдено: 19
+yt_search_found=True
+tapping result: 'Daft Punk - Around The World (Official Music Video Remastered)'
+wave status: Моя волна: 25 треков — тап = играть, долгий тап = лайк
+wave_generated=True
+tapping wave item: 'Daft Punk - Veridis Quo (Official Audio)'
+player_errors=0
+prefs_bytes=4175 events_present=True play_marks=10 wave_marks=1

@@ -56,7 +56,8 @@ private class DohDns : Dns {
 /** Downloader для NewPipeExtractor поверх OkHttp с DoH-DNS. */
 private class OkHttpDownloader : Downloader() {
     private val client = OkHttpClient.Builder()
-        .dns(DohDns())
+        // системный DNS: DoH-ответы dns.google в туннеле дают IP, которые режутся (ECONNREFUSED)
+        .dns(Dns.SYSTEM)
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
         .followRedirects(true)

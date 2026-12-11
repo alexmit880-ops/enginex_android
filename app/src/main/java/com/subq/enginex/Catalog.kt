@@ -118,6 +118,29 @@ object Catalog {
         return stream.bufferedReader().use { it.readText() }
     }
 
+    private fun httpPostJson(url: String, body: String, timeoutMs: Int = 20_000): String {
+        val conn = URL(url).openConnection() as HttpURLConnection
+        conn.connectTimeout = timeoutMs
+        conn.readTimeout = timeoutMs
+        conn.requestMethod = "POST"
+        conn.doOutput = true
+        conn.setRequestProperty("Content-Type", "application/json")
+        conn.setRequestProperty(
+            "User-Agent",
+            "com.google.android.youtube/19.08.35 (Linux; U; Android 15) gzip",
+        )
+        conn.setRequestProperty("Accept-Encoding", "gzip")
+        conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+        val baseStream: java.io.InputStream =
+            if (conn.responseCode in 200..299) conn.inputStream
+            else conn.errorStream ?: java.io.ByteArrayInputStream(ByteArray(0))
+        val raw: java.io.InputStream =
+            if (conn.contentEncoding.equals("gzip", ignoreCase = true)) {
+                java.util.zip.GZIPInputStream(baseStream)
+            } else baseStream
+        return raw.bufferedReader().use { it.readText() }
+    }
+
     private fun fetchRadioBrowserTop(): List<Station> {
         val mirrors = listOf(
             "https://de1.api.radio-browser.info",
@@ -762,18 +785,86 @@ object Catalog {
     var ytSearchCache: Map<String, Station> = emptyMap()
         private set
 
+    private fun runsText(o: JSONObject?): String {
+        if (o == null) return ""
+        val runs = o.optJSONArray("runs") ?: return o.optString("simpleText")
+        val sb = StringBuilder()
+        for (i in 0 until runs.length()) {
+            sb.append(runs.optJSONObject(i)?.optString("text").orEmpty())
+        }
+        return sb.toString().trim()
+    }
+
+    private fun searchInnertube(query: String): List<Station> {
+        val key = "AIzaSyAO_FJ2SlqU8Q4STEHLGCilw_Y9_11qcW8"
+        val body = JSONObject()
+            .put(
+                "context",
+                JSONObject().put(
+                    "client",
+                    JSONObject()
+                        .put("clientName", "WEB")
+                        .put("clientVersion", "2.20241210.01.00")
+                        .put("hl", "en")
+                        .put("gl", "US"),
+                ),
+            )
+            .put("query", query)
+            .toString()
+        val text = httpPostJson(
+            "https://youtubei.googleapis.com/youtubei/v1/search?key=$key&prettyPrint=false",
+            body,
+        )
+        val out = mutableListOf<Station>()
+        fun walk(o: Any?) {
+            when (o) {
+                is JSONObject -> {
+                    val vr = o.optJSONObject("videoRenderer")
+                    if (vr != null) {
+                        val vid = vr.optString("videoId")
+                        val title = runsText(vr.optJSONObject("title"))
+                        if (vid.isNotEmpty() && title.isNotEmpty() &&
+                            out.none { it.id == "yt:$vid" }
+                        ) {
+                            val author = runsText(vr.optJSONObject("longBylineText"))
+                            val len = runsText(vr.optJSONObject("lengthText"))
+                            val sub = listOf(author, len)
+                                .filter { it.isNotEmpty() }
+                                .joinToString(" · ")
+                            out.add(
+                                Station(
+                                    id = "yt:$vid",
+                                    title = title,
+                                    subtitle = sub,
+                                    streamUrl = "",
+                                    artworkUrl = "https://i.ytimg.com/vi/$vid/mqdefault.jpg",
+                                )
+                            )
+                        }
+                        return
+                    }
+                    for (k in o.keys()) walk(o.opt(k))
+                }
+                is JSONArray -> for (i in 0 until o.length()) walk(o.opt(i))
+            }
+        }
+        walk(JSONObject(text))
+        android.util.Log.e("EngineXYT", "innertube search '$query': ${out.size} items")
+        return out
+    }
+
     fun searchYouTube(query: String): List<Station> {
-        val viaRutube = try {
-            searchRutube(query)
+        val viaInnertube = try {
+            searchInnertube(query)
         } catch (e: Exception) {
-            android.util.Log.e("EngineXRu", "rutube search failed: ${e.message}")
+            android.util.Log.e("EngineXYT", "innertube search failed: ${e.message}")
             emptyList()
         }
-        if (viaRutube.isNotEmpty()) {
+        if (viaInnertube.isNotEmpty()) {
             val cache = ytSearchCache.toMutableMap()
-            viaRutube.forEach { cache[it.id] = it }
+            viaInnertube.forEach { cache[it.id] = it }
             ytSearchCache = cache
-            return viaRutube
+            return viaInnertube
         }
         val viaNewPipe = try {
             YoutubeResolver.search(query)
@@ -788,11 +879,15 @@ object Catalog {
             return viaNewPipe
         }
         val q = URLEncoder.encode(query, "UTF-8")
-        val text = invidiousGetText("search", "q=$q&type=video") ?: return emptyList()
-        val arr = try {
-            JSONArray(text)
-        } catch (e: Exception) {
-            JSONObject(text).optJSONArray("results") ?: JSONArray()
+        val text = invidiousGetText("search", "q=$q&type=video")
+        val arr = if (text == null) {
+            JSONArray()
+        } else {
+            try {
+                JSONArray(text)
+            } catch (e: Exception) {
+                JSONObject(text).optJSONArray("results") ?: JSONArray()
+            }
         }
         val out = mutableListOf<Station>()
         for (i in 0 until arr.length()) {
@@ -814,6 +909,20 @@ object Catalog {
                     artworkUrl = thumb,
                 )
             )
+        }
+        if (out.isEmpty()) {
+            val viaRutube = try {
+                searchRutube(query)
+            } catch (e: Exception) {
+                android.util.Log.e("EngineXRu", "rutube fallback failed: ${e.message}")
+                emptyList()
+            }
+            if (viaRutube.isNotEmpty()) {
+                val cache = ytSearchCache.toMutableMap()
+                viaRutube.forEach { cache[it.id] = it }
+                ytSearchCache = cache
+                return viaRutube
+            }
         }
         val cache = ytSearchCache.toMutableMap()
         out.forEach { cache[it.id] = it }
@@ -896,7 +1005,138 @@ object Catalog {
                 bestUrl = url
             }
         }
-        return bestUrl
+        return bestUrl ?: data.optString("hlsUrl").ifEmpty { null }
+    }
+
+    // ---------------- Журнал событий и «Моя волна» ----------------
+
+    data class WaveEvent(
+        val id: String,
+        val title: String,
+        val artist: String,
+        val act: String,
+        val sec: Int,
+        val via: String,
+        val ts: Long,
+    )
+
+    fun artistOf(st: Station): String {
+        if (st.id.startsWith("local:")) {
+            val a = songArtist(st)
+            if (a.isNotBlank()) return a
+        }
+        return st.subtitle.substringBefore("·").trim()
+    }
+
+    fun recordEvent(st: Station, act: String, sec: Int, via: String) {
+        try {
+            val arr = JSONArray(prefs.getString("events_json", "[]"))
+            arr.put(
+                JSONObject()
+                    .put("id", st.id)
+                    .put("title", st.title)
+                    .put("artist", artistOf(st))
+                    .put("act", act)
+                    .put("sec", sec)
+                    .put("via", via)
+                    .put("ts", System.currentTimeMillis())
+            )
+            while (arr.length() > 2000) arr.remove(0)
+            prefs.edit().putString("events_json", arr.toString()).apply()
+        } catch (e: Exception) {
+            android.util.Log.e("EngineXWave", "record failed: ${e.message}")
+        }
+    }
+
+    fun events(): List<WaveEvent> {
+        val out = mutableListOf<WaveEvent>()
+        try {
+            val arr = JSONArray(prefs.getString("events_json", "[]"))
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                out.add(
+                    WaveEvent(
+                        o.optString("id"),
+                        o.optString("title"),
+                        o.optString("artist"),
+                        o.optString("act"),
+                        o.optInt("sec"),
+                        o.optString("via"),
+                        o.optLong("ts"),
+                    )
+                )
+            }
+        } catch (e: Exception) {
+            android.util.Log.e("EngineXWave", "events parse failed: ${e.message}")
+        }
+        return out
+    }
+
+    fun tasteArtists(limit: Int = 4): List<String> {
+        val scores = mutableMapOf<String, Double>()
+        val now = System.currentTimeMillis()
+        for (ev in events()) {
+            if (ev.artist.isBlank()) continue
+            val ageDays = (now - ev.ts) / 86400000.0
+            val decay = Math.pow(0.5, ageDays / 30.0)
+            val w = when (ev.act) {
+                "like" -> 3.0
+                "complete" -> 2.0
+                "play" -> 0.5
+                "skip" -> if (ev.sec < 30) -1.0 else 0.0
+                "dislike" -> -4.0
+                else -> 0.0
+            }
+            if (w != 0.0) scores[ev.artist] = (scores[ev.artist] ?: 0.0) + w * decay
+        }
+        return scores.entries.sortedByDescending { it.value }.take(limit).map { it.key }
+    }
+
+    val youtubePicks: List<Pair<String, String>> = listOf(
+        "Сейчас в эфире" to "live music radio stream",
+        "Музыка" to "музыка хиты 2026",
+        "Подкасты" to "подкаст",
+        "Видеоигры" to "video game music soundtrack",
+        "Джемы" to "lofi jam session",
+        "Анимация" to "animation music video",
+        "Туризм" to "путешествия видео",
+        "Экшен и приключения" to "adventure action trailer",
+    )
+
+    fun waveQueue(maxTotal: Int = 25): List<Station> {
+        var seeds = tasteArtists(4)
+        if (seeds.isEmpty()) {
+            seeds = favorites()
+                .map { artistOf(Station(it.id, it.title, it.subtitle, "", it.artwork)) }
+                .filter { it.isNotBlank() }
+                .distinct()
+                .take(4)
+        }
+        val queries = (seeds + listOf("музыка хиты", "lofi beats")).distinct().take(4)
+        val seen = mutableSetOf<String>()
+        val buckets = queries.map { q ->
+            try {
+                searchYouTube(q).filter { seen.add(it.id) }.take(8)
+            } catch (e: Exception) {
+                android.util.Log.e("EngineXWave", "wave search '$q' failed: ${e.message}")
+                emptyList()
+            }
+        }
+        val out = mutableListOf<Station>()
+        var round = 0
+        while (out.size < maxTotal) {
+            var added = false
+            for (b in buckets) {
+                if (round < b.size && out.size < maxTotal) {
+                    out.add(b[round])
+                    added = true
+                }
+            }
+            if (!added) break
+            round++
+        }
+        android.util.Log.e("EngineXWave", "wave seeds=$seeds items=${out.size}")
+        return out
     }
 
     // ---------------- Browse-дерево для MediaLibrarySession ----------------

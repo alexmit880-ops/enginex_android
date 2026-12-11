@@ -55,7 +55,7 @@ import com.google.common.util.concurrent.MoreExecutors
 
 class MainActivity : Activity() {
 
-    private enum class Mode { HOME, RADIO, LIBRARY, IPTV, YOUTUBE, FAVS }
+    private enum class Mode { HOME, RADIO, LIBRARY, IPTV, YOUTUBE, WAVE, FAVS }
 
     private var controller: MediaController? = null
     private var mode = Mode.HOME
@@ -72,6 +72,10 @@ class MainActivity : Activity() {
     private lateinit var gvCollections: GridView
     private var items: List<Station> = emptyList()
     private var ytResults: List<Station> = emptyList()
+    private var waveItems: List<Station> = emptyList()
+    private var prevStation: Station? = null
+    private var prevStartedAtMs = 0L
+    private var prevVia = ""
 
     private lateinit var status: TextView
     private lateinit var listView: ListView
@@ -292,6 +296,16 @@ class MainActivity : Activity() {
 
             override fun onPlaybackStateChanged(state: Int) {
                 if (state == androidx.media3.common.Player.STATE_READY) errorStreak = 0
+                if (state == androidx.media3.common.Player.STATE_ENDED &&
+                    (mode == Mode.WAVE || mode == Mode.YOUTUBE)
+                ) {
+                    val idx = items.indexOfFirst { it.id == prevStation?.id }
+                    if (idx >= 0 && idx + 1 < items.size) {
+                        playAt(idx + 1)
+                    } else {
+                        finalizePrev()
+                    }
+                }
             }
         })
         stationAdapter = StationAdapter()
@@ -302,6 +316,7 @@ class MainActivity : Activity() {
         findViewById<Button>(R.id.btn_tab_library).setOnClickListener { setMode(Mode.LIBRARY) }
         findViewById<Button>(R.id.btn_tab_iptv).setOnClickListener { setMode(Mode.IPTV) }
         findViewById<Button>(R.id.btn_tab_youtube).setOnClickListener { setMode(Mode.YOUTUBE) }
+        findViewById<Button>(R.id.btn_tab_wave).setOnClickListener { setMode(Mode.WAVE) }
         findViewById<Button>(R.id.btn_tab_favs).setOnClickListener { setMode(Mode.FAVS) }
         findViewById<Button>(R.id.btn_lib_music).setOnClickListener {
             libraryVideo = false
@@ -375,6 +390,7 @@ class MainActivity : Activity() {
         listView.setOnItemLongClickListener { _, _, position, _ ->
             val st = items.getOrNull(position) ?: return@setOnItemLongClickListener true
             val nowFav = Catalog.toggleFavorite(st)
+            Catalog.recordEvent(st, if (nowFav) "like" else "unlike", 0, "fav")
             status.text = if (nowFav) "В избранном: ${st.title}" else "Убрано из избранного: ${st.title}"
             if (mode == Mode.FAVS) refreshList()
             true
@@ -468,6 +484,15 @@ class MainActivity : Activity() {
             localPlayer?.pause()
         }
         if (newMode == Mode.LIBRARY) ensureLibraryLoaded()
+        if (newMode == Mode.WAVE && waveItems.isEmpty()) {
+            Thread {
+                val q = Catalog.waveQueue()
+                runOnUiThread {
+                    waveItems = q
+                    if (mode == Mode.WAVE) refreshList()
+                }
+            }.start()
+        }
         findViewById<View>(R.id.row_youtube).visibility =
             if (mode == Mode.YOUTUBE) View.VISIBLE else View.GONE
         findViewById<View>(R.id.row_iptv).visibility =
@@ -484,6 +509,7 @@ class MainActivity : Activity() {
             Mode.LIBRARY -> "Медиатека"
             Mode.IPTV -> "Каналы"
             Mode.YOUTUBE -> "Результаты"
+            Mode.WAVE -> "Моя волна"
             Mode.FAVS -> "Избранное"
         }
         val tabs = listOf(
@@ -492,6 +518,7 @@ class MainActivity : Activity() {
             R.id.btn_tab_library to Mode.LIBRARY,
             R.id.btn_tab_iptv to Mode.IPTV,
             R.id.btn_tab_youtube to Mode.YOUTUBE,
+            R.id.btn_tab_wave to Mode.WAVE,
             R.id.btn_tab_favs to Mode.FAVS,
         )
         for ((id, m) in tabs) {
@@ -803,6 +830,7 @@ class MainActivity : Activity() {
                 Catalog.iptvInGroup(group)
             }
             Mode.YOUTUBE -> ytResults
+            Mode.WAVE -> waveItems
             Mode.FAVS -> Catalog.favoriteStations()
         }
         val showGrid = mode == Mode.LIBRARY && !libraryVideo && libTab == 5 && libGroupKind == 0
@@ -829,7 +857,9 @@ class MainActivity : Activity() {
                 }
             }
             Mode.IPTV -> if (items.isEmpty()) "IPTV пуст: загрузите плейлист (URL или файл)" else "Каналов: ${items.size}"
-            Mode.YOUTUBE -> if (items.isEmpty()) "Поиск на Rutube (играет звук)" else "Найдено: ${items.size}"
+            Mode.YOUTUBE -> if (items.isEmpty()) "Поиск на YouTube" else "Найдено: ${items.size}"
+            Mode.WAVE -> if (items.isEmpty()) "Собираю волну по вашим вкусам…"
+                else "Моя волна: ${items.size} треков — тап = играть, долгий тап = лайк"
             Mode.FAVS -> if (items.isEmpty()) "Избранное пусто: долгий тап по станции" else "В избранном: ${items.size}"
         }
     }
@@ -946,7 +976,14 @@ class MainActivity : Activity() {
         card("Избранное", if (favCount == 0) "долгий тап — добавить" else "станций: $favCount", "#00bfa5") {
             setMode(Mode.FAVS)
         }
-        card("Rutube", "видео и музыка из поиска", "#212121") { setMode(Mode.YOUTUBE) }
+        card("Моя волна", "подборка по вашим вкусам", "#f43f5e") { setMode(Mode.WAVE) }
+        card("YouTube", "поиск и музыка", "#ff0000") { setMode(Mode.YOUTUBE) }
+        for ((pickTitle, pickQuery) in Catalog.youtubePicks) {
+            card(pickTitle, "подборка YouTube", "#ff0000") {
+                setMode(Mode.YOUTUBE)
+                runYtSearch(pickQuery)
+            }
+        }
     }
 
     // ---------------- воспроизведение ----------------
@@ -975,6 +1012,31 @@ class MainActivity : Activity() {
     }
 
     private var videoShownAtMs: Long = 0
+
+    private fun finalizePrev() {
+        val p = prevStation ?: return
+        val sec = ((System.currentTimeMillis() - prevStartedAtMs) / 1000L).toInt()
+        if (sec >= 3) {
+            Catalog.recordEvent(p, if (sec >= 30) "complete" else "skip", sec, prevVia)
+        }
+        prevStation = null
+    }
+
+    private fun markStarted(st: Station) {
+        finalizePrev()
+        prevStation = st
+        prevStartedAtMs = System.currentTimeMillis()
+        prevVia = when (mode) {
+            Mode.WAVE -> "wave"
+            Mode.YOUTUBE -> "search"
+            Mode.HOME -> "home"
+            Mode.RADIO -> "radio"
+            Mode.LIBRARY -> "library"
+            Mode.IPTV -> "iptv"
+            Mode.FAVS -> "fav"
+        }
+        Catalog.recordEvent(st, "play", 0, prevVia)
+    }
 
     private fun playWithVideo(st: Station, playlist: List<Station>, index: Int) {
         hideKeyboard()
@@ -1012,6 +1074,7 @@ class MainActivity : Activity() {
     private fun playStation(st: Station) {
         status.text = "Играет: ${st.title}"
         setNowPlaying(st)
+        markStarted(st)
         if (Catalog.isRemoteId(st.id)) {
             Thread {
                 val url = Catalog.resolveRemoteAudio(st.id)
@@ -1059,6 +1122,7 @@ class MainActivity : Activity() {
         if (Catalog.isRemoteId(st.id)) {
             status.text = "Резолвлю поток: ${st.title}"
             setNowPlaying(st)
+            markStarted(st)
             Thread {
                 val url = Catalog.resolveRemoteAudio(st.id)
                 runOnUiThread {
@@ -1074,6 +1138,7 @@ class MainActivity : Activity() {
         val direct = items.filter { it.streamUrl.isNotEmpty() }
         val idx = direct.indexOf(st)
         if (idx < 0) return
+        markStarted(st)
         if (mode == Mode.IPTV || (mode == Mode.LIBRARY && libraryVideo) ||
             st.id.startsWith("iptv:") || st.id.startsWith("localvideo:")
         ) {
@@ -1086,14 +1151,14 @@ class MainActivity : Activity() {
     private fun runYtSearch(queryRaw: String) {
         val query = queryRaw.trim()
         if (query.isEmpty()) return
-        status.text = "Ищу на Rutube: $query…"
+        status.text = "Ищу на YouTube: $query…"
         Thread {
             val results = Catalog.searchYouTube(query)
             ytResults = results
             runOnUiThread {
                 if (mode == Mode.YOUTUBE) refreshList()
                 status.text = if (results.isEmpty()) {
-                    "Ничего не нашлось (Invidious недоступен?)"
+                    "Ничего не нашлось (YouTube недоступен?)"
                 } else {
                     "Найдено: ${results.size}"
                 }

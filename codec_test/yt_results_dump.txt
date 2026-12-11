@@ -1,0 +1,33 @@
+'EngineX' @ 657,256
+'E' @ 1321,257
+'Найдено: 19' @ 166,360
+'daft punk' @ 552,500
+'НАЙТИ' @ 1230,505
+'Результаты' @ 225,687
+'Daft Punk - Around The World (Official Music Video Remastered)' @ 825,806
+'Daft Punk · 4:02' @ 825,870
+'Daft Punk - Harder, Better, Faster, Stronger (Official Video)' @ 825,1020
+'Daft Punk · 3:43' @ 825,1084
+'Daft Punk - Veridis Quo (Music Video)' @ 825,1234
+'ElectromaMV · 5:58' @ 825,1298
+'Daft Punk - Giorgio by Moroder (Official Audio)' @ 825,1448
+'Daft Punk · 9:14' @ 825,1512
+'Daft Punk - Get Lucky (Official Audio) ft. Pharrell Williams, Nile Rodgers' @ 825,1662
+'Daft Punk · 4:09' @ 825,1726
+'Daft Punk - Veridis Quo (Official Audio)' @ 825,1876
+'Daft Punk · 5:46' @ 825,1940
+'Daft Punk - One More Time (Official Video)' @ 825,2090
+'Daft Punk · 5:22' @ 825,2154
+'DAFT PUNK – AROUND THE WORLD (Official Music Video)' @ 825,2302
+'Ничего не играет' @ 471,2482
+'|◀' @ 726,2482
+'▶ / ❚❚' @ 894,2482
+'▶|' @ 1062,2482
+'■' @ 1230,2482
+'⌂\nГЛАВНАЯ' @ 186,2748
+'◉\nРАДИО' @ 363,2748
+'♫\nМЕДИАТЕКА' @ 541,2748
+'▣\nIPTV' @ 719,2748
+'▶\nYOUTUBE' @ 897,2748
+'≋\nВОЛНА' @ 1075,2748
+'♥\nИЗБРАННОЕ' @ 1253,2748

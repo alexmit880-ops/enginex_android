@@ -75,6 +75,15 @@ class NowPlayingActivity : Activity() {
             }
         }
 
+        override fun onMediaMetadataChanged(mediaMetadata: androidx.media3.common.MediaMetadata) {
+            // радио: ICY-метаданные потока обновляют название текущего трека на лету
+            android.util.Log.d(
+                "EngineXNP",
+                "metadata: title=${mediaMetadata.title} artist=${mediaMetadata.artist} album=${mediaMetadata.albumTitle}"
+            )
+            refreshMeta(mediaMetadata)
+        }
+
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             btnPlay.text = if (isPlaying) "❚❚" else "▶"
         }
@@ -133,6 +142,10 @@ class NowPlayingActivity : Activity() {
         }
         btnFav.setOnClickListener { toggleCurrentFavorite() }
         findViewById<Button>(R.id.btn_lyrics).setOnClickListener { showLyrics() }
+        findViewById<Button>(R.id.btn_np_stop).setOnClickListener {
+            controller?.stop()
+            finish()
+        }
 
         findViewById<Button>(R.id.btn_np_close).setOnClickListener { finish() }
         findViewById<Button>(R.id.btn_np_prev).setOnClickListener {
@@ -358,12 +371,15 @@ class NowPlayingActivity : Activity() {
 
     private fun refreshMeta(meta: androidx.media3.common.MediaMetadata? = null) {
         val c = controller ?: return
-        val meta = meta ?: c.currentMediaItem?.mediaMetadata ?: c.mediaMetadata
-        tvTitle.text = meta.title?.toString()?.ifBlank { null } ?: "—"
-        tvArtist.text = meta.artist?.toString().orEmpty()
-        val art = meta.artworkUri
+        val itemMeta = c.currentMediaItem?.mediaMetadata
+        val meta = meta ?: itemMeta ?: c.mediaMetadata
+        val titleStr = meta.title?.toString()?.ifBlank { null }
+            ?: itemMeta?.title?.toString()?.ifBlank { null } ?: "—"
+        tvTitle.text = titleStr
+        tvArtist.text = meta.artist?.toString()?.ifBlank { null }
+            ?: itemMeta?.artist?.toString().orEmpty()
+        val art = meta.artworkUri ?: itemMeta?.artworkUri
         if (art != null) {
-            val titleStr = meta.title?.toString().orEmpty()
             ivArt.background = placeholderFor(titleStr)
             ivArt.load(art) {
                 crossfade(true)
@@ -371,9 +387,13 @@ class NowPlayingActivity : Activity() {
             }
         } else {
             ivArt.setImageDrawable(null)
-            ivArt.background = placeholderFor(meta.title?.toString().orEmpty())
+            ivArt.background = placeholderFor(titleStr)
         }
         btnPlay.text = if (c.isPlaying) "❚❚" else "▶"
+        if (queueOpen) {
+            refreshQueue()
+            updateQueueButtons()
+        }
     }
 
     private fun formatTime(ms: Long): String {

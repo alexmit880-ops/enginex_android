@@ -190,6 +190,15 @@
             android:text="▶|"
             android:textColor="#ffffff"
             android:textSize="24sp" />
+
+        <Button
+            android:id="@+id/btn_np_stop"
+            android:layout_width="64dp"
+            android:layout_height="64dp"
+            android:background="@drawable/bg_circle_dark"
+            android:text="■"
+            android:textColor="#ffffff"
+            android:textSize="22sp" />
     </LinearLayout>
 
     <LinearLayout

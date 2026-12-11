@@ -245,6 +245,11 @@ class MainActivity : Activity() {
                 }
             }
 
+            override fun onMediaMetadataChanged(mediaMetadata: androidx.media3.common.MediaMetadata) {
+                val t = mediaMetadata.title?.toString()
+                if (!t.isNullOrBlank()) tvNow.text = t
+            }
+
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 if (::btnPlayCenter.isInitialized) {
                     btnPlayCenter.text = if (isPlaying) "❚❚" else "▶"
@@ -363,6 +368,11 @@ class MainActivity : Activity() {
             {
                 controller = future.get()
                 controller?.addListener(object : androidx.media3.common.Player.Listener {
+                    override fun onMediaMetadataChanged(metadata: androidx.media3.common.MediaMetadata) {
+                        val t = metadata.title?.toString()
+                        if (!t.isNullOrBlank()) tvNow.text = t
+                    }
+
                     override fun onMediaItemTransition(
                         mediaItem: androidx.media3.common.MediaItem?,
                         reason: Int,
@@ -1065,6 +1075,13 @@ class MainActivity : Activity() {
         WindowCompat.getInsetsController(window, window.decorView)
             .show(WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.navigationBars())
         applyLandscapeLayout()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (controller?.playbackState == androidx.media3.common.Player.STATE_IDLE) {
+            tvNow.text = "Остановлено"
+        }
     }
 
     override fun onDestroy() {

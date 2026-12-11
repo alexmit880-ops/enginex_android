@@ -118,7 +118,7 @@ class MainActivity : Activity() {
     private var videoFullscreen = false
     private val fsHideHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private val hideControlsRunnable = Runnable {
-        if (videoFullscreen && !isInPictureInPictureMode) {
+        if (isInPictureInPictureMode || videoFullscreen) {
             controlsOverlay.visibility = View.GONE
             if (::channelPanel.isInitialized) channelPanel.visibility = View.GONE
         }
@@ -213,6 +213,10 @@ class MainActivity : Activity() {
             if (idx >= 0) playWithVideo(st, direct, idx)
         }
         playerView.setOnClickListener {
+            if (isInPictureInPictureMode) {
+                showControls()
+                return@setOnClickListener
+            }
             // тап по строке списка мог "протечь" во вновь появившееся видео - сразу в ФС не уходим
             if (android.os.SystemClock.uptimeMillis() - videoShownAtMs < 900) {
                 return@setOnClickListener
@@ -1446,9 +1450,11 @@ class MainActivity : Activity() {
                     controlsOverlay.scaleX = factor
                     controlsOverlay.scaleY = factor
                 }
+                scheduleControlsHide()
             } else {
                 controlsOverlay.scaleX = 1f
                 controlsOverlay.scaleY = 1f
+                fsHideHandler.removeCallbacks(hideControlsRunnable)
             }
         }
         if (!isInPictureInPictureMode) applyLandscapeLayout()
@@ -1491,12 +1497,13 @@ class MainActivity : Activity() {
     }
 
     private fun scheduleControlsHide() {
+        if (!videoFullscreen && !isInPictureInPictureMode) return
         fsHideHandler.removeCallbacks(hideControlsRunnable)
         fsHideHandler.postDelayed(hideControlsRunnable, 3000)
     }
 
     private fun showControls() {
-        if (!videoFullscreen) return
+        if (!videoFullscreen && !isInPictureInPictureMode) return
         controlsOverlay.visibility = View.VISIBLE
         scheduleControlsHide()
     }

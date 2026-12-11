@@ -27,6 +27,9 @@ import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.BaseAdapter
 import android.widget.Button
+import android.widget.GridView
+import android.text.Editable
+import android.text.TextWatcher
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -54,6 +57,15 @@ class MainActivity : Activity() {
     private var controller: MediaController? = null
     private var mode = Mode.HOME
     private var libraryVideo = false
+    private var libTab = 0 // 0 песни, 1 артисты, 2 папки, 3 плейлисты, 4 загруженные, 5 подборки
+    private var libSort = 0 // 0 название, 1 артист, 2 альбом, 3 папка
+    private var libGroupKind = 0 // 0 нет, 1 артист, 2 папка, 3 плейлист, 4 подборка
+    private var libGroupKey = ""
+    private var libGroupTitle = ""
+    private var libQuery = ""
+    private var libCollectionSongs: List<Station> = emptyList()
+    private var filteredCollections: List<Catalog.OnlineCollection> = emptyList()
+    private lateinit var gvCollections: GridView
     private var items: List<Station> = emptyList()
     private var ytResults: List<Station> = emptyList()
 
@@ -299,6 +311,39 @@ class MainActivity : Activity() {
             refreshList()
         }
 
+        gvCollections = findViewById(R.id.gv_collections)
+        gvCollections.adapter = CollectionsAdapter()
+        gvCollections.setOnItemClickListener { _, _, position, _ ->
+            filteredCollections.getOrNull(position)?.let { openCollection(it) }
+        }
+        val libSearch = findViewById<EditText>(R.id.ed_lib_search)
+        libSearch.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
+            override fun afterTextChanged(s: Editable?) {
+                libQuery = s?.toString()?.trim().orEmpty()
+                if (mode == Mode.LIBRARY && !libraryVideo) refreshList()
+            }
+        })
+        val tabIds = listOf(
+            R.id.btn_libtab_songs, R.id.btn_libtab_artists, R.id.btn_libtab_folders,
+            R.id.btn_libtab_playlists, R.id.btn_libtab_downloaded, R.id.btn_libtab_collections,
+        )
+        tabIds.forEachIndexed { idx, id ->
+            findViewById<Button>(id).setOnClickListener {
+                libTab = idx
+                libGroupKind = 0
+                libGroupKey = ""
+                if (libSearch.text.isNotEmpty()) libSearch.setText("") else refreshList()
+                styleLibTabs()
+            }
+        }
+        findViewById<Button>(R.id.btn_lib_sort).setOnClickListener {
+            libSort = (libSort + 1) % 4
+            styleLibTabs()
+            refreshList()
+        }
+
         val ytQuery = findViewById<EditText>(R.id.ed_yt_query)
         ytQuery.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_SEARCH) {
@@ -465,6 +510,209 @@ class MainActivity : Activity() {
         findViewById<Button>(R.id.btn_lib_video).setBackgroundResource(
             if (libraryVideo) R.drawable.bg_chip_selected else R.drawable.bg_chip
         )
+        val showLibTabs = mode == Mode.LIBRARY && !libraryVideo
+        findViewById<View>(R.id.row_lib_tabs).visibility =
+            if (showLibTabs) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.ed_lib_search).visibility =
+            if (showLibTabs) View.VISIBLE else View.GONE
+        styleLibTabs()
+    }
+
+    private fun styleLibTabs() {
+        if (!::gvCollections.isInitialized) return
+        val ids = listOf(
+            R.id.btn_libtab_songs, R.id.btn_libtab_artists, R.id.btn_libtab_folders,
+            R.id.btn_libtab_playlists, R.id.btn_libtab_downloaded, R.id.btn_libtab_collections,
+        )
+        ids.forEachIndexed { idx, id ->
+            val b = findViewById<Button>(id)
+            if (idx == libTab) {
+                b.setBackgroundResource(R.drawable.bg_chip_selected)
+                b.setTextColor(0xFFFFFFFF.toInt())
+            } else {
+                b.setBackgroundResource(R.drawable.bg_glass_btn)
+                b.setTextColor(0xFF9AA0A6.toInt())
+            }
+        }
+        val sortNames = listOf("По названию", "По артисту", "По альбому", "По папке")
+        findViewById<Button>(R.id.btn_lib_sort).text = "⇅ " + sortNames[libSort]
+    }
+
+    private fun sortedSongs(list: List<Station>): List<Station> = when (libSort) {
+        1 -> list.sortedWith(
+            compareBy({ Catalog.songArtist(it).lowercase() }, { it.title.lowercase() })
+        )
+        2 -> list.sortedWith(
+            compareBy({ Catalog.songAlbum(it).lowercase() }, { it.title.lowercase() })
+        )
+        3 -> list.sortedWith(
+            compareBy({ Catalog.folderName(Catalog.songFolder(it)).lowercase() }, { it.title.lowercase() })
+        )
+        else -> list.sortedBy { it.title.lowercase() }
+    }
+
+    private fun filterByQuery(list: List<Station>): List<Station> {
+        if (libQuery.isBlank()) return list
+        val q = libQuery.lowercase()
+        return list.filter {
+            it.title.lowercase().contains(q) || it.subtitle.lowercase().contains(q)
+        }
+    }
+
+    private fun groupSongsList(): List<Station> = when (libGroupKind) {
+        1 -> Catalog.localSongs.filter {
+            Catalog.songArtist(it).ifBlank { "Неизвестный артист" } == libGroupKey
+        }
+        2 -> Catalog.localSongs.filter { Catalog.songFolder(it) == libGroupKey }
+        3 -> Catalog.localPlaylists().firstOrNull { it.id.toString() == libGroupKey }?.songs.orEmpty()
+        4 -> libCollectionSongs
+        else -> emptyList()
+    }
+
+    private fun backLabel(): String = when (libGroupKind) {
+        1 -> "← Все артисты"
+        2 -> "← Все папки"
+        3 -> "← Все плейлисты"
+        4 -> "← Все подборки"
+        else -> "← Назад"
+    }
+
+    private fun libraryMusicItems(): List<Station> {
+        if (libGroupKind != 0) {
+            val back = Station("libback", backLabel(), "", "", null)
+            return listOf(back) + sortedSongs(filterByQuery(groupSongsList()))
+        }
+        return when (libTab) {
+            1 -> {
+                val groups = Catalog.localSongs.groupBy {
+                    Catalog.songArtist(it).ifBlank { "Неизвестный артист" }
+                }
+                filterByQuery(groups.entries.sortedBy { it.key.lowercase() }.map { (name, list) ->
+                    Station("libgroup:artist:$name", name, "${list.size} песен", "", null)
+                })
+            }
+            2 -> {
+                val groups = Catalog.localSongs.groupBy { Catalog.songFolder(it) }
+                filterByQuery(
+                    groups.entries.sortedBy { Catalog.folderName(it.key).lowercase() }
+                        .map { (path, list) ->
+                            Station(
+                                "libgroup:folder:$path",
+                                Catalog.folderName(path).ifBlank { path },
+                                "${list.size} песен", "", null,
+                            )
+                        }
+                )
+            }
+            3 -> filterByQuery(Catalog.localPlaylists().map { pl ->
+                Station("libplaylist:${pl.id}", pl.name, "${pl.songs.size} треков", "", null)
+            })
+            4 -> sortedSongs(filterByQuery(Catalog.downloadedSongs()))
+            5 -> emptyList()
+            else -> sortedSongs(filterByQuery(Catalog.localSongs))
+        }
+    }
+
+    private fun libStatusLabel(): String {
+        if (libGroupKind != 0) return libGroupTitle
+        return when (libTab) {
+            1 -> "Артистов"
+            2 -> "Папок"
+            3 -> "Плейлистов"
+            4 -> "Загруженных"
+            5 -> "Подборок"
+            else -> "Песен"
+        }
+    }
+
+    private fun refreshCollectionsGrid() {
+        val radios = Catalog.radioGenreCollections()
+        val cached = Catalog.cachedRutubeCategories()
+        val all = if (cached != null) cached + radios else radios
+        filteredCollections = if (libQuery.isBlank()) all else all.filter {
+            it.title.lowercase().contains(libQuery.lowercase()) ||
+                it.subtitle.lowercase().contains(libQuery.lowercase())
+        }
+        (gvCollections.adapter as? CollectionsAdapter)?.notifyDataSetChanged()
+        if (cached == null) {
+            Thread {
+                Catalog.rutubeCategories()
+                runOnUiThread {
+                    if (mode == Mode.LIBRARY && libTab == 5 && libGroupKind == 0 && !libraryVideo) {
+                        refreshList() // обновит и грид, и статус («Подборок: N»)
+                    }
+                }
+            }.start()
+        }
+    }
+
+    private fun openCollection(col: Catalog.OnlineCollection) {
+        libGroupKind = 4
+        libGroupKey = col.id
+        libGroupTitle = col.title
+        libCollectionSongs = emptyList()
+        refreshList()
+        status.text = "Загружаю подборку: ${col.title}…"
+        Thread {
+            val songs = when (col.kind) {
+                "rutube" -> Catalog.rutubeCategorySongs(col.key)
+                "rutube_search" -> Catalog.searchYouTube(col.key)
+                "radio_soma" -> Catalog.somaFm
+                else -> Catalog.fetchRadioByTag(col.key)
+            }
+            runOnUiThread {
+                libCollectionSongs = songs
+                if (mode == Mode.LIBRARY && libGroupKind == 4) refreshList()
+            }
+        }.start()
+    }
+
+    private inner class CollectionsAdapter : android.widget.BaseAdapter() {
+        override fun getCount(): Int = filteredCollections.size
+        override fun getItem(position: Int): Catalog.OnlineCollection = filteredCollections[position]
+        override fun getItemId(position: Int): Long = position.toLong()
+        override fun getView(position: Int, convertView: View?, parent: ViewGroup?): View {
+            val col = filteredCollections[position]
+            val dp = resources.displayMetrics.density
+            val layout = (convertView as? LinearLayout) ?: LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.BOTTOM
+                setPadding((14 * dp).toInt(), (12 * dp).toInt(), (14 * dp).toInt(), (12 * dp).toInt())
+                layoutParams = android.widget.AbsListView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (110 * dp).toInt())
+            }
+            layout.removeAllViews()
+            val base = android.graphics.Color.parseColor(col.colorHex)
+            fun blend(to: Int, r: Float): Int = android.graphics.Color.argb(
+                255,
+                (android.graphics.Color.red(base) * (1 - r) + android.graphics.Color.red(to) * r).toInt(),
+                (android.graphics.Color.green(base) * (1 - r) + android.graphics.Color.green(to) * r).toInt(),
+                (android.graphics.Color.blue(base) * (1 - r) + android.graphics.Color.blue(to) * r).toInt(),
+            )
+            val top = blend(android.graphics.Color.WHITE, 0.30f)
+            val bottom = blend(android.graphics.Color.BLACK, 0.30f)
+            layout.background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(top, bottom),
+            ).apply {
+                cornerRadius = 18 * dp
+                setStroke((1 * dp).toInt(), 0x59FFFFFF.toInt())
+            }
+            layout.elevation = 4 * dp
+            layout.addView(TextView(this@MainActivity).apply {
+                text = col.title
+                setTextColor(0xFFFFFFFF.toInt())
+                textSize = 15f
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                maxLines = 2
+            })
+            layout.addView(TextView(this@MainActivity).apply {
+                text = col.subtitle
+                setTextColor(0xCCFFFFFF.toInt())
+                textSize = 11f
+                maxLines = 1
+            })
+            return layout
+        }
     }
 
     private fun ensureLibraryLoaded() {
@@ -493,7 +741,7 @@ class MainActivity : Activity() {
         items = when (mode) {
             Mode.HOME -> Catalog.somaFm + Catalog.radioTop
             Mode.RADIO -> Catalog.somaFm + Catalog.radioTop
-            Mode.LIBRARY -> if (libraryVideo) Catalog.localVideos else Catalog.localSongs
+            Mode.LIBRARY -> if (libraryVideo) Catalog.localVideos else libraryMusicItems()
             Mode.IPTV -> {
                 val groups = Catalog.iptvGroups()
                 val spinAdapter = ArrayAdapter(
@@ -511,6 +759,10 @@ class MainActivity : Activity() {
             Mode.YOUTUBE -> ytResults
             Mode.FAVS -> Catalog.favoriteStations()
         }
+        val showGrid = mode == Mode.LIBRARY && !libraryVideo && libTab == 5 && libGroupKind == 0
+        gvCollections.visibility = if (showGrid) View.VISIBLE else View.GONE
+        listView.visibility = if (showGrid) View.GONE else View.VISIBLE
+        if (showGrid) refreshCollectionsGrid()
         stationAdapter.notifyDataSetChanged()
         if (mode == Mode.HOME) refreshFeatured()
         status.text = when (mode) {
@@ -519,7 +771,13 @@ class MainActivity : Activity() {
             Mode.LIBRARY -> if (libraryVideo) {
                 if (items.isEmpty()) "Нет локального видео (или нет доступа)" else "Видео: ${items.size}"
             } else {
-                if (items.isEmpty()) "Нет локальных песен (или нет доступа)" else "Песен: ${items.size}"
+                if (libTab == 5 && libGroupKind == 0) {
+                    if (filteredCollections.isEmpty()) "Загружаю подборки…" else "Подборок: ${filteredCollections.size}"
+                } else if (items.isEmpty()) {
+                    if (libQuery.isNotBlank()) "Ничего не найдено по запросу" else "Пусто: ${libStatusLabel().lowercase()}"
+                } else {
+                    "${libStatusLabel()}: ${items.size}"
+                }
             }
             Mode.IPTV -> if (items.isEmpty()) "IPTV пуст: загрузите плейлист (URL или файл)" else "Каналов: ${items.size}"
             Mode.YOUTUBE -> if (items.isEmpty()) "Поиск на Rutube (играет звук)" else "Найдено: ${items.size}"
@@ -725,6 +983,30 @@ class MainActivity : Activity() {
 
     private fun playAt(position: Int) {
         val st = items.getOrNull(position) ?: return
+        if (st.id == "libback") {
+            libGroupKind = 0
+            libGroupKey = ""
+            refreshList()
+            return
+        }
+        if (st.id.startsWith("libgroup:")) {
+            val rest = st.id.removePrefix("libgroup:")
+            val sep = rest.indexOf(':')
+            if (sep > 0) {
+                libGroupKind = if (rest.substring(0, sep) == "artist") 1 else 2
+                libGroupKey = rest.substring(sep + 1)
+                libGroupTitle = st.title
+                refreshList()
+            }
+            return
+        }
+        if (st.id.startsWith("libplaylist:")) {
+            libGroupKind = 3
+            libGroupKey = st.id.removePrefix("libplaylist:")
+            libGroupTitle = st.title
+            refreshList()
+            return
+        }
         if (Catalog.isRemoteId(st.id)) {
             status.text = "Резолвлю поток: ${st.title}"
             setNowPlaying(st)

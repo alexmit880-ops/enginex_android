@@ -396,6 +396,7 @@ object Catalog {
     fun loadLocalSongs(): List<Station> {
         if (localSongs.isNotEmpty()) return localSongs
         val out = mutableListOf<Station>()
+        val metaOut = mutableMapOf<String, SongMeta>()
         try {
             val uri = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
             val proj = arrayOf(
@@ -404,6 +405,7 @@ object Catalog {
                 MediaStore.Audio.Media.ARTIST,
                 MediaStore.Audio.Media.ALBUM,
                 MediaStore.Audio.Media.ALBUM_ID,
+                MediaStore.Audio.Media.DATA,
             )
             appContext.contentResolver.query(
                 uri,
@@ -417,6 +419,7 @@ object Catalog {
                 val artistIdx = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
                 val albumIdx = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
                 val albumIdIdx = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM_ID)
+                val dataIdx = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATA)
                 while (cursor.moveToNext()) {
                     val audioId = cursor.getLong(idIdx)
                     val title = cursor.getString(titleIdx)?.trim().orEmpty()
@@ -426,6 +429,8 @@ object Catalog {
                     val sub = listOf(artist, album)
                         .filter { it.isNotEmpty() && it != "<unknown>" }
                         .joinToString(" · ")
+                    val path = cursor.getString(dataIdx)?.trim().orEmpty()
+                    metaOut["local:$audioId"] = SongMeta(artist, album, folderOf(path), path)
                     val artUri = ContentUris.withAppendedId(
                         Uri.parse("content://media/external/audio/albumart"),
                         cursor.getLong(albumIdIdx),
@@ -445,8 +450,218 @@ object Catalog {
             android.util.Log.e("EngineXLocal", "load failed: ${e.message}")
         }
         localSongs = out
+        localSongMeta = metaOut
         android.util.Log.e("EngineXLocal", "local songs: ${out.size}")
         return out
+    }
+
+    data class SongMeta(val artist: String, val album: String, val folder: String, val path: String)
+
+    @Volatile
+    var localSongMeta: Map<String, SongMeta> = emptyMap()
+        private set
+
+    private fun folderOf(path: String): String = path.substringBeforeLast('/', "").ifEmpty { path }
+
+    fun songArtist(st: Station): String {
+        val metaArtist = localSongMeta[st.id]?.artist?.trim().orEmpty()
+        if (metaArtist.isNotEmpty() && metaArtist != "<unknown>") return metaArtist
+        val sub = st.subtitle.substringBefore(" · ").trim()
+        return if (sub == "<unknown>") "" else sub
+    }
+
+    fun songAlbum(st: Station): String =
+        localSongMeta[st.id]?.album?.ifBlank { null }
+            ?: st.subtitle.substringAfter(" · ", "").trim()
+
+    fun songFolder(st: Station): String = localSongMeta[st.id]?.folder.orEmpty()
+
+    fun folderName(path: String): String = path.substringAfterLast('/').ifBlank { path }
+
+    fun isDownloaded(st: Station): Boolean {
+        val path = localSongMeta[st.id]?.path.orEmpty()
+        return path.contains("/Download/") || path.contains("/Downloads/")
+    }
+
+    fun downloadedSongs(): List<Station> = localSongs.filter { isDownloaded(it) }
+
+    data class LocalPlaylist(val id: Long, val name: String, val songs: List<Station>)
+
+    @Volatile
+    private var cachedLocalPlaylists: List<LocalPlaylist>? = null
+
+    fun localPlaylists(): List<LocalPlaylist> {
+        cachedLocalPlaylists?.let { return it }
+        val out = mutableListOf<LocalPlaylist>()
+        try {
+            val byAudioId = localSongs.associateBy { it.id.removePrefix("local:") }
+            val plUri = MediaStore.Audio.Playlists.EXTERNAL_CONTENT_URI
+            appContext.contentResolver.query(
+                plUri,
+                arrayOf(MediaStore.Audio.Playlists._ID, MediaStore.Audio.Playlists.NAME),
+                null,
+                null,
+                MediaStore.Audio.Playlists.NAME + " ASC",
+            )?.use { c ->
+                val idIdx = c.getColumnIndexOrThrow(MediaStore.Audio.Playlists._ID)
+                val nameIdx = c.getColumnIndexOrThrow(MediaStore.Audio.Playlists.NAME)
+                while (c.moveToNext()) {
+                    val pid = c.getLong(idIdx)
+                    val name = c.getString(nameIdx)?.trim().orEmpty().ifBlank { "Плейлист" }
+                    val songs = mutableListOf<Station>()
+                    val mUri = MediaStore.Audio.Playlists.Members.getContentUri("external", pid)
+                    appContext.contentResolver.query(
+                        mUri,
+                        arrayOf(MediaStore.Audio.Playlists.Members.AUDIO_ID),
+                        null,
+                        null,
+                        MediaStore.Audio.Playlists.Members._ID + " ASC",
+                    )?.use { mc ->
+                        val ai = mc.getColumnIndexOrThrow(MediaStore.Audio.Playlists.Members.AUDIO_ID)
+                        while (mc.moveToNext()) {
+                            byAudioId[mc.getLong(ai).toString()]?.let { songs.add(it) }
+                        }
+                    }
+                    if (songs.isNotEmpty()) out.add(LocalPlaylist(pid, name, songs))
+                }
+            }
+        } catch (e: Exception) {
+            android.util.Log.e("EngineXLocal", "playlists load failed: ${e.message}")
+        }
+        cachedLocalPlaylists = out
+        return out
+    }
+
+    // ---------------- Онлайн-подборки (Rutube + радио) ----------------
+
+    data class OnlineCollection(
+        val id: String,
+        val kind: String,
+        val title: String,
+        val subtitle: String,
+        val colorHex: String,
+        val key: String,
+    )
+
+    fun radioGenreCollections(): List<OnlineCollection> = listOf(
+        OnlineCollection("radio:soma", "radio_soma", "SomaFM", "все каналы SomaFM", "#ff6d00", "soma"),
+        OnlineCollection("radio:tag:jazz", "radio_tag", "Джаз", "RadioBrowser · jazz", "#7c4dff", "jazz"),
+        OnlineCollection("radio:tag:rock", "radio_tag", "Рок", "RadioBrowser · rock", "#ff2d55", "rock"),
+        OnlineCollection("radio:tag:pop", "radio_tag", "Поп", "RadioBrowser · pop", "#d500f9", "pop"),
+        OnlineCollection("radio:tag:classical", "radio_tag", "Классика", "RadioBrowser · classical", "#0091ea", "classical"),
+        OnlineCollection("radio:tag:lofi", "radio_tag", "Лоу-фай", "RadioBrowser · lofi", "#00bfa5", "lofi"),
+        OnlineCollection("radio:tag:chillout", "radio_tag", "Чилл", "RadioBrowser · chillout", "#00c853", "chillout"),
+        OnlineCollection("radio:tag:dance", "radio_tag", "Танцевальная", "RadioBrowser · dance", "#ff5722", "dance"),
+        OnlineCollection("radio:tag:retro", "radio_tag", "Ретро", "RadioBrowser · retro", "#8d6e63", "retro"),
+    )
+
+    @Volatile
+    private var rutubeCatsCache: List<OnlineCollection>? = null
+
+    fun cachedRutubeCategories(): List<OnlineCollection>? = rutubeCatsCache
+
+    private fun fallbackRutubeCollections(): List<OnlineCollection> {
+        val names = listOf("Музыка", "Фильмы", "Сериалы", "Мультфильмы", "Спорт", "Юмор", "Видеоигры", "Новости")
+        val palette = listOf("#ff2d55", "#7c4dff", "#0091ea", "#00bfa5", "#ff6d00", "#d500f9", "#00c853", "#ff5722")
+        return names.mapIndexed { i, n ->
+            OnlineCollection("rutube_search:$n", "rutube_search", n, "Rutube · подборка", palette[i % palette.size], n)
+        }
+    }
+
+    fun rutubeCategories(): List<OnlineCollection> {
+        rutubeCatsCache?.let { return it }
+        val out = mutableListOf<OnlineCollection>()
+        try {
+            val text = httpGet("https://rutube.ru/api/video/category/?format=json&client=wdp")
+            val arr = JSONArray(text)
+            val palette = listOf("#ff2d55", "#7c4dff", "#0091ea", "#00bfa5", "#ff6d00", "#d500f9", "#00c853", "#ff5722")
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val cid = o.optString("id")
+                val name = o.optString("name").trim()
+                if (cid.isEmpty() || name.isEmpty()) continue
+                out.add(
+                    OnlineCollection(
+                        "rutube:$cid", "rutube", name, "Rutube · категория",
+                        palette[out.size % palette.size], cid,
+                    )
+                )
+            }
+        } catch (e: Exception) {
+            android.util.Log.e("EngineXColl", "rutube categories failed", e)
+        }
+        if (out.isNotEmpty()) {
+            rutubeCatsCache = out
+            return out
+        }
+        return fallbackRutubeCollections()
+    }
+
+    fun rutubeCategorySongs(categoryId: String): List<Station> {
+        val text = httpGet("https://rutube.ru/api/video/category/$categoryId/?format=json&client=wdp")
+        val results = JSONObject(text).optJSONArray("results") ?: JSONArray()
+        val out = mutableListOf<Station>()
+        for (i in 0 until results.length()) {
+            val o = results.optJSONObject(i) ?: continue
+            val vid = o.optString("id")
+            val title = o.optString("title").trim()
+            if (vid.isEmpty() || title.isEmpty()) continue
+            val author = o.optJSONObject("author")?.optString("name").orEmpty()
+            val thumb = o.optString("thumbnail_url").ifEmpty { null }
+            out.add(
+                Station(
+                    id = "rutube:$vid",
+                    title = title,
+                    subtitle = author,
+                    streamUrl = "",
+                    artworkUrl = thumb,
+                )
+            )
+        }
+        android.util.Log.e("EngineXRu", "rutube category '$categoryId': ${out.size} items")
+        return out
+    }
+
+    fun fetchRadioByTag(tag: String): List<Station> {
+        val mirrors = listOf(
+            "https://de1.api.radio-browser.info",
+            "https://de2.api.radio-browser.info",
+        )
+        for (mirror in mirrors) {
+            try {
+                val text = httpGet(
+                    mirror + "/json/stations/bytag/" + URLEncoder.encode(tag, "UTF-8") +
+                        "?hidebroken=true&order=votes&reverse=true&limit=40",
+                    timeoutMs = 30_000,
+                )
+                val arr = JSONArray(text)
+                val out = mutableListOf<Station>()
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    val stream = obj.optString("url_resolved").ifEmpty { obj.optString("url") }
+                    val name = obj.optString("name").trim()
+                    if (stream.isEmpty() || name.isEmpty()) continue
+                    if (stream.substringBefore('?').lowercase().endsWith(".pls")) continue
+                    val country = obj.optString("country").trim()
+                    val tags = obj.optString("tags").trim()
+                    val sub = listOf(country, tags).filter { it.isNotEmpty() }.joinToString(" · ")
+                    val favicon = obj.optString("favicon").trim().ifEmpty { null }
+                    out.add(
+                        Station(
+                            id = "radio:" + obj.optString("stationuuid", i.toString()),
+                            title = name,
+                            subtitle = sub,
+                            streamUrl = stream,
+                            artworkUrl = favicon,
+                        )
+                    )
+                }
+                if (out.isNotEmpty()) return out
+            } catch (e: Exception) {
+                android.util.Log.e("EngineXCatalog", "radio bytag failed: $mirror/$tag", e)
+            }
+        }
+        return emptyList()
     }
 
     fun isRemoteId(id: String): Boolean = id.startsWith("yt:") || id.startsWith("rutube:")

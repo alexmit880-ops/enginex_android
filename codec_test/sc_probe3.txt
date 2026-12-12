@@ -1,0 +1,13 @@
+SETTER 56-afc55cc0.js: ...od expects first argument to be Date");var i=(r=r||Date.now())-t.getTime(),a=i>0,s=null,u=e.relativeTime;if(n=n&&parseInt(n,10)||1e3,(i=Math.abs(i))<=n)return a?u.justNow:u.rightNow;for(var c in o){var l=c;if(Object.prototype.hasOwnProperty.call(o,c)){if(i<o[l])break;s=l,i/=o[l]}}i=Math.floor(i);var d=a?u.past:u.future,f=u[s](i);return"function"==typeof d?d(f):d.replace(/%s/i,f)}}},1408:function(e,t){var n;e.exports=function(e){return e&&(n=e),n}},1409:function(e,t,n){e.exports=function(e){n(4).set("client_id",e.id),n(4).set("client_is_expiring",e.isExpiring),e.forceSsoViaConnectSessionCookie&&n(4).set("force_sso_via_connect_session_cookie",!0),e.tokenExchanged&&n(830).broadcastApiClientChan...
+SETTER 56-afc55cc0.js: ...)}}});function i(e){return e._sdb}function o(e,t,r){var o=e[r];return o&&i(t)&&(e[r]=n(1).isArray(o)?o.map((function(e){return a(t,e,!0)})):a(t,o,!0)),e}function a(e,t,o){void 0===o&&(o=!1);var a,s=i(e),u=function(e,t){return e.hashFn?e.hashFn(t):t.id}(e,t);if(!u)return t;if(r[s]=r[s]||{},a=r[s][u]){var c=e.normalize?e.normalize(t):t,l=e.getInstance(a);o&&l?l.set(c):n(1).assign(a,c)}else a=r[s][u]=t;return a}},830:function(e,t,n){function r(e){var t=e.id,r=e.isExpiring;n(18).isLoggedIn()&&(n(4).set("client_id",t),n(4).set("client_is_expiring",r),n(18).updateAuthToken(),n(234).isTokenRefreshEnabled()&&n(591).enableTokenRefresh())}e.exports={API_CLIENT_CHANGE_EVENT:"authentication:apiClientCha...
+SETTER 55-5ec4b970.js: ...C=t.stage,E=t.app,b=t.providerRedirect,S=t.standAlone,O=new URLSearchParams,r.prev=9,r.next=12,(0,o.getAuthSessionValues)();case 12:w=r.sent,r.next=18;break;case 15:return r.prev=15,r.t0=r.catch(9),r.abrupt("return",Promise.reject(new Error(i.FAILED_PKCE_GENERATION)));case 18:return O.set("redirect_uri",h),O.set("response_type","code"),O.set("code_challenge",w.pkceChallenge),O.set("code_challenge_method","S256"),O.set("state",btoa(JSON.stringify(Object.assign({nonce:w.nonce,client_id:c},g)))),O.set("client_id",c),O.set("device_id",d),O.set("origin",m),_&&(O.set("theme",_),O.set("ui_evo","true")),O.set("app_id",v),O.set("tracking","local"),y&&O.set("always_redirect","true"),C&&O.set("stage",C...
+setter_candidates=16
+CAND setter_script id=buildXhrWith... status=401 len=0
+CAND setter_script id=pauseSvgAnim... status=401 len=0
+CAND setter_script id=wxLlZcas4jKN... status=200 len=8577
+WINNER wxLlZcas4jKNLlZmdZi1Ujsn5eqAoikV
+search_page status=200 len=82868
+search id_like=[]
+search titles=[]
+search client_id=None
+search stream_urls=[] count=0

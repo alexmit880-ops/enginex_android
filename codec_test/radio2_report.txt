@@ -1,0 +1,4 @@
+radio_tab=True
+humor=None
+radio_texts=['EngineX', 'E', 'Играет: Harder Better Faster Stronger', 'Все жанры', 'SomaFM Groove Salad', 'SomaFM · электроника', 'SomaFM Lush', 'SomaFM · чил', 'Harder Better Faster Stronger', '|◀', '▶ / ❚❚', '▶|', '■', '⌂\nГЛАВНАЯ', '◉\nРАДИО', '♫\nМЕДИАТЕКА', '▣\nIPTV', '▶\nYOUTUBE']
+probe_log=[]

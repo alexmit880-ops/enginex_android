@@ -1,0 +1,7 @@
+sc_tab=True
+field=True
+find_btn=True at 2825,505
+status=None
+row='Get Lucky [Original Version] - Daft Punk'
+session=['state=PlaybackState {state=PLAYING(3), position=0, buffered position=5929, speed=1.0, updated=165885409, actions=7340027, custom actions=[], active item id=2, error=null}', 'metadata: size=10, description=Instant Crush (feat. Julian Casablancas), null, null', 'state=PlaybackState {state=PAUSED(2), position=-1, buffered position=0, speed=1.0, updated=153959047, actions=567, custom actions=[], active item id=1, error=null}', 'metadata: size=16, description=Record, , null']
+log=[]

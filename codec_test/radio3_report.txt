@@ -1,0 +1,7 @@
+radio_tab=True
+genre_spinner='Все жанры'
+genre_opt=True
+humor='Юмор FM'
+texts=['EngineX', 'E', 'Станций: 65 — тап = играть, долгий тап = избр', 'SomaFM Groove Salad', 'SomaFM · электроника', 'SomaFM Lush', 'SomaFM · чил', 'SomaFM Drone Zone', 'SomaFM · эмбиент', 'SomaFM Secret Agent', '⌂\nГЛАВНАЯ', '◉\nРАДИО', '♫\nМЕДИАТЕКА', '▣\nIPTV', '▶\nYOUTUBE', '▷\nRUTUBE']
+session=['state=PlaybackState {state=PAUSED(2), position=-1, buffered position=-1, speed=0.0, updated=165444607, actions=7339685, custom actions=[], active item id=0, error=null}', 'metadata: size=5, description=SomaFM Groove Salad, null, null', 'state=PlaybackState {state=PAUSED(2), position=-1, buffered position=0, speed=1.0, updated=153959047, actions=567, custom actions=[], active item id=1, error=null}', 'metadata: size=16, description=Record, , null']
+probe_log=[]

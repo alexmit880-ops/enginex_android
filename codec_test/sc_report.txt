@@ -1,0 +1,6 @@
+sc_tab=True
+field='Поиск на SoundCloud'
+find_btn=True
+row='Ищу на SoundCloud: daft punk…' status='Найдено: 30'
+session=['state=PlaybackState {state=PAUSED(2), position=-1, buffered position=0, speed=1.0, updated=153959047, actions=567, custom actions=[], active item id=1, error=null}', 'metadata: size=16, description=Record, , null', 'state=PlaybackState {state=NONE(0), position=0, buffered position=0, speed=0.0, updated=165569940, actions=7339653, custom actions=[], active item id=0, error=null}']
+log=['12-12 11:14:05.387 11639 20981 E EngineXSC: client_id found', "12-12 11:14:05.766 11639 20981 E EngineXSC: search 'daft punk': 30 items"]

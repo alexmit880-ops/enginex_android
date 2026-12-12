@@ -1276,6 +1276,122 @@ object Catalog {
         return out
     }
 
+    @Volatile
+    private var scClientIdCache: String? = null
+
+    fun soundcloudClientId(): String {
+        scClientIdCache?.let { return it }
+        prefs.getString("sc_client_id", "")?.takeIf { it.isNotBlank() }?.let {
+            scClientIdCache = it
+            return it
+        }
+        val home = httpGetBrowser("https://soundcloud.com/")
+        val scripts = Regex("""<script[^>]+src="([^"]+\.js)"""").findAll(home)
+            .map { it.groupValues[1] }.toList()
+        val candidates = mutableListOf<String>()
+        for (src in scripts) {
+            try {
+                val js = httpGetBrowser(src)
+                if (!js.contains("set(\"client_id\"")) continue
+                for (cand in Regex("""["']([0-9a-zA-Z]{32})["']""").findAll(js).map { it.groupValues[1] }) {
+                    if (cand !in candidates) candidates.add(cand)
+                }
+            } catch (e: Exception) {
+                android.util.Log.e("EngineXSC", "script fetch failed: ${e.message}")
+            }
+        }
+        for (cand in candidates) {
+            val ok = try {
+                val conn = URL("https://api-v2.soundcloud.com/search/tracks?q=test&client_id=$cand&limit=1")
+                    .openConnection() as HttpURLConnection
+                conn.connectTimeout = 15_000
+                conn.readTimeout = 15_000
+                conn.setRequestProperty(
+                    "User-Agent",
+                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36",
+                )
+                val code = conn.responseCode
+                conn.disconnect()
+                code == 200
+            } catch (e: Exception) {
+                false
+            }
+            if (ok) {
+                scClientIdCache = cand
+                prefs.edit().putString("sc_client_id", cand).apply()
+                android.util.Log.e("EngineXSC", "client_id found")
+                return cand
+            }
+        }
+        android.util.Log.e("EngineXSC", "client_id not found (${candidates.size} candidates)")
+        return ""
+    }
+
+    fun searchSoundCloud(query: String): List<Station> {
+        val cid = soundcloudClientId()
+        if (cid.isEmpty()) return emptyList()
+        val enc = URLEncoder.encode(query, "UTF-8")
+        val text = httpGetBrowser(
+            "https://api-v2.soundcloud.com/search/tracks?q=$enc&client_id=$cid&limit=30&offset=0"
+        )
+        val coll = JSONObject(text).optJSONArray("collection") ?: JSONArray()
+        val out = mutableListOf<Station>()
+        for (i in 0 until coll.length()) {
+            val t = coll.optJSONObject(i) ?: continue
+            val tid = t.optLong("id", 0)
+            val title = t.optString("title")
+            if (tid == 0L || title.isEmpty()) continue
+            val user = t.optJSONObject("user")?.optString("username").orEmpty()
+            val durMs = t.optLong("duration", 0)
+            val dur = if (durMs > 0) {
+                val sec = (durMs / 1000).toInt()
+                "${sec / 60}:${(sec % 60).toString().padStart(2, '0')}"
+            } else {
+                ""
+            }
+            var progUrl = ""
+            var hlsUrl = ""
+            val transc = t.optJSONObject("media")?.optJSONArray("transcodings")
+            if (transc != null) {
+                for (j in 0 until transc.length()) {
+                    val tr = transc.optJSONObject(j) ?: continue
+                    val proto = tr.optJSONObject("format")?.optString("protocol").orEmpty()
+                    val u = tr.optString("url")
+                    if (u.isEmpty()) continue
+                    if (proto == "progressive" && progUrl.isEmpty()) progUrl = u
+                    else if (proto == "hls" && hlsUrl.isEmpty()) hlsUrl = u
+                }
+            }
+            val chosenUrl = progUrl.ifEmpty { hlsUrl }
+            if (chosenUrl.isEmpty()) continue
+            val stream = try {
+                val withCid = if (chosenUrl.contains("?")) {
+                    "$chosenUrl&client_id=$cid"
+                } else {
+                    "$chosenUrl?client_id=$cid"
+                }
+                JSONObject(httpGetBrowser(withCid)).optString("url")
+            } catch (e: Exception) {
+                android.util.Log.e("EngineXSC", "stream resolve failed track=$tid: ${e.message}")
+                ""
+            }
+            if (stream.isEmpty()) continue
+            val artRaw = t.optString("artwork_url")
+            val art = artRaw.replace("large.jpg", "t500x500.jpg")
+            out.add(
+                Station(
+                    id = "soundcloud:$tid",
+                    title = title,
+                    subtitle = listOf(user, dur).filter { it.isNotEmpty() }.joinToString(" · "),
+                    streamUrl = stream,
+                    artworkUrl = art.ifEmpty { null },
+                )
+            )
+        }
+        android.util.Log.e("EngineXSC", "search '$query': ${out.size} items")
+        return out
+    }
+
     fun searchYouTube(query: String): List<Station> {
         val viaInnertube = try {
             searchInnertube(query)

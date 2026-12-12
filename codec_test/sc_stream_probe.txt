@@ -1,0 +1,6 @@
+search status=200 items=3
+track id=88335161 title='Get Lucky [Original Version] - Daft Punk' streamable=True
+  transc hls audio/mp4; codecs="mp4a.40.2" quality=None url=https://api-v2.soundcloud.com/media/soundcloud:tracks:88335161/d5d47a09-5e2b-4293-b274-8f0037c676b9/stream/hls
+  transc hls audio/mpegurl quality=None url=https://api-v2.soundcloud.com/media/soundcloud:tracks:88335161/ba7b90b0-634e-4171-ac80-81eb40b7a6f5/stream/hls
+PC [tracks_stream] status=404 final=https://api-v2.soundcloud.com/tracks/88335161/stream?client_id=wxLlZcas4jKNLlZmdZi1Ujsn5eqAoikV ctype=text/plain; charset=utf-8 clen=0
+PHONE [tracks_stream] rc=0 404 https://api-v2.soundcloud.com/tracks/88335161/stream?client_id=wxLlZcas4jKNLlZmdZi1Ujsn5eqAoikV

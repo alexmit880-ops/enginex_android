@@ -97,8 +97,13 @@ object Catalog {
         Station("cur:nashe", "Наше Радио", "Рок · 256k", "http://nashe1.hostingradio.ru/nashe-256", "https://nashe.ru/favicon.ico", group = "Рок"),
         Station("cur:maximum", "Радио Maximum", "Рок · 128k", "https://maximum.hostingradio.ru/maximum128.mp3", null, group = "Рок"),
         Station("cur:mayak", "Маяк", "Разговорные · MP3", "https://icecast-vgtrk.cdnvideo.ru/mayakfm", null, group = "Разговорные"),
-        Station("cur:humor", "Юмор FM", "Разговорные · AAC", "http://pub0101.101.ru:8000/stream/air/aac/64/102", null, group = "Разговорные"),
+        Station("cur:humor", "Юмор FM", "Разговорные · AAC", "https://stream.radiohumorfm.com/stream", null, group = "Разговорные"),
         Station("cur:shanson", "Радио Шансон", "Шансон · 256k", "http://chanson.hostingradio.ru:8041/chanson256.mp3", null, group = "Шансон"),
+        Station("cur:retro70s", "Retro FM 70-90s", "Танцевальная · MP3", "https://25443.live.streamtheworld.com/RETRO_LATVIJA_FM_70_80_90S.mp3", null, group = "Танцевальная"),
+        Station("cur:dancewave", "Dance Wave!", "Танцевальная · MP3", "https://dancewave.online/dance.mp3", null, group = "Танцевальная"),
+        Station("cur:mango", "Mango Radio", "Поп · MP3", "https://mangoradio.stream.laut.fm/mangoradio", null, group = "Поп"),
+        Station("cur:talk702", "Talk Radio 702", "Разговорные · AAC", "https://playerservices.streamtheworld.com/api/livestream-redirect/FM702_192AAC.aac", null, group = "Разговорные"),
+        Station("cur:francechanson", "France Chanson", "Шансон · AAC", "https://icecast.radiofrance.fr/fbchansonfrancaise-hifi.aac", null, group = "Шансон"),
     )
 
     val radioGroupsAll: List<String> = listOf(
@@ -937,7 +942,7 @@ object Catalog {
         return emptyList()
     }
 
-    fun isRemoteId(id: String): Boolean = id.startsWith("yt:") || id.startsWith("rutube:")
+    fun isRemoteId(id: String): Boolean = id.startsWith("yt:") || id.startsWith("rutube:") || id.startsWith("yandex:")
 
     fun favoriteStations(): List<Station> =
         favorites().mapNotNull { fav ->
@@ -1109,6 +1114,168 @@ object Catalog {
         return out
     }
 
+    private fun httpGetBrowser(url: String): String {
+        val conn = URL(url).openConnection() as HttpURLConnection
+        conn.connectTimeout = 20_000
+        conn.readTimeout = 20_000
+        conn.setRequestProperty(
+            "User-Agent",
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36",
+        )
+        conn.setRequestProperty("Accept-Language", "ru-RU,ru;q=0.9")
+        conn.setRequestProperty("Accept-Encoding", "gzip")
+        conn.instanceFollowRedirects = true
+        if (conn.responseCode !in 200..299) throw IllegalStateException("HTTP ${conn.responseCode}")
+        val raw: java.io.InputStream = conn.inputStream
+        val stream: java.io.InputStream =
+            if (conn.contentEncoding.equals("gzip", ignoreCase = true)) {
+                java.util.zip.GZIPInputStream(raw)
+            } else {
+                raw
+            }
+        return stream.bufferedReader().use { it.readText() }
+    }
+
+    fun searchYandex(query: String): List<Station> {
+        val enc = URLEncoder.encode(query, "UTF-8")
+        val text = httpGetBrowser("https://music.yandex.ru/search?text=$enc")
+        val marker = "\"type\":\"track\",\"data\":{"
+        val out = mutableListOf<Station>()
+        var idx = 0
+        while (out.size < 30) {
+            val start = text.indexOf(marker, idx)
+            if (start < 0) break
+            var depth = 0
+            var end = -1
+            var inStr = false
+            var esc = false
+            var i = start + marker.length - 1
+            while (i < text.length) {
+                val ch = text[i]
+                if (esc) {
+                    esc = false
+                } else if (ch == '\\' && inStr) {
+                    esc = true
+                } else if (ch == '"') {
+                    inStr = !inStr
+                } else if (!inStr && ch == '{') {
+                    depth++
+                } else if (!inStr && ch == '}') {
+                    depth--
+                    if (depth == 0) { end = i; break }
+                }
+                i++
+            }
+            if (end < 0) break
+            val seg = text.substring(start + marker.length - 1, end + 1)
+            idx = end + 1
+            try {
+                val d = JSONObject(seg)
+                val id = d.optString("id")
+                val title0 = d.optString("title")
+                if (id.isEmpty() || title0.isEmpty()) continue
+                val artists = d.optJSONArray("artists")
+                val artist = if (artists != null && artists.length() > 0) {
+                    artists.optJSONObject(0)?.optString("name").orEmpty()
+                } else {
+                    ""
+                }
+                val version = d.optString("version")
+                val title = if (version.isNotEmpty()) "$title0 ($version)" else title0
+                val durMs = d.optLong("durationMs", 0)
+                val dur = if (durMs > 0) {
+                    val sec = (durMs / 1000).toInt()
+                    "${sec / 60}:${(sec % 60).toString().padStart(2, '0')}"
+                } else {
+                    ""
+                }
+                val coverRaw = d.optString("coverUri")
+                val cover = if (coverRaw.isNotEmpty()) {
+                    "https://" + coverRaw.replace("%%", "400x400")
+                } else {
+                    ""
+                }
+                val preview = d.optString("previewUrl")
+                val subtitle = listOf(artist, dur).filter { it.isNotEmpty() }.joinToString(" · ")
+                out.add(
+                    Station(
+                        id = "yandex:$id",
+                        title = title,
+                        subtitle = subtitle,
+                        streamUrl = preview,
+                        artworkUrl = cover.ifEmpty { null },
+                    )
+                )
+            } catch (e: Exception) {
+                android.util.Log.e("EngineXYandex", "track parse failed: ${e.message}")
+            }
+        }
+        android.util.Log.e("EngineXYandex", "search '$query': ${out.size} items")
+        return out
+    }
+
+    fun resolveYandexAudio(trackId: String): String? {
+        val token = prefs.getString("yandex_token", "") ?: ""
+        if (token.isBlank()) return null
+        return try {
+            val conn = URL("https://music.yandex.ru/api/v2.1/handlers/track/$trackId/download-info")
+                .openConnection() as HttpURLConnection
+            conn.connectTimeout = 15_000
+            conn.readTimeout = 15_000
+            conn.setRequestProperty(
+                "User-Agent",
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36",
+            )
+            conn.setRequestProperty("Authorization", "OAuth $token")
+            val xml = conn.inputStream.bufferedReader().use { it.readText() }
+            val host = Regex("<host>([^<]+)</host>").find(xml)?.groupValues?.get(1) ?: return null
+            val path = Regex("<path>([^<]+)</path>").find(xml)?.groupValues?.get(1) ?: return null
+            val salt = "XGRv^mJoshchorhttp://music.yandex.ru"
+            val sign = java.security.MessageDigest.getInstance("MD5")
+                .digest((salt + path).toByteArray())
+                .joinToString("") { "%02x".format(it) }
+            "https://$host/get-music-content/$sign/$path"
+        } catch (e: Exception) {
+            android.util.Log.e("EngineXYandex", "download-info failed: ${e.message}")
+            null
+        }
+    }
+
+    fun searchApple(query: String): List<Station> {
+        val enc = URLEncoder.encode(query, "UTF-8")
+        val text = httpGetBrowser(
+            "https://itunes.apple.com/search?term=$enc&entity=song&limit=30&country=RU"
+        )
+        val arr = JSONObject(text).optJSONArray("results") ?: JSONArray()
+        val out = mutableListOf<Station>()
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val tid = o.optLong("trackId", 0)
+            val title = o.optString("trackName")
+            if (tid == 0L || title.isEmpty()) continue
+            val artist = o.optString("artistName")
+            val ms = o.optLong("trackTimeMillis", 0)
+            val dur = if (ms > 0) {
+                val sec = (ms / 1000).toInt()
+                "${sec / 60}:${(sec % 60).toString().padStart(2, '0')}"
+            } else {
+                ""
+            }
+            val art = o.optString("artworkUrl100").replace("100x100bb.jpg", "400x400bb.jpg")
+            out.add(
+                Station(
+                    id = "apple:$tid",
+                    title = title,
+                    subtitle = listOf(artist, dur).filter { it.isNotEmpty() }.joinToString(" · "),
+                    streamUrl = o.optString("previewUrl"),
+                    artworkUrl = art.ifEmpty { null },
+                )
+            )
+        }
+        android.util.Log.e("EngineXApple", "search '$query': ${out.size} items")
+        return out
+    }
+
     fun searchYouTube(query: String): List<Station> {
         val viaInnertube = try {
             searchInnertube(query)
@@ -1233,6 +1400,8 @@ object Catalog {
     fun resolveRemoteAudio(id: String): String? =
         if (id.startsWith("rutube:")) {
             resolveRutubeAudio(id.removePrefix("rutube:"))
+        } else if (id.startsWith("yandex:")) {
+            resolveYandexAudio(id.removePrefix("yandex:"))
         } else {
             resolveYouTubeAudio(id.removePrefix("yt:"))
         }

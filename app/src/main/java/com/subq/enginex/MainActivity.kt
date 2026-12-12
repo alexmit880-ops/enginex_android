@@ -55,7 +55,7 @@ import com.google.common.util.concurrent.MoreExecutors
 
 class MainActivity : Activity() {
 
-    private enum class Mode { HOME, RADIO, LIBRARY, IPTV, YOUTUBE, RUTUBE, WAVE, FAVS }
+    private enum class Mode { HOME, RADIO, LIBRARY, IPTV, YOUTUBE, RUTUBE, YANDEX, APPLE, WAVE, FAVS }
 
     private var controller: MediaController? = null
     private var mode = Mode.HOME
@@ -73,6 +73,8 @@ class MainActivity : Activity() {
     private var items: List<Station> = emptyList()
     private var ytResults: List<Station> = emptyList()
     private var rutubeResults: List<Station> = emptyList()
+    private var yandexResults: List<Station> = emptyList()
+    private var appleResults: List<Station> = emptyList()
     private var waveItems: List<Station> = emptyList()
     private var prevStation: Station? = null
     private var prevStartedAtMs = 0L
@@ -360,6 +362,8 @@ class MainActivity : Activity() {
         findViewById<Button>(R.id.btn_tab_youtube).setOnClickListener { setMode(Mode.YOUTUBE) }
         findViewById<Button>(R.id.btn_tab_wave).setOnClickListener { setMode(Mode.WAVE) }
         findViewById<Button>(R.id.btn_tab_rutube).setOnClickListener { setMode(Mode.RUTUBE) }
+        findViewById<Button>(R.id.btn_tab_yandex).setOnClickListener { setMode(Mode.YANDEX) }
+        findViewById<Button>(R.id.btn_tab_apple).setOnClickListener { setMode(Mode.APPLE) }
         findViewById<Button>(R.id.btn_tab_favs).setOnClickListener { setMode(Mode.FAVS) }
         findViewById<Button>(R.id.btn_lib_music).setOnClickListener {
             libraryVideo = false
@@ -557,13 +561,17 @@ class MainActivity : Activity() {
             }.start()
         }
         findViewById<View>(R.id.row_youtube).visibility =
-            if (mode == Mode.YOUTUBE || mode == Mode.RUTUBE) View.VISIBLE else View.GONE
+            if (mode == Mode.YOUTUBE || mode == Mode.RUTUBE || mode == Mode.YANDEX || mode == Mode.APPLE) View.VISIBLE else View.GONE
         findViewById<View>(R.id.row_iptv).visibility =
             if (mode == Mode.IPTV) View.VISIBLE else View.GONE
         findViewById<View>(R.id.row_radio).visibility =
             if (mode == Mode.RADIO) View.VISIBLE else View.GONE
-        findViewById<android.widget.EditText>(R.id.ed_yt_query).hint =
-            if (mode == Mode.RUTUBE) "Поиск на Rutube" else "Поиск на YouTube"
+        findViewById<android.widget.EditText>(R.id.ed_yt_query).hint = when (mode) {
+            Mode.RUTUBE -> "Поиск на Rutube"
+            Mode.YANDEX -> "Поиск на Яндекс Музыке"
+            Mode.APPLE -> "Поиск в Apple Music"
+            else -> "Поиск на YouTube"
+        }
         findViewById<View>(R.id.row_library).visibility =
             if (mode == Mode.LIBRARY) View.VISIBLE else View.GONE
         findViewById<View>(R.id.featured_scroll).visibility =
@@ -577,6 +585,8 @@ class MainActivity : Activity() {
             Mode.IPTV -> "Каналы"
             Mode.YOUTUBE -> "Результаты"
             Mode.RUTUBE -> "Rutube"
+            Mode.YANDEX -> "Яндекс Музыка"
+            Mode.APPLE -> "Apple Music"
             Mode.WAVE -> "Моя волна"
             Mode.FAVS -> "Избранное"
         }
@@ -588,6 +598,8 @@ class MainActivity : Activity() {
             R.id.btn_tab_youtube to Mode.YOUTUBE,
             R.id.btn_tab_wave to Mode.WAVE,
             R.id.btn_tab_rutube to Mode.RUTUBE,
+            R.id.btn_tab_yandex to Mode.YANDEX,
+            R.id.btn_tab_apple to Mode.APPLE,
             R.id.btn_tab_favs to Mode.FAVS,
         )
         for ((id, m) in tabs) {
@@ -914,6 +926,8 @@ class MainActivity : Activity() {
             }
             Mode.YOUTUBE -> ytResults
             Mode.RUTUBE -> rutubeResults
+            Mode.YANDEX -> yandexResults
+            Mode.APPLE -> appleResults
             Mode.WAVE -> waveItems
             Mode.FAVS -> Catalog.favoriteStations()
         }
@@ -944,6 +958,8 @@ class MainActivity : Activity() {
                 else "Каналов: ${items.size} · ${Catalog.activeIptvPlaylist}"
             Mode.YOUTUBE -> if (items.isEmpty()) "Поиск на YouTube" else "Найдено: ${items.size}"
             Mode.RUTUBE -> if (items.isEmpty()) "Поиск на Rutube" else "Найдено: ${items.size}"
+            Mode.YANDEX -> if (items.isEmpty()) "Поиск на Яндекс Музыке" else "Найдено: ${items.size}"
+            Mode.APPLE -> if (items.isEmpty()) "Поиск в Apple Music" else "Найдено: ${items.size}"
             Mode.WAVE -> if (items.isEmpty()) "Собираю волну по вашим вкусам…"
                 else "Моя волна: ${items.size} треков — тап = играть, долгий тап = лайк"
             Mode.FAVS -> if (items.isEmpty()) "Избранное пусто: долгий тап по станции" else "В избранном: ${items.size}"
@@ -1109,6 +1125,8 @@ class MainActivity : Activity() {
             Mode.WAVE -> "wave"
             Mode.YOUTUBE -> "search"
             Mode.RUTUBE -> "rutube"
+            Mode.YANDEX -> "yandex"
+            Mode.APPLE -> "apple"
             Mode.HOME -> "home"
             Mode.RADIO -> "radio"
             Mode.LIBRARY -> "library"
@@ -1207,19 +1225,44 @@ class MainActivity : Activity() {
         val query = queryRaw.trim()
         if (query.isEmpty()) return
         val rutube = mode == Mode.RUTUBE
-        status.text = if (rutube) "Ищу на Rutube: $query…" else "Ищу на YouTube: $query…"
+        val yandex = mode == Mode.YANDEX
+        val apple = mode == Mode.APPLE
+        status.text = when {
+            rutube -> "Ищу на Rutube: $query…"
+            yandex -> "Ищу на Яндекс Музыке: $query…"
+            apple -> "Ищу в Apple Music: $query…"
+            else -> "Ищу на YouTube: $query…"
+        }
         Thread {
             val results = try {
-                if (rutube) Catalog.searchRutube(query) else Catalog.searchYouTube(query)
+                when {
+                    rutube -> Catalog.searchRutube(query)
+                    yandex -> Catalog.searchYandex(query)
+                    apple -> Catalog.searchApple(query)
+                    else -> Catalog.searchYouTube(query)
+                }
             } catch (e: Exception) {
                 android.util.Log.e("EngineXSearch", "search failed: ${e.message}")
                 emptyList()
             }
-            if (rutube) rutubeResults = results else ytResults = results
+            if (rutube) {
+                rutubeResults = results
+            } else if (yandex) {
+                yandexResults = results
+            } else if (apple) {
+                appleResults = results
+            } else {
+                ytResults = results
+            }
             runOnUiThread {
-                if (mode == Mode.YOUTUBE || mode == Mode.RUTUBE) refreshList()
+                if (mode == Mode.YOUTUBE || mode == Mode.RUTUBE || mode == Mode.YANDEX || mode == Mode.APPLE) refreshList()
                 status.text = if (results.isEmpty()) {
-                    if (rutube) "Ничего не нашлось на Rutube" else "Ничего не нашлось (YouTube недоступен?)"
+                    when {
+                        rutube -> "Ничего не нашлось на Rutube"
+                        yandex -> "Ничего не нашлось на Яндекс Музыке"
+                        apple -> "Ничего не нашлось в Apple Music"
+                        else -> "Ничего не нашлось (YouTube недоступен?)"
+                    }
                 } else {
                     "Найдено: ${results.size}"
                 }

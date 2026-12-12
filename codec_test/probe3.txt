@@ -1,0 +1,19 @@
+yandex status=200 len=559596
+YA_CTX: lor":""}],"type":"single","coverUri":"avatars.yandex.net\u002Fget-music-content\u002F95061\u002F54c22999.a.1916130-2\u002F%%","averageColor":"#534032","year":2013,"version":"Karaoke Version","isAvailable":true,"availableForOptions":["bookmate"],"availableForPremiumUsers":true,"genre":"pop","trackCount":6,"bestAlbumTracks":[],"trailer":{"available":false},"listeningFinished":false,"likesCount":18,"pendingLikesCount":0,"disclaimers":[]}}},{"op":"add","path":"\u002Fsearch\u002FpagesLoader\u002Fitems\u002F17","value":{"type":"clip","data":{"clipId":450165,"title":"Daft Punk","thumbnail":"https:\u002F\u002Favatars.yandex.net\u002Fget-music-content\u002F9707577\u002F45ad8822.a.25894516-2\u002F%%","previewUrl":"https:\u002F\u002Fvideo-preview.s3.yandex.net\u002Fvh\u002F1923305973252103627_vmaf-preview-4s-720.mp4","duration":121,"isAvailable":true,"disclai
+ya previewUrl_count=1
+ya titles_sample=['default', 'default', 'default', 'on', 'on', 'default', 'on', 'default', 'default', 'webUnauthorized', 'off', 'default']
+mts status=200 len=351670
+mts next_data top_keys=['props', 'page', 'query', 'buildId', 'isFallback', 'isExperimentalCompile', 'gsp', 'scriptLoader']
+MTS_SRC path=/props/pageProps/radio[0] obj={'src': 'https://radio.mediacdn.ru/uldash.mp3', 'cover': {'small': 'https://api.radioplayer.ru/images/lgezvu7k_colored_png.png', 'medium': 'https://api.radioplayer.ru/images/lgezvu7k_colored_png.png', 'large': 'https://api.radioplayer.ru/images/lgezvu7k_colored_png.png'}, 'id': '612', 'title': 'Юлдаш', 'album': {'id': '', 'title': '', 'type': '', '
+MTS_SRC path=/props/pageProps/radio[2] obj={'src': 'https://live.rzs.ru/ka.128.mp3', 'cover': {'small': 'https://api.radioplayer.ru/images/m1xozj6r_colored_png.png', 'medium': 'https://api.radioplayer.ru/images/m1xozj6r_colored_png.png', 'large': 'https://api.radioplayer.ru/images/m1xozj6r_colored_png.png'}, 'id': '83', 'title': 'Красная Армия - Тюмень', 'album': {'id': '', 'title': '', 'ty
+rb_ru count=100
+RB_GOOD 'MANGORADIO' votes=833886 tags='music,variety' url=https://mangoradio.stream.laut.fm/mangoradio
+RB_GOOD 'RFE/RL Radio Farda' votes=103947 tags='music,news,persian,rfe-rl,talk' url=http://rfe21.akacast.akamaistream.net/7/751/437779/v1/ibb.akacast.akamaistream.net/rfe21
+RB_GOOD '.977 Country' votes=57003 tags='country' url=http://24293.live.streamtheworld.com/977_COUNTRY_SC
+RB_GOOD '.977 80s' votes=56121 tags='80s' url=http://17573.live.streamtheworld.com:3690/977_80_SC
+RB_GOOD '.977 Hitz' votes=55977 tags='hits,top 40' url=http://18853.live.streamtheworld.com:3690/977_HITS_SC
+RB_GOOD 'SomaFM Groove Salad (128k MP3)' votes=48000 tags='ambient,chillout,downtempo,groove,lounge' url=https://ice4.somafm.com/groovesalad-128-mp3
+RB_GOOD '.977 The Mix' votes=45481 tags='80s,90s,hits,today' url=http://26343.live.streamtheworld.com/977_MIX_SC
+RB_GOOD 'SomaFM Secret Agent (128k MP3)' votes=36196 tags='ambient,downtempo,jazz,lounge,samba,sixt' url=https://ice5.somafm.com/secretagent-128-mp3
+RB_GOOD 'SomaFM Underground 80s (128k MP3)' votes=28813 tags='80s,new wave,uk synthpop' url=https://ice4.somafm.com/u80s-128-mp3
+RB_GOOD 'SomaFM Space Station Soma (128k AAC)' votes=24500 tags='ambient,electronica,mid-tempo' url=https://ice4.somafm.com/spacestation-128-aac

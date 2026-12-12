@@ -1,0 +1,17 @@
+itunes status=200
+ITUNES Daft Punk, Pharrell Williams & Nile Rodgers — Get Lucky | preview=https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview211/v4/57/a5/85/57a585aa-f1bc | art=https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/e8/43/5f/e8435ffa-b6b9-b171 | ms=369629 coll=Random Access Memories
+ITUNES Daft Punk — Around the World | preview=https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview221/v4/4c/a5/d7/4ca5d77c-d5d9 | art=https://is1-ssl.mzstatic.com/image/thumb/Features115/v4/34/8d/c7/348dc71c-d75e-9 | ms=429533 coll=Homework
+ITUNES Daft Punk — One More Time | preview=https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview221/v4/5d/93/d8/5d93d83f-ad1e | art=https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/fd/4a/77/fd4a77db-0ebc-d043 | ms=320357 coll=Discovery
+ITUNES Daft Punk & Julian Casablancas — Instant Crush | preview=https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview221/v4/dc/1e/c2/dc1ec21b-96a0 | art=https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/e8/43/5f/e8435ffa-b6b9-b171 | ms=337562 coll=Random Access Memories
+ITUNES Pentatonix — Daft Punk | preview=https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview211/v4/af/20/62/af206241-f03f | art=https://is1-ssl.mzstatic.com/image/thumb/Music4/v4/2d/70/11/2d70110c-b5cc-a3a8-6 | ms=248546 coll=PTX, Vol. II - EP
+spotify search status=200 len=190287
+spotify first_track_id=None
+spotify preview_urls_in_search=0 []
+tidal search status=403 len=769
+tidal X-Tidal-Token hits=0
+tidal accessToken hits=0
+tidal streamUrl hits=0
+tidal /tracks/ hits=0
+rc=0 code=200 itunes api :: https://itunes.apple.com/search?term=daft+punk&entity=song&limit=1
+rc=0 code=200 spotify open :: https://open.spotify.com/search/daft%20punk
+rc=0 code=403 mzstatic preview host :: https://audio-ssl.itunes.apple.com/

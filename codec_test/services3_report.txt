@@ -1,0 +1,13 @@
+launch_texts=['EngineX', 'E', 'Станций: 65 — тап = играть, долгий тап = избранное', 'SomaFM Groove Salad', 'SomaFM · электроника', 'SomaFM Lush', 'SomaFM · чил', 'SomaFM Drone Zone', 'SomaFM · эмбиент', 'SomaFM Secret Agent']
+yandex tab=True
+yandex field=True 'Поиск на Яндекс Музыке'
+yandex find_btn=True
+yandex row=None status=None
+yandex_log=[]
+apple tab=True
+apple field=True 'Поиск в Apple Music'
+apple find_btn=True
+apple row=None status=None
+apple_log=[]
+radio_tab=True
+humor_row=None

@@ -1,0 +1,19 @@
+ya segments=8
+YA_SEG id=113911861 title=Daft Punk dur=124440 artist=Kassi
+YA_SEG id=20392132 title=Daft Punk dur=250180 artist=La-Le-Lu
+YA_SEG id=85082607 title=Daft Punk dur=268710 artist=Templar
+YA_SEG id=153462169 title=Daft Punk dur=108760 artist=D'r
+YA_SEG id=92637680 title=Get Lucky dur=174540 artist=Felicia Co
+YA_SEG id=13101513 title=Get Lucky dur=249930 artist=Funk Punk
+YA_SEG id=134912219 title=Daft Punk dur=230400 artist=OZFROMVC
+YA_SEG id=146386243 title=Daft Punk dur=280630 artist=Grifn
+ya download-info status=200 body='<!DOCTYPE html><html lang="ru-RU"><head><meta charSet="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><link rel="stylesheet" href="https://yastatic-net.ru/s3/music-frontend-static/music/v4.1808.1/_next/static/css/1d39aa9337a03444.css" nonce="N2IzYWQyN2QtYmJjYy00ZDliLWE2OWEtNzM4MDZmY2UyYmRk" data-precedence="next"/><link rel="stylesheet" href="https://yastatic-net.ru/s3/music-frontend-static/music/v4.1808.1/_next/static/css/eaf106175952f27d.css" nonce="N2IzYWQyN2QtYmJjYy00ZDliLWE2OWEtNzM4MDZmY2UyYmRk" data-precedence="next"/><link rel="stylesheet" href="https://yas'
+rb_good_candidates=4
+RB_CAND retro fm -> Retro FM 70s 80s 90s :: https://25443.live.streamtheworld.com/RETRO_LATVIJA_FM_70_80_90S.mp3
+RB_CAND chanson -> ICI 100% Chansons françaises :: https://icecast.radiofrance.fr/fbchansonfrancaise-hifi.aac
+RB_CAND humor fm -> Radio Humor FM :: https://stream.radiohumorfm.com/stream
+RB_CAND radio 7 -> Talk Radio 702 :: https://playerservices.streamtheworld.com/api/livestream-redirect/FM702_192AAC.aac
+rc=28 code=200 retro fm -> Retro FM 70s 80s 90s :: https://25443.live.streamtheworld.com/RETRO_LATVIJA_FM_70_80_90S.mp3
+rc=28 code=200 chanson -> ICI 100% Chansons françaises :: https://icecast.radiofrance.fr/fbchansonfrancaise-hifi.aac
+rc=28 code=200 humor fm -> Radio Humor FM :: https://stream.radiohumorfm.com/stream
+rc=28 code=200 radio 7 -> Talk Radio 702 :: https://playerservices.streamtheworld.com/api/livestream-redirect/FM702_192AAC.aac

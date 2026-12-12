@@ -828,6 +828,30 @@
             android:textSize="9sp" />
 
         <Button
+            android:id="@+id/btn_tab_yandex"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:background="@null"
+            android:text="♪\nЯндекс"
+            android:textColor="#9aa0a6"
+            android:maxLines="2"
+            android:ellipsize="end"
+            android:textSize="9sp" />
+
+        <Button
+            android:id="@+id/btn_tab_apple"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:background="@null"
+            android:text="♫\nApple"
+            android:textColor="#9aa0a6"
+            android:maxLines="2"
+            android:ellipsize="end"
+            android:textSize="9sp" />
+
+        <Button
             android:id="@+id/btn_tab_wave"
             android:layout_width="0dp"
             android:layout_height="wrap_content"

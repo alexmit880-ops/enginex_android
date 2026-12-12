@@ -1,0 +1,12 @@
+ya_tracks_found=0 sample=[]
+mts pageProps_keys=['chart', 'newYear', 'interestingNow', 'selections', 'genres', 'mixes', 'weeklyPlaylist', 'radio', 'config']
+mts_src_total=1
+MTS 'Красная Армия - Тюмень' :: https://live.rzs.ru/ka.128.mp3
+rb_ru_bycountry count=100
+RB_RU_GOOD 'Европа плюс' votes=52504 tags='поп' url=http://ep128server.streamr.ru:8030/ep128
+RB_RU_GOOD 'Ретро ФМ' votes=33631 tags='' url=http://retroserver.streamr.ru:8043/retro128
+RB_RU_GOOD 'Наше Радио' votes=27579 tags='рок,этно' url=http://nashe.streamr.ru/nashe-128.mp3
+RB_RU_GOOD 'Радио 7 на семи холмах' votes=23675 tags='' url=http://radio7server.streamr.ru:8040/radio7256.mp3
+RB_RU_GOOD 'Звезда' votes=6076 tags='news,russian,talk,новости,разговор,разго' url=https://icecast-zvezda.mediacdn.ru/radio/zvezda/zvezda_128
+RB_RU_GOOD 'Радио Джаз 89,1FM' votes=1921 tags='jazz,music' url=http://jazz.streamr.ru/jazz-128.mp3
+RB_RU_GOOD 'Радио ЗВЕЗДА - Центральная Россия' votes=1884 tags='' url=https://zvezda-radio128.mediacdn.ru/radio/zvezda/zvezda_128

@@ -1,0 +1,19 @@
+RB streamr ERR Expecting value: line 1 column 1 (char 0)
+rc=52 code=000 Europa Plus 128 streamr :: http://ep128.streamr.ru/
+rc=35 code=000 Europa Plus gkvr :: https://online2.gkvr.ru:8001/europa_che_64.aac
+rc=52 code=000 Nashe 2.0 streamr :: http://nashe.streamr.ru/nashe20-128.mp3
+rc=28 code=200 Humor FM radiohumorfm :: https://stream.radiohumorfm.com/stream
+rc=52 code=000 Humor FM Minsk :: http://live.humorfm.by:8000/veseloe
+rc=52 code=000 Mayak http64 :: http://icecast.vgtrk.cdnvideo.ru/mayakfm_mp3_64kbps
+rc=52 code=000 Mayak http8000 :: http://icecast.vgtrk.cdnvideo.ru:8000/mayakfm
+rc=52 code=000 Vesti http64 :: http://icecast.vgtrk.cdnvideo.ru/vestifm_mp3_64kbps
+rc=35 code=000 Record asot hostingradio :: https://radiorecord.hostingradio.ru/asot96.aacp
+rc=52 code=000 Record unmixed http :: http://air.unmixed.ru/record320
+rc=35 code=000 Record unmixed mp3 :: https://air.unmixed.ru/record320.mp3
+rc=52 code=000 RusRadio Zolotoigrammofon :: http://rr-zolotoigrammofon.hostingradio.ru/zolotoigrammofon96.aacp
+rc=52 code=000 Retro FM emgregion :: http://emgregion.hostingradio.ru:8064/retro.mp3
+rc=52 code=000 HitFM hitfm.hostingradio :: http://hitfm.hostingradio.ru/hitfm
+rc=6 code=000 Maximum streamtheworld guess :: https://maximum.streamtheworld.com/MAXIMUMAAC.aac
+rc=6 code=000 DFM streamtheworld guess :: https://dfm.streamtheworld.com/DFMAAC.aac
+rc=6 code=000 Chanson streamr guess :: http://chanson.streamr.ru/
+rc=6 code=000 Dorognoe streamr guess :: http://dorognoe.streamr.ru/

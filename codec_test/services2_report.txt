@@ -1,0 +1,5 @@
+yandex tab=False
+yandex_log=[]
+apple tab=False
+apple_log=[]
+radio_tab=False

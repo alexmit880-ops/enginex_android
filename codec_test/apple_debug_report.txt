@@ -1,0 +1,14 @@
+apple_tab=True
+field='Поиск в Apple Music'
+find_btn=True
+t+2s hits=[]
+t+4s hits=[]
+t+6s hits=[]
+t+8s hits=[]
+t+10s hits=[]
+t+12s hits=[]
+t+14s hits=[]
+t+16s hits=[]
+t+18s hits=[]
+t+20s hits=[]
+log=[]

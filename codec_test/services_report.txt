@@ -1,0 +1,8 @@
+yandex tab=True
+yandex field=True
+yandex row='daft punk'
+apple tab=True
+apple field=False
+radio_tab=True
+humor_row=None
+log_lines=0

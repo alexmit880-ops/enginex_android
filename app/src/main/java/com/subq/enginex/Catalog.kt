@@ -174,6 +174,9 @@ object Catalog {
     @Volatile
     private var loaded = false
 
+    @Volatile
+    private var lastLoadAttemptMs = 0L
+
     fun ensureLoaded() {
         if (loaded) return
         synchronized(this) {
@@ -186,6 +189,16 @@ object Catalog {
                 loaded = true
                 return
             }
+            // кулдаун: неудачный добор не повторяем на каждый узел дерева подряд
+            // (голова может параллельно перебирать подпапки радио в офлайне)
+            val now = System.currentTimeMillis()
+            if (lastLoadAttemptMs > 0 && now - lastLoadAttemptMs < 5 * 60 * 1000L) {
+                if (radioTop.isEmpty()) {
+                    radioTop = if (!cached.isNullOrEmpty()) cached else loadRadioSnapshot()
+                }
+                return
+            }
+            lastLoadAttemptMs = now
             val fetched = fetchRadioBrowserTop()
             if (fetched.isNotEmpty()) {
                 radioTop = fetched

@@ -1,6 +1,16 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
 }
+
+// Подпись релиза: keystore и пароли — вне репозитория (%USERPROFILE%\.enginex\keystore.properties).
+// Нет файла — release собирается неподписанным (как раньше).
+val releaseKeystoreProps = Properties().apply {
+    val f = file("${System.getProperty("user.home")}/.enginex/keystore.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+val hasReleaseSigning = releaseKeystoreProps.containsKey("storeFile")
 
 android {
     namespace = "com.subq.enginex"
@@ -15,9 +25,20 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        create("release") {
+            if (hasReleaseSigning) {
+                storeFile = file(releaseKeystoreProps.getProperty("storeFile"))
+                storePassword = releaseKeystoreProps.getProperty("storePassword")
+                keyAlias = releaseKeystoreProps.getProperty("keyAlias")
+                keyPassword = releaseKeystoreProps.getProperty("keyPassword")
+            }
+        }
+    }
     buildTypes {
         release {
             isMinifyEnabled = false
+            if (hasReleaseSigning) signingConfig = signingConfigs.getByName("release")
         }
     }
     testOptions {

@@ -39,3 +39,7 @@ codec_test/radio_net*.txt
 
 codec_test/phone_prefs.xml
 _np_test.py
+*.jks
+*.keystore
+keystore.properties
+*.aab

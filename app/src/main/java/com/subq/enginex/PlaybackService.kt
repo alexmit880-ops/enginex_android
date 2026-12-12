@@ -41,10 +41,12 @@ class PlaybackService : MediaLibraryService() {
             .setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(dataFactory))
             .setAudioAttributes(
                 androidx.media3.common.AudioAttributes.Builder()
-                    .setUsage(androidx.media3.common.C.AUDIO_CONTENT_TYPE_MUSIC)
+                    // USAGE_MEDIA обязателен: C.AUDIO_CONTENT_TYPE_MUSIC (=2) как usage —
+                    // это USAGE_VOICE_COMMUNICATION, звук уходил в телефонный тракт
+                    .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
                     .setContentType(androidx.media3.common.C.AUDIO_CONTENT_TYPE_MUSIC)
                     .build(),
-                true, // handleAudioFocus: пауза при звонке/навигации, resume после
+                true, // handleAudioFocus: пауза при звонке/навигация, resume после
             )
             .build()
         player.trackSelectionParameters = player.trackSelectionParameters

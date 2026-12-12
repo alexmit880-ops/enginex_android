@@ -31,7 +31,14 @@ class PlaybackService : MediaLibraryService() {
     override fun onCreate() {
         super.onCreate()
         Catalog.init(this)
-        val player = ExoPlayer.Builder(this).build()
+        // UA как у ffmpeg/mpv: часть стримов (SomaFM) режет запросы с чужими UA (403)
+        val httpFactory = androidx.media3.datasource.DefaultHttpDataSource.Factory()
+            .setUserAgent("Lavf62.7.100")
+            .setConnectTimeoutMs(15_000)
+            .setReadTimeoutMs(15_000)
+        val player = ExoPlayer.Builder(this)
+            .setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(httpFactory))
+            .build()
         player.trackSelectionParameters = player.trackSelectionParameters
             .buildUpon()
             .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_VIDEO, true)

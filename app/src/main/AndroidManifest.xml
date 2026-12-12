@@ -25,7 +25,7 @@
             android:resource="@xml/automotive_app_desc" />
         <meta-data
             android:name="androidx.car.app.TintableAttributionIcon"
-            android:resource="@drawable/ic_launcher_foreground" />
+            android:resource="@drawable/ic_attribution" />
 
         <activity
             android:name=".MainActivity"

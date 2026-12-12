@@ -1,0 +1,7 @@
+yt_tab=True
+yt_field=False
+yt_log_lines=123
+rt_tab=False
+rt_field_by_rutube=False
+rt_edit_candidates=[]
+rt_log_lines=31

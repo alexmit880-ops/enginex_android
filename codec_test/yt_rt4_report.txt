@@ -1,0 +1,5 @@
+yt_tab=True
+yt_field=False
+rt_tab=False
+rt_field=False
+log_lines=10

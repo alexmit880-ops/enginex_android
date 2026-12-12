@@ -1,0 +1,5 @@
+station_node=True {'text': 'SomaFM Groove Salad', 'desc': '', 'x': 619, 'y': 871, 'clickable': False}
+session_capture_lines=35
+state=PlaybackState: state=PlaybackState {state=PLAYING(3), position=-1, buffered position=-1, speed=0.0, updated=37809254, actions=7339683, custom actions=[], active item id=0, error=null}
+description=: metadata: size=5, description=SomaFM Groove Salad, null, null
+package=com.subq.enginex: package=com.subq.enginex

@@ -1,0 +1,5 @@
+tab=True
+row='Ищу на YouTube: daft punk…'
+t3 log=2
+np_texts=['КАНАЛЫ 4/19', 'Daft Punk - Get Lucky (Official Audio) ft. Pharrell Williams, Nile Rodgers', 'Загрузка потока…', '0:00', '0:00']
+t22 log=8

@@ -1,0 +1,5 @@
+yt_tab={'text': '▶\nYOUTUBE', 'desc': '', 'x': 796, 'y': 2748, 'clickable': True}
+search_hints=['Поиск на YouTube', 'Поиск на YouTube']
+field=True
+row='daft punk'
+log_lines=2

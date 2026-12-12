@@ -1,0 +1,25 @@
+12-12 08:28:50.980  7196  7196 I ImeTracker: com.google.android.inputmethod.latin:33e70a8: onRequestShow at ORIGIN_IME reason SHOW_SOFT_INPUT_FROM_IME fromUser false
+12-12 08:28:52.939 13030 19762 E EngineXYT: innertube search 'daft punk': 19 items
+12-12 08:28:53.063 13030 19763 E EngineXYT: innertube search 'daft punk': 19 items
+12-12 08:29:03.868 13030 13030 I ImeTracker: com.subq.enginex:37e73be: onRequestHide at ORIGIN_CLIENT reason HIDE_SOFT_INPUT fromUser true
+12-12 08:29:03.876  7196  7250 I NebulaeTrainingCacheMetricsProcessor: NebulaeTrainingCacheMetricsProcessor.resolveConversationId():1273 Use dominating conversation id:  with count 19 / 19, all conversation ids: []
+12-12 08:29:03.879  2692  9705 I WindowManager: Try to add startingWindow type = STARTING_WINDOW_TYPE_NONE this = ActivityRecord{d9964e3 u0 com.subq.enginex/.NowPlayingActivity t2932} mOccludesParent = true preAllowTaskSnapshot = true afterAllowTaskSnapshot = true newTask = false taskSwitch = false processRunning = true activityCreated = false activityAllDrawn = false isSnapshotCompatible = false resolvedTheme = 16974382 theme = 16974382
+12-12 08:29:03.948 13030 19881 E EngineXYT: REQ POST https://www.youtube.com/youtubei/v1/visitor_id?prettyPrint=false
+12-12 08:29:04.015  4215  6158 D RecentsTaskLoader: reloadTasksData [TaskKey{id=2932, stackId=0, baseIntent=Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] flg=0x10200000 cmp=com.subq.enginex/.MainActivity }, userId=0, lastActiveTime=155692348, windowingMode=1, isThumbnailBlur=false, isAccessLocked=false, isScreening=false, topActivity=ComponentInfo{com.subq.enginex/com.subq.enginex.NowPlayingActivity}, mHashCode=88270764}, title=EngineX Radio, titleDescription=EngineX Radio, bounds=null, isLaunchTarget=true, isStackTask=true, isSystemApp=false, isDockable=true, baseActivity=ComponentInfo{com.subq.enginex/com.subq.enginex.MainActivity}, isLocked=false, mNeedHide=false, hasMultipleTasks=false, cti1Key=, cti2Key=, cti1Task=, cti2Task=] 
+12-12 08:29:04.032 13030 13030 I ImeTracker: com.subq.enginex:a969adff: onRequestHide at ORIGIN_CLIENT reason HIDE_SOFT_INPUT_ON_ANIMATION_STATE_CHANGED fromUser false
+12-12 08:29:04.176 13030 19881 E EngineXYT: RESP 200 len=858 url=https://youtubei.googleapis.com/youtubei/v1/visitor_id?prettyPrint=false
+12-12 08:29:04.178 13030 19881 E EngineXYT: REQ POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false&$fields=microformat,playabilityStatus,storyboards
+12-12 08:29:04.333 13030 19881 E EngineXYT: RESP 200 len=6634 url=https://youtubei.googleapis.com/youtubei/v1/player?prettyPrint=false&$fields=mic
+12-12 08:29:04.339 13030 19881 E EngineXYT: newpipe resolve failed
+12-12 08:29:04.339 13030 19881 E EngineXYT: org.schabi.newpipe.extractor.exceptions.ContentNotAvailableException: Got error: "The page needs to be reloaded."
+12-12 08:29:04.339 13030 19881 E EngineXYT: 	at org.schabi.newpipe.extractor.services.youtube.extractors.YoutubeStreamExtractor.checkPlayabilityStatus(YoutubeStreamExtractor.java:904)
+12-12 08:29:04.339 13030 19881 E EngineXYT: 	at org.schabi.newpipe.extractor.services.youtube.extractors.YoutubeStreamExtractor.fetchHtml5Client(YoutubeStreamExtractor.java:935)
+12-12 08:29:04.339 13030 19881 E EngineXYT: 	at org.schabi.newpipe.extractor.services.youtube.extractors.YoutubeStreamExtractor.onFetchPage(YoutubeStreamExtractor.java:823)
+12-12 08:29:04.339 13030 19881 E EngineXYT: 	at org.schabi.newpipe.extractor.Extractor.fetchPage(Extractor.java:60)
+12-12 08:29:04.339 13030 19881 E EngineXYT: 	at org.schabi.newpipe.extractor.stream.StreamInfo.getInfo(StreamInfo.java:77)
+12-12 08:29:04.339 13030 19881 E EngineXYT: 	at org.schabi.newpipe.extractor.stream.StreamInfo.getInfo(StreamInfo.java:72)
+12-12 08:29:04.339 13030 19881 E EngineXYT: 	at org.schabi.newpipe.extractor.stream.StreamInfo.getInfo(StreamInfo.java:67)
+12-12 08:29:04.339 13030 19881 E EngineXYT: 	at com.subq.enginex.YoutubeResolver.resolveAudio(YoutubeResolver.kt:186)
+12-12 08:29:04.339 13030 19881 E EngineXYT: 	at com.subq.enginex.Catalog.resolveYouTubeAudio$lambda$1(Catalog.kt:1245)
+12-12 08:29:04.339 13030 19881 E EngineXYT: 	at com.subq.enginex.Catalog$$ExternalSyntheticLambda1.run(D8$$SyntheticClass:0)
+12-12 08:29:04.339 13030 19881 E EngineXYT: 	at java.lang.Thread.run(Thread.java:1572)

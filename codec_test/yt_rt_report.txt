@@ -1,0 +1,7 @@
+yt tab=True
+yt search_field=True 'Поиск на YouTube'
+yt results_candidates=12 first='Результаты'
+yt session=state=PlaybackState {state=PAUSED(2), position=-1, buffered position=0, speed=1.0, updated=153959047, actions=567, custom actions=[], active item id=1, error=null} | metadata: size=16, description=Record, , null | state=PlaybackState {state=NONE(0), position=0, buffered position=0, speed=0.0, updated=155564610, actions=7339653, custom actions=[], active item id=0, error=null}
+rt tab=True
+rt search_field=False ''
+log_lines=2

@@ -1,0 +1,8 @@
+12-12 08:41:17.678 23638 26775 E EngineXYT: innertube search 'daft punk': 19 items
+12-12 08:41:17.741 23638 26779 E EngineXYT: innertube search 'daft punk': 19 items
+12-12 08:41:30.164 23638 26884 E EngineXYT: formats=0 muxH=-1
+12-12 08:41:30.166 23638 26884 E EngineXYT: adaptive[0]={"init":"0-731","index":"732-1063","bitrate":"50068","url":"https:\/\/yt.chocolatemoo53.com\/videoplayback?expire=1797058735&ei=T5wca-uSOtbW-coPj-z20Ac&ip=2602%3Afb54%3A1500%3Aef01%3Abdd9%3Af9d1%3A75e6%3A2042&id=o-AOn9A5ikivUj6uKWH6rXZ8_4CsQKRPOSgVB0Yuz7Ro-E&itag=139&source=youtube&requiressl=yes&xpc=EgVo2aDSNQ%3D%3D&cps=1038&met=17970371
+12-12 08:41:30.166 23638 26884 E EngineXYT: adaptive[1]={"init":"0-722","index":"723-1054","bitrate":"130567","url":"https:\/\/yt.chocolatemoo53.com\/videoplayback?expire=1797058735&ei=T5wca-uSOtbW-coPj-z20Ac&ip=2602%3Afb54%3A1500%3Aef01%3Abdd9%3Af9d1%3A75e6%3A2042&id=o-AOn9A5ikivUj6uKWH6rXZ8_4CsQKRPOSgVB0Yuz7Ro-E&itag=140&source=youtube&requiressl=yes&xpc=EgVo2aDSNQ%3D%3D&cps=1038&met=1797037
+12-12 08:41:30.166 23638 26884 E EngineXYT: adaptive[2]={"init":"0-265","index":"266-687","bitrate":"54440","url":"https:\/\/yt.chocolatemoo53.com\/videoplayback?expire=1797058735&ei=T5wca-uSOtbW-coPj-z20Ac&ip=2602%3Afb54%3A1500%3Aef01%3Abdd9%3Af9d1%3A75e6%3A2042&id=o-AOn9A5ikivUj6uKWH6rXZ8_4CsQKRPOSgVB0Yuz7Ro-E&itag=249&source=youtube&requiressl=yes&xpc=EgVo2aDSNQ%3D%3D&cps=1038&met=179703713
+12-12 08:41:30.166 23638 26884 E EngineXYT: adaptive=23 vH=720 aBitrate=146698
+12-12 08:41:30.166 23638 26884 E EngineXYT: video tracks 5NV6Rdv1a3I -> true merged=true

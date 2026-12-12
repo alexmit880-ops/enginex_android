@@ -357,6 +357,34 @@ class NowPlayingActivity : Activity() {
                 }
 
                 override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                    val tracks = playerViewNp.tag as? Triple<*, *, *>
+                    if (tracks != null && tvVStatus.tag != true) {
+                        val vUrl = tracks.first as? String
+                        val aUrl = tracks.second as? String
+                        val host = tracks.third as? String
+                        if (vUrl != null && aUrl != null && !host.isNullOrEmpty()) {
+                            val locV = Catalog.localizeInvidiousUrl(vUrl, host)
+                            val locA = Catalog.localizeInvidiousUrl(aUrl, host)
+                            if (locV != vUrl || locA != aUrl) {
+                                tvVStatus.tag = true
+                                android.util.Log.e("EngineXNPVid", "retry localized via $host")
+                                val pl2 = videoPlayer
+                                if (pl2 != null) {
+                                    val factory = androidx.media3.exoplayer.source.ProgressiveMediaSource.Factory(
+                                        androidx.media3.datasource.DefaultDataSource.Factory(this@NowPlayingActivity)
+                                    )
+                                    val merged = androidx.media3.exoplayer.source.MergingMediaSource(
+                                        factory.createMediaSource(androidx.media3.common.MediaItem.fromUri(locV)),
+                                        factory.createMediaSource(androidx.media3.common.MediaItem.fromUri(locA)),
+                                    )
+                                    pl2.setMediaSource(merged, pl2.currentPosition.coerceAtLeast(0))
+                                    pl2.prepare()
+                                    pl2.play()
+                                    return
+                                }
+                            }
+                        }
+                    }
                     tvVStatus.text = "Ошибка потока: ${error.errorCodeName}"
                     android.util.Log.e("EngineXNPVid", "video error", error)
                 }
@@ -427,6 +455,8 @@ class NowPlayingActivity : Activity() {
         Catalog.npVideoIndex = index
         Catalog.npVideoPositionMs = startPosMs
         tvVTitle.text = st.title
+        tvVStatus.tag = false
+        playerViewNp.tag = null
         btnVChannels.text = "Каналы ${index + 1}/${videoItems.size}"
         val aviPath = Catalog.localAviPath(st)
         if (aviPath != null) {
@@ -462,13 +492,31 @@ class NowPlayingActivity : Activity() {
             pl.play()
             showVideoControls()
         }
+        fun startMerged(videoUrl: String, audioUrl: String, host: String? = null) {
+            playerViewNp.tag = if (!host.isNullOrEmpty()) Triple(videoUrl, audioUrl, host) else null
+            val factory = androidx.media3.exoplayer.source.ProgressiveMediaSource.Factory(
+                androidx.media3.datasource.DefaultDataSource.Factory(this)
+            )
+            val vSrc = factory.createMediaSource(androidx.media3.common.MediaItem.fromUri(videoUrl))
+            val aSrc = factory.createMediaSource(androidx.media3.common.MediaItem.fromUri(audioUrl))
+            val merged = androidx.media3.exoplayer.source.MergingMediaSource(vSrc, aSrc)
+            pl.setMediaSource(merged, startPosMs)
+            pl.prepare()
+            pl.play()
+            showVideoControls()
+        }
         if (Catalog.isRemoteId(st.id) && st.streamUrl.isEmpty()) {
             tvVStatus.text = "Загрузка потока…"
             Thread {
-                val url = Catalog.resolveRemoteAudio(st.id)
+                val (url, audioUrl, host) = if (st.id.startsWith("yt:")) {
+                    Catalog.resolveYouTubeVideoTracks(st.id.removePrefix("yt:"))
+                } else {
+                    Triple(Catalog.resolveRemoteAudio(st.id), null, null)
+                }
                 runOnUiThread {
                     if (videoIndex == index) {
-                        if (url != null) startWith(url)
+                        if (url != null && audioUrl != null) startMerged(url, audioUrl, host)
+                        else if (url != null) startWith(url)
                         else tvVStatus.text = "Не удалось получить поток"
                     }
                 }

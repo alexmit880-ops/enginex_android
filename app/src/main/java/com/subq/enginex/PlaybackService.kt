@@ -65,6 +65,7 @@ class PlaybackService : MediaLibraryService() {
             }
         )
         session = MediaLibrarySession.Builder(this, player, LibraryCallback()).build()
+        Catalog.prewarmAutoBrowse()
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? =

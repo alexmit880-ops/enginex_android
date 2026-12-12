@@ -61,6 +61,9 @@ object Catalog {
     const val CAT_SOMA = "cat:somafm"
     const val CAT_IPTV = "cat:iptv"
     const val CAT_FAVS = "cat:favs"
+    const val CAT_WAVE = "cat:wave"
+    const val CAT_YTM = "cat:ytmusic"
+    const val CAT_CHART = "cat:charts"
     const val IPTV_GROUP_PREFIX = "iptvgrp:"
 
     private lateinit var appContext: Context
@@ -1003,12 +1006,16 @@ object Catalog {
         }
     }
 
+    @Volatile
+    private var invidiousLastHost: String? = null
+
     private fun invidiousGetText(path: String, query: String = ""): String? {
         for (host in invidiousHosts()) {
             try {
                 val url = if (query.isEmpty()) "$host/api/v1/$path" else "$host/api/v1/$path?$query"
                 val text = httpGet(url, 15_000)
                 invidiousGood = host
+                invidiousLastHost = host
                 prefs.edit().putString("inv_host", host).apply()
                 android.util.Log.e("EngineXInv", "ok host=$host path=$path len=${text.length}")
                 return text
@@ -1287,6 +1294,120 @@ object Catalog {
         return bestUrl ?: data.optString("hlsUrl").ifEmpty { null }
     }
 
+    private val resolvedVideoCache = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    fun resolveYouTubeVideo(videoId: String): String? {
+        resolvedVideoCache[videoId]?.let { return it }
+        val url = resolveInvidiousVideo(videoId)
+        if (url != null) resolvedVideoCache[videoId] = url
+        android.util.Log.e("EngineXYT", "video resolve $videoId -> ${if (url != null) "OK" else "FAIL"}")
+        return url
+    }
+
+    private fun resolveInvidiousVideo(videoId: String): String? {
+        val text = invidiousGetText("videos/$videoId", "local=true") ?: return null
+        val data = JSONObject(text)
+        val formats = data.optJSONArray("formats") ?: JSONArray()
+        var bestUrl: String? = null
+        var bestHeight = -1
+        var fallbackUrl: String? = null
+        var fallbackHeight = Int.MAX_VALUE
+        for (i in 0 until formats.length()) {
+            val f = formats.optJSONObject(i) ?: continue
+            val mimeFull = f.optString("mimeType") + " " + f.optString("codecs")
+            if (!mimeFull.startsWith("video/mp4")) continue
+            // muxed: в одной строке кодеки видео (avc) и аудио (mp4a)
+            if (!(mimeFull.contains("avc") && mimeFull.contains("mp4a"))) continue
+            val url = f.optString("url")
+            if (url.isEmpty()) continue
+            val h = f.optInt("height", 0)
+            if (h in 1..720 && h > bestHeight) { bestHeight = h; bestUrl = url }
+            if (h > 720 && h < fallbackHeight) { fallbackHeight = h; fallbackUrl = url }
+        }
+        return bestUrl ?: fallbackUrl ?: data.optString("hlsUrl").ifEmpty { null }
+    }
+
+    private val resolvedVideoTracksCache =
+        java.util.concurrent.ConcurrentHashMap<String, Triple<String, String?, String?>>()
+
+    fun localizeInvidiousUrl(url: String, instanceHost: String): String {
+        try {
+            val uri = android.net.Uri.parse(url)
+            val ihost = android.net.Uri.parse(instanceHost).host ?: return url
+            val host = uri.host ?: return url
+            if (host == ihost) return url
+            val parts = ihost.split(".")
+            val domain = if (parts.size >= 2) parts.takeLast(2).joinToString(".") else ihost
+            if (host == domain || host.endsWith(".$domain")) {
+                return uri.buildUpon().authority(ihost).build().toString()
+            }
+        } catch (e: Exception) {
+            // вернуть как есть
+        }
+        return url
+    }
+
+    /** (одиночный URL или только-видео, аудио для мерджа или null, хост инстанса) */
+    fun resolveYouTubeVideoTracks(videoId: String): Triple<String?, String?, String?> {
+        resolvedVideoTracksCache[videoId]?.let { return it }
+        val pair = resolveInvidiousVideoTracks(videoId)
+        if (pair.first != null) resolvedVideoTracksCache[videoId] = Triple(pair.first!!, pair.second, pair.third)
+        android.util.Log.e(
+            "EngineXYT",
+            "video tracks $videoId -> ${pair.first != null} merged=${pair.second != null}",
+        )
+        return pair
+    }
+
+    private fun resolveInvidiousVideoTracks(videoId: String): Triple<String?, String?, String?> {
+        val text = invidiousGetText("videos/$videoId", "local=true") ?: return Triple(null, null, null)
+        val host = invidiousLastHost.orEmpty()
+        val data = JSONObject(text)
+        val formats = data.optJSONArray("formats") ?: JSONArray()
+        var muxUrl: String? = null
+        var muxH = -1
+        var muxHiUrl: String? = null
+        var muxHiH = Int.MAX_VALUE
+        for (i in 0 until formats.length()) {
+            val f = formats.optJSONObject(i) ?: continue
+            if (!f.optString("mimeType").startsWith("video/mp4")) continue
+            val url = f.optString("url")
+            if (url.isEmpty()) continue
+            val h = f.optInt("height", 0)
+            if (h in 1..720 && h > muxH) { muxH = h; muxUrl = url }
+            if (h > 720 && h < muxHiH) { muxHiH = h; muxHiUrl = url }
+        }
+        android.util.Log.e("EngineXYT", "formats=${formats.length()} muxH=$muxH")
+        muxUrl?.let { return Triple(it, null, host) }
+        muxHiUrl?.let { return Triple(it, null, host) }
+        val adaptive = data.optJSONArray("adaptiveFormats") ?: JSONArray()
+        var vUrl: String? = null
+        var vH = -1
+        var aUrl: String? = null
+        var aBitrate = -1
+        for (i in 0 until minOf(3, adaptive.length())) {
+            android.util.Log.e("EngineXYT", "adaptive[$i]=${adaptive.optJSONObject(i)?.toString()?.take(340)}")
+        }
+        for (i in 0 until adaptive.length()) {
+            val f = adaptive.optJSONObject(i) ?: continue
+            val mime = f.optString("mimeType").ifEmpty { f.optString("type") }
+            val url = f.optString("url")
+            if (url.isEmpty()) continue
+            if (mime.startsWith("video")) {
+                var h = f.optInt("height", 0)
+                if (h <= 0) h = f.optString("qualityLabel").filter { it.isDigit() }.toIntOrNull() ?: 0
+                if (h in 1..720 && h > vH) { vH = h; vUrl = url }
+            } else if (mime.startsWith("audio")) {
+                val br = f.optInt("bitrate", 0)
+                if (br > aBitrate || aUrl == null) { aBitrate = br; aUrl = url }
+            }
+        }
+        android.util.Log.e("EngineXYT", "adaptive=${adaptive.length()} vH=$vH aBitrate=$aBitrate")
+        if (vUrl != null && aUrl != null) return Triple(vUrl, aUrl, host)
+        vUrl?.let { return Triple(it, null, host) }
+        return Triple(data.optString("hlsUrl").ifEmpty { null }, null, host)
+    }
+
     // ---------------- Журнал событий и «Моя волна» ----------------
 
     data class WaveEvent(
@@ -1418,6 +1539,98 @@ object Catalog {
         return out
     }
 
+    @Volatile
+    private var waveCache: List<Station> = emptyList()
+
+    @Volatile
+    private var waveCacheAt = 0L
+
+    @Volatile
+    private var ytMusicCache: List<Station> = emptyList()
+
+    @Volatile
+    private var ytMusicCacheAt = 0L
+
+    @Volatile
+    private var chartCache: List<Station> = emptyList()
+
+    @Volatile
+    private var chartCacheAt = 0L
+
+    fun waveQueueCached(): List<Station> {
+        val now = System.currentTimeMillis()
+        if (waveCache.isNotEmpty() && now - waveCacheAt < 10 * 60 * 1000L) return waveCache
+        val q = waveQueue()
+        if (q.isNotEmpty()) {
+            waveCache = q
+            waveCacheAt = now
+        }
+        return q.ifEmpty { waveCache }
+    }
+
+    fun youtubeMusicTop(): List<Station> {
+        val now = System.currentTimeMillis()
+        if (ytMusicCache.isNotEmpty() && now - ytMusicCacheAt < 10 * 60 * 1000L) return ytMusicCache
+        val q = try {
+            searchYouTube("музыка хиты 2026")
+        } catch (e: Exception) {
+            android.util.Log.e("EngineXYT", "ytMusicTop failed: ${e.message}")
+            emptyList()
+        }
+        if (q.isNotEmpty()) {
+            ytMusicCache = q
+            ytMusicCacheAt = now
+        }
+        return q.ifEmpty { ytMusicCache }
+    }
+
+    fun youtubeChartsTop(): List<Station> {
+        val now = System.currentTimeMillis()
+        if (chartCache.isNotEmpty() && now - chartCacheAt < 10 * 60 * 1000L) return chartCache
+        val seen = mutableSetOf<String>()
+        val out = mutableListOf<Station>()
+        for (query in listOf("billboard hot 100 2026", "русские хиты чарт 2026")) {
+            try {
+                for (st in searchYouTube(query)) {
+                    if (seen.add(st.id)) out.add(st)
+                }
+            } catch (e: Exception) {
+                android.util.Log.e("EngineXYT", "chart search '$query' failed: ${e.message}")
+            }
+        }
+        val top = out.take(30)
+        if (top.isNotEmpty()) {
+            chartCache = top
+            chartCacheAt = now
+        }
+        return top.ifEmpty { chartCache }
+    }
+
+    fun prewarmAutoBrowse() {
+        Thread {
+            try {
+                ensureLoaded()
+            } catch (e: Exception) {
+                // пустой кэш auto-категорий не критичен
+            }
+            try {
+                waveQueueCached()
+            } catch (e: Exception) {
+                // см. выше
+            }
+            try {
+                youtubeMusicTop()
+            } catch (e: Exception) {
+                // см. выше
+            }
+            try {
+                youtubeChartsTop()
+            } catch (e: Exception) {
+                // см. выше
+            }
+        }.start()
+    }
+
     // ---------------- Browse-дерево для MediaLibrarySession ----------------
 
     fun rootItem(): MediaItem =
@@ -1446,6 +1659,9 @@ object Catalog {
 
     fun rootChildren(): List<MediaItem> {
         val out = mutableListOf(
+            categoryItem(CAT_WAVE, "Моя волна"),
+            categoryItem(CAT_YTM, "YouTube Music"),
+            categoryItem(CAT_CHART, "Чарты"),
             categoryItem(CAT_RADIO, "Радио Live (топ-60)"),
             categoryItem(CAT_SOMA, "SomaFM"),
         )
@@ -1456,6 +1672,9 @@ object Catalog {
 
     fun childrenOf(mediaId: String): List<MediaItem> = when (mediaId) {
         ROOT_ID -> rootChildren()
+        CAT_WAVE -> waveQueueCached().map { it.toMetadataItem() }
+        CAT_YTM -> youtubeMusicTop().map { it.toMetadataItem() }
+        CAT_CHART -> youtubeChartsTop().map { it.toMetadataItem() }
         CAT_RADIO -> radioTop.map { it.toMediaItem() }
         CAT_SOMA -> somaFm.map { it.toMediaItem() }
         CAT_IPTV -> iptvGroups().map { g ->
@@ -1478,7 +1697,7 @@ object Catalog {
 
     fun itemById(mediaId: String): MediaItem? = when (mediaId) {
         ROOT_ID -> rootItem()
-        CAT_RADIO, CAT_SOMA, CAT_IPTV, CAT_FAVS ->
+        CAT_RADIO, CAT_SOMA, CAT_IPTV, CAT_FAVS, CAT_WAVE, CAT_YTM, CAT_CHART ->
             rootChildren().firstOrNull { it.mediaId == mediaId }
         else -> {
             if (mediaId.startsWith(IPTV_GROUP_PREFIX)) {

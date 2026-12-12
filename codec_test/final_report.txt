@@ -1,5 +1,8 @@
-tap 'медиатека' -> True 
-tap 'видео' -> True segment
-filmy_chip=True {'text': 'Фильмы · 7', 'desc': '', 'x': 1337, 'y': 701, 'clickable': True}
-tap 'Chas.pik' -> True chaspik row
-phone shots done
+rt_goto=True
+rt field=True
+rt row=None
+yt_goto=True
+yt field=True
+yt row='daft punkaround the world'
+yt np_texts=['EngineX', 'Найдено: 19', 'daft punkaround the world', 'НАЙТИ', 'Результаты', 'Daft Punk - Around The World (Official Music Video Remastered)', 'Daft Punk · 4:02', 'Daft Punk - Around the World (Official Audio)', 'Daft Punk · 7:10', 'Daft Punk - Around the World / Harder Better Faster Stronger (Official Live Video 2007)']
+log_lines=0

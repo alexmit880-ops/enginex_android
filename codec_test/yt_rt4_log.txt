@@ -1,0 +1,10 @@
+12-12 08:34:26.859 21400 27774 E msys    : E[N mns:TigonMNS]onResolverSuccess(519)=>Cache refresh succeeded with system DNS resolver. IP count: 2
+12-12 08:34:26.860 21400 27774 E msys    : E[N mns:TigonMNS]onResolverSuccess(519)=>Cache refresh succeeded with system DNS resolver. IP count: 2
+12-12 08:34:26.860 21400 27774 E msys    : E[N mns:TigonMNS]onResolverSuccess(519)=>Cache refresh succeeded with system DNS resolver. IP count: 2
+12-12 08:34:26.946 21400 27774 E msys    : E[N mns:TigonMNS]onResolverSuccess(519)=>Cache refresh succeeded with system DNS resolver. IP count: 2
+12-12 08:34:26.992 21400 27855 E msys    : E[N mns:DGWClient]onResolverSuccess(519)=>Cache refresh succeeded with system DNS resolver. IP count: 2
+12-12 08:34:27.066 32296 32518 E fb4a.msys: E[N mns:DGWClient]onResolverSuccess(504)=>Cache refresh succeeded with system DNS resolver. IP count: 2
+12-12 08:34:27.087 21400 27774 E msys    : E[N mns:TigonMNS]onResolverSuccess(519)=>Cache refresh succeeded with system DNS resolver. IP count: 2
+12-12 08:34:27.102 21400 27774 E msys    : E[N mns:TigonMNS]onResolverSuccess(519)=>Cache refresh succeeded with system DNS resolver. IP count: 2
+12-12 08:34:27.182 21400 27774 E msys    : E[N mns:TigonMNS]onResolverSuccess(519)=>Cache refresh succeeded with system DNS resolver. IP count: 2
+12-12 08:34:27.183 21400 27774 E msys    : E[N mns:TigonMNS]onResolverSuccess(519)=>Cache refresh succeeded with system DNS resolver. IP count: 2

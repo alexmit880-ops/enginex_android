@@ -1,0 +1,8 @@
+exists=True size=1019251
+push_rc=0
+lib_tab=True
+row_found=True
+opened=True
+logs_ru=['12-12 15:42:24.795 20470 20470 E EngineXDub: text tracks: lang=ru label=Русский полный flags=0;lang=ru label=Русский форсированный flags=2', '12-12 15:42:24.795 20470 20470 E EngineXDub: pick lang=ru label=Русский (дубляж) score=1300 already=true key=content://media/external/video/media/1000009256']
+english_item='English (EN · 1 кан.)'
+logs_en=['12-12 15:42:24.795 20470 20470 E EngineXDub: pick lang=ru label=Русский (дубляж) score=1300 already=true key=content://media/external/video/media/1000009256', '12-12 15:42:39.511 20470 20470 E EngineXDub: manual choice respected key=content://media/external/video/media/1000009256', '12-12 15:42:39.511 20470 20470 E EngineXDub: text tracks: lang=ru label=Русский полный flags=0;lang=ru label=Русский форсированный flags=2', '12-12 15:42:39.511 20470 20470 E EngineXDub: pick lang=ru label=Русский (дубляж) score=1300 already=false key=content://media/external/video/media/1000009256']

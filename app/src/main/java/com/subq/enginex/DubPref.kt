@@ -152,7 +152,8 @@ object DubPref {
             val prevSig = appliedSig[player]
             // ручной выбор — проверяем ДО защиты от цикла: после override выбран
             // другой трек того же файла, хотя best (sig) не изменился; запоминаем
-            // ручной выбор и больше не трогаем (скоринг учтёт память в след. раз)
+            // ручной выбор, аудио не трогаем, но субтитры подстраиваем под него ниже
+            var manualFormat: Format? = null
             if (prevSig != null && prevSig.startsWith("$key|") && !already) {
                 var selGroup: TrackGroup? = null
                 var selIndex = -1
@@ -174,11 +175,21 @@ object DubPref {
                         saveMemory(context, key, selFormat)
                         Log.e("EngineXDub", "manual choice respected key=$key")
                         appliedSig[player] = selSig
-                        return
+                        manualFormat = selFormat
                     }
                 }
             }
-            if (prevSig == sig) return
+            if (prevSig == sig && manualFormat == null) return
+            // диагностика субтитров: языки/флаги дорожек как их видит Media3
+            val textInfo = tracks.groups
+                .filter { it.type == C.TRACK_TYPE_TEXT }
+                .joinToString(";") { g ->
+                    (0 until g.length).joinToString(",") { ti ->
+                        val f = g.getTrackFormat(ti)
+                        "lang=${f.language} label=${f.label} flags=${f.selectionFlags}"
+                    }
+                }
+            Log.e("EngineXDub", "text tracks: $textInfo")
             val params0 = player.trackSelectionParameters
             Log.e(
                 "EngineXDub",
@@ -187,7 +198,8 @@ object DubPref {
             )
             val builder = params0.buildUpon()
             // субтитры: русская озвучка -> только forced RU (или ничего), иначе RU-субтитры сами
-            val chosenLang = normalizeLang(fmt.language)
+            val chosenLang = manualFormat?.let { normalizeLang(it.language) }
+                ?: normalizeLang(fmt.language)
             var forcedGroup: TrackGroup? = null
             var forcedIndex = -1
             for (gi in tracks.groups.indices) {
@@ -214,13 +226,15 @@ object DubPref {
                     builder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
                 }
             } else {
+                // сбрасываем прошлый override (forced при RU-аудио), дальше — preferred ru
+                builder.clearOverridesOfType(C.TRACK_TYPE_TEXT)
                 builder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
             }
-            if (!already) {
+            if (!already && manualFormat == null) {
                 builder.setOverrideForType(TrackSelectionOverride(group, listOf(bestIndex)))
                 saveMemory(context, key, fmt)
             }
-            appliedSig[player] = sig
+            if (manualFormat == null) appliedSig[player] = sig
             player.trackSelectionParameters = builder.build()
         } catch (e: Exception) {
             Log.e("EngineXDub", "apply failed: ${e.message}", e)

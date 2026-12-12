@@ -64,6 +64,7 @@ object Catalog {
     const val CAT_WAVE = "cat:wave"
     const val CAT_YTM = "cat:ytmusic"
     const val CAT_CHART = "cat:charts"
+    const val CAT_RECENT = "cat:recent"
     const val IPTV_GROUP_PREFIX = "iptvgrp:"
     const val CAT_RADIO_ALL = "cat:radio_all"
     const val CAT_RADIO_RU = "cat:radio_ru"
@@ -744,6 +745,9 @@ object Catalog {
 
     fun isFavorite(id: String): Boolean = favorites().any { it.id == id }
 
+    /** Сервис ставит колбэк notifyChildrenChanged, чтобы голова видела новое дерево. */
+    @Volatile var onFavoritesChanged: (() -> Unit)? = null
+
     fun toggleFavorite(st: Station): Boolean {
         val favs = favorites().toMutableList()
         val existing = favs.firstOrNull { it.id == st.id }
@@ -760,6 +764,7 @@ object Catalog {
             arr.put(JSONObject().put("id", f.id).put("title", f.title).put("subtitle", f.subtitle).put("artwork", f.artwork ?: ""))
         }
         prefs.edit().putString("favorites_json", arr.toString()).apply()
+        onFavoritesChanged?.invoke()
         return nowFav
     }
 
@@ -1136,6 +1141,47 @@ object Catalog {
             }
         }
         return emptyList()
+    }
+
+
+    // ---------------- Недавние (узел «Продолжить слушать») ----------------
+
+    fun recentIds(): List<String> {
+        val raw = try {
+            prefs.getString("recent_json", null)
+        } catch (e: Exception) {
+            null
+        } ?: return emptyList()
+        return try {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).mapNotNull { i ->
+                arr.optString(i).takeIf { it.isNotEmpty() }
+            }
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
+    fun recordRecent(mediaId: String) {
+        if (mediaId.isEmpty()) return
+        val ids = recentIds().toMutableList()
+        ids.remove(mediaId)
+        ids.add(0, mediaId)
+        val trimmed = ids.take(20)
+        val arr = JSONArray()
+        trimmed.forEach { arr.put(it) }
+        try {
+            prefs.edit().putString("recent_json", arr.toString()).apply()
+        } catch (e: Exception) {
+            // недавние — необязательная подсказка
+        }
+    }
+
+    fun recentStations(): List<Station> = recentIds().mapNotNull { id ->
+        stationById(id)
+            ?: favorites().firstOrNull { it.id == id }?.let {
+                Station(it.id, it.title, it.subtitle, "", it.artwork)
+            }
     }
 
     fun isRemoteId(id: String): Boolean = id.startsWith("yt:") || id.startsWith("rutube:") || id.startsWith("yandex:")
@@ -2306,6 +2352,7 @@ object Catalog {
             categoryItem(CAT_RADIO, "Радио Live"),
             categoryItem(CAT_SOMA, "SomaFM"),
         )
+        if (recentStations().isNotEmpty()) out.add(categoryItem(CAT_RECENT, "Недавние"))
         if (iptvChannels.isNotEmpty()) out.add(categoryItem(CAT_IPTV, "IPTV"))
         if (favorites().isNotEmpty()) out.add(categoryItem(CAT_FAVS, "Избранное"))
         return out
@@ -2332,6 +2379,9 @@ object Catalog {
                 g.ifEmpty { "Без жанра" },
             )
         }
+        CAT_RECENT -> recentStations().map { st ->
+            if (isRemoteId(st.id)) st.toMetadataItem() else st.toMediaItem()
+        }
         CAT_FAVS -> favoriteStations().map { st ->
             if (isRemoteId(st.id)) st.toMetadataItem() else st.toMediaItem()
         }
@@ -2349,7 +2399,7 @@ object Catalog {
 
     fun itemById(mediaId: String): MediaItem? = when (mediaId) {
         ROOT_ID -> rootItem()
-        CAT_RADIO, CAT_SOMA, CAT_IPTV, CAT_FAVS, CAT_WAVE, CAT_YTM, CAT_CHART ->
+        CAT_RADIO, CAT_SOMA, CAT_IPTV, CAT_FAVS, CAT_WAVE, CAT_YTM, CAT_CHART, CAT_RECENT ->
             rootChildren().firstOrNull { it.mediaId == mediaId }
         CAT_RADIO_ALL -> categoryItem(CAT_RADIO_ALL, "Все станции")
         CAT_RADIO_RU -> categoryItem(CAT_RADIO_RU, "Русские станции")

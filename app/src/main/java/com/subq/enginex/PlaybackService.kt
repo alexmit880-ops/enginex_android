@@ -70,6 +70,14 @@ class PlaybackService : MediaLibraryService() {
                     DubPref.applyToPlayer(player, this@PlaybackService)
                 }
 
+                override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                    val id = mediaItem?.mediaId
+                    if (!id.isNullOrEmpty() && !id.startsWith("cat:") && id != Catalog.ROOT_ID) {
+                        Catalog.recordRecent(id)
+                        session?.notifyChildrenChanged(Catalog.CAT_RECENT, 0, null)
+                    }
+                }
+
                 override fun onPlaybackStateChanged(state: Int) {
                     if (state == Player.STATE_READY) {
                         consecutiveErrors = 0
@@ -78,6 +86,10 @@ class PlaybackService : MediaLibraryService() {
             }
         )
         session = MediaLibrarySession.Builder(this, player, LibraryCallback()).build()
+        Catalog.onFavoritesChanged = {
+            session?.notifyChildrenChanged(Catalog.ROOT_ID, 0, null)
+            session?.notifyChildrenChanged(Catalog.CAT_FAVS, 0, null)
+        }
         Catalog.prewarmAutoBrowse()
     }
 
@@ -85,6 +97,7 @@ class PlaybackService : MediaLibraryService() {
         session
 
     override fun onDestroy() {
+        Catalog.onFavoritesChanged = null
         session?.let {
             it.player.release()
             it.release()

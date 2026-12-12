@@ -1,0 +1,9 @@
+mkv_exists=True size=180999
+push_rc=0
+ls='-rw-rw---- 1 u0_a274 media_rw 180999 2026-12-12 14:44 /sdcard/Movies/dubtones.mkv'
+insert=''
+lib_tab=True
+video_seg=True
+row='000Dubtones'
+session=['state=PlaybackState {state=PAUSED(2), position=-1, buffered position=0, speed=1.0, updated=169923448, actions=567, custom actions=[], active item id=1, error=null}', 'metadata: size=16, description=Record, , null', 'state=PlaybackState {state=NONE(0), position=0, buffered position=0, speed=1.0, updated=173783115, actions=2477828, custom actions=[], active item id=-1, error=null}', 'state=PlaybackState {state=NONE(0), position=0, buffered position=0, speed=1.0, updated=173783219, actions=8192, custom actions=[], active item id=-1, error=null}']
+dub_log=['12-12 14:46:52.266 18538 18538 E EngineXDub: pick lang= label=null score=0 already=true key=content://media/external/video/media']

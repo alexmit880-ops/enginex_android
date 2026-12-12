@@ -318,16 +318,47 @@ class NowPlayingActivity : Activity() {
     }
 
     private fun applyScaleMode(save: Boolean = false) {
-        val modes = intArrayOf(
-            androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT,
-            androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM,
-            androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FILL,
-        )
-        val names = arrayOf("Вписать", "Заполнить", "Растянуть")
-        if (::playerViewNp.isInitialized) {
-            playerViewNp.resizeMode = modes[scaleMode.coerceIn(0, 2)]
+        val names = arrayOf("Вписать", "Заполнить", "Растянуть", "Авто")
+        val mode = scaleMode.coerceIn(0, 3)
+        val effective = if (mode == 3) {
+            // Авто: заполнять, только если обрезка не больше ~38% кадра,
+            // иначе вписать целиком (портрет + широкое видео не резать сильно).
+            // Соотношение считается из фактических размеров окна и видео —
+            // работает на любом разрешении экрана.
+            val vw = if (::playerViewNp.isInitialized) playerViewNp.width else 0
+            val vh = if (::playerViewNp.isInitialized) playerViewNp.height else 0
+            val vs = videoPlayer?.videoSize
+            val va = if (vs != null && vs.height > 0) {
+                (vs.width.toFloat() / vs.height.toFloat()) * vs.pixelWidthHeightRatio
+            } else {
+                0f
+            }
+            if (vw > 0 && vh > 0 && va > 0f) {
+                val viewAspect = vw.toFloat() / vh.toFloat()
+                val visible = minOf(viewAspect / va, va / viewAspect)
+                if (visible >= 0.62f) {
+                    androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                } else {
+                    androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
+                }
+            } else if (resources.configuration.orientation ==
+                android.content.res.Configuration.ORIENTATION_PORTRAIT
+            ) {
+                androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
+            } else {
+                androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+            }
+        } else {
+            intArrayOf(
+                androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT,
+                androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM,
+                androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FILL,
+            )[mode]
         }
-        if (::btnVScale.isInitialized) btnVScale.text = names[scaleMode.coerceIn(0, 2)]
+        if (::playerViewNp.isInitialized) {
+            playerViewNp.resizeMode = effective
+        }
+        if (::btnVScale.isInitialized) btnVScale.text = names[mode]
         if (save) {
             getSharedPreferences("enginex", android.content.Context.MODE_PRIVATE)
                 .edit().putInt("np_scale_mode", scaleMode).apply()
@@ -358,13 +389,16 @@ class NowPlayingActivity : Activity() {
         btnVChannels = findViewById(R.id.btn_vchannels_np)
         btnVScale = findViewById(R.id.btn_vscale_np)
         scaleMode = getSharedPreferences("enginex", android.content.Context.MODE_PRIVATE)
-            .getInt("np_scale_mode", 1)
+            .getInt("np_scale_mode", 3)
         btnVScale.setOnClickListener {
-            scaleMode = (scaleMode + 1) % 3
+            scaleMode = (scaleMode + 1) % 4
             applyScaleMode(save = true)
             armVideoHide()
         }
         applyScaleMode()
+        playerViewNp.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            if (scaleMode == 3) applyScaleMode()
+        }
         surfaceVlc = findViewById(R.id.surface_vlc_np)
         val hideIds = listOf(
             R.id.btn_np_close, R.id.iv_np_art, R.id.tv_np_title, R.id.tv_np_artist,
@@ -414,6 +448,10 @@ class NowPlayingActivity : Activity() {
 
                 override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
                     DubPref.applyToPlayer(p, this@NowPlayingActivity)
+                }
+
+                override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) {
+                    if (scaleMode == 3) applyScaleMode()
                 }
 
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -721,7 +759,12 @@ class NowPlayingActivity : Activity() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        if (!videoMode) recreate()
+        if (!videoMode) {
+            recreate()
+        } else if (scaleMode == 3) {
+            // экран повернули — авто-масштаб пересчитать под новое соотношение сторон
+            applyScaleMode()
+        }
     }
 
     private inner class QueueAdapter : BaseAdapter() {

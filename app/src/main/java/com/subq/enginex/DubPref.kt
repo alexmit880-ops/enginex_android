@@ -10,6 +10,7 @@ import androidx.media3.common.TrackGroup
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import java.util.Locale
+import java.util.WeakHashMap
 
 /**
  * Выбор аудиодорожки: нормализация языка, ранжирование (русская озвучка
@@ -17,6 +18,10 @@ import java.util.Locale
  * и кодек) и память выбора по серии (язык + название дорожки, не индекс).
  */
 object DubPref {
+
+    private val appliedSig = java.util.Collections.synchronizedMap(
+        WeakHashMap<Player, String>()
+    )
 
     fun normalizeLang(raw: String?): String {
         val s = raw?.lowercase(Locale.ROOT)?.trim().orEmpty()
@@ -142,19 +147,79 @@ object DubPref {
             val fmt = bestFormat ?: return
             val already = tracks.groups.firstOrNull { it.mediaTrackGroup.id == group.id }
                 ?.isTrackSelected(bestIndex) == true
+            val sig = "$key|${group.id}|$bestIndex"
+            if (appliedSig[player] == sig) return
+            // ручной выбор: после нашего apply выбран другой трек того же файла —
+            // запоминаем его и больше не трогаем (скоринг учтёт память в след. раз)
+            val prevSig = appliedSig[player]
+            if (prevSig != null && prevSig.startsWith("$key|") && !already) {
+                var selGroup: TrackGroup? = null
+                var selIndex = -1
+                var selFormat: Format? = null
+                for (gi in tracks.groups.indices) {
+                    val g = tracks.groups[gi]
+                    if (g.type != C.TRACK_TYPE_AUDIO) continue
+                    for (ti in 0 until g.length) {
+                        if (g.isTrackSelected(ti)) {
+                            selGroup = g.mediaTrackGroup
+                            selIndex = ti
+                            selFormat = g.getTrackFormat(ti)
+                        }
+                    }
+                }
+                if (selFormat != null && selGroup != null) {
+                    val selSig = "$key|${selGroup.id}|$selIndex"
+                    if (selSig != sig && selSig != prevSig) {
+                        saveMemory(context, key, selFormat)
+                        Log.e("EngineXDub", "manual choice respected key=$key")
+                        appliedSig[player] = selSig
+                        return
+                    }
+                }
+            }
+            val params0 = player.trackSelectionParameters
             Log.e(
                 "EngineXDub",
                 "pick lang=${normalizeLang(fmt.language)} label=${fmt.label} " +
                     "score=$bestScore already=$already key=$key",
             )
+            val builder = params0.buildUpon()
+            // субтитры: русская озвучка -> только forced RU (или ничего), иначе RU-субтитры сами
+            val chosenLang = normalizeLang(fmt.language)
+            var forcedGroup: TrackGroup? = null
+            var forcedIndex = -1
+            for (gi in tracks.groups.indices) {
+                val g = tracks.groups[gi]
+                if (g.type != C.TRACK_TYPE_TEXT) continue
+                for (ti in 0 until g.length) {
+                    val f = g.getTrackFormat(ti)
+                    if (normalizeLang(f.language) != "ru") continue
+                    if (forcedGroup == null &&
+                        (f.selectionFlags and C.SELECTION_FLAG_FORCED) != 0
+                    ) {
+                        forcedGroup = g.mediaTrackGroup
+                        forcedIndex = ti
+                    }
+                }
+            }
+            if (chosenLang == "ru") {
+                if (forcedGroup != null) {
+                    builder.setOverrideForType(
+                        TrackSelectionOverride(forcedGroup, listOf(forcedIndex))
+                    )
+                    builder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                } else {
+                    builder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                }
+            } else {
+                builder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+            }
             if (!already) {
-                val override = TrackSelectionOverride(group, listOf(bestIndex))
-                player.trackSelectionParameters = player.trackSelectionParameters
-                    .buildUpon()
-                    .setOverrideForType(override)
-                    .build()
+                builder.setOverrideForType(TrackSelectionOverride(group, listOf(bestIndex)))
                 saveMemory(context, key, fmt)
             }
+            appliedSig[player] = sig
+            player.trackSelectionParameters = builder.build()
         } catch (e: Exception) {
             Log.e("EngineXDub", "apply failed: ${e.message}", e)
         }

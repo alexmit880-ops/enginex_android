@@ -1,0 +1,3 @@
+lib_tab=True
+row='000Dubtest'
+scale_btn_auto=None

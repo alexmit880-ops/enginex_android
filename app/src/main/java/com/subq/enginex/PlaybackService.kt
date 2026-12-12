@@ -133,7 +133,8 @@ class PlaybackService : MediaLibraryService() {
         ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> {
             val task = Callable {
                 try {
-                    if (parentId.startsWith("cat:radio")) Catalog.ensureLoaded()
+                    // без синхронного ensureLoaded: голова не ждёт пробу станций,
+                    // радио отдаётся из кеша/снапшота, догрузка идёт фоном (prewarm)
                     LibraryResult.ofItemList(
                         pageSlice(Catalog.childrenOf(parentId), page, pageSize),
                         params,

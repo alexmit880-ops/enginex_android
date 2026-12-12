@@ -1,0 +1,4 @@
+lib_tab=True
+row='01 - Introduction'
+our_audiotracks=['AudioPlaybackConfiguration piid:8711 deviceId:3 type:android.media.AudioTrack u/pid:10486/24908 state:started attr:AudioAttributes: usage=USAGE_MEDIA content=CONTENT_TYPE_MOVIE flags=0xA00 tags= bundle=null sessionId:12033 mutedSt']
+last_focus=['12-12 19:30:07:420 requestAudioFocus() from uid/pid 10486/10301 AA=USAGE_MEDIA/CONTENT_TYPE_MUSIC clientId=android.media.AudioManager@eae7d0fandroidx.media3.common.audio.AudioFocusManager$$ExternalSyntheticLambda0@300019c callingP', '12-12 20:38:30:674 requestAudioFocus() from uid/pid 10486/24908 AA=USAGE_MEDIA/CONTENT_TYPE_MOVIE clientId=android.media.AudioManager@57ed83candroidx.media3.common.audio.AudioFocusManager$$ExternalSyntheticLambda0@74c89c5 callingP']

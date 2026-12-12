@@ -15,6 +15,7 @@ val hasReleaseSigning = releaseKeystoreProps.containsKey("storeFile")
 android {
     namespace = "com.subq.enginex"
     compileSdk = 37
+    useLibrary("android.car")
 
     defaultConfig {
         applicationId = "com.subq.enginex"

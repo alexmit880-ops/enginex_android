@@ -204,6 +204,13 @@ class MainActivity : Activity() {
         playerView = findViewById(R.id.player_view)
         localPlayer = ExoPlayer.Builder(this)
             .setLoadControl(iptvLoadControl())
+            .setAudioAttributes(
+                androidx.media3.common.AudioAttributes.Builder()
+                    .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                    .setContentType(androidx.media3.common.C.AUDIO_CONTENT_TYPE_MOVIE)
+                    .build(),
+                true,
+            )
             .build()
         localPlayer?.trackSelectionParameters = localPlayer!!.trackSelectionParameters
             .buildUpon()

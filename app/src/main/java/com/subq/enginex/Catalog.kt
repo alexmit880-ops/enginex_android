@@ -33,6 +33,7 @@ fun Station.toMediaItem(): MediaItem {
         .setArtist(subtitle.ifEmpty { null })
         .setDisplayTitle(title)
         .setIsPlayable(true)
+        .setIsBrowsable(false)
     artworkUrl?.takeIf { it.isNotBlank() }?.let { meta.setArtworkUri(Uri.parse(it)) }
     return MediaItem.Builder()
         .setMediaId(id)
@@ -48,6 +49,7 @@ fun Station.toMetadataItem(): MediaItem {
         .setArtist(subtitle.ifEmpty { null })
         .setDisplayTitle(title)
         .setIsPlayable(true)
+        .setIsBrowsable(false)
     artworkUrl?.takeIf { it.isNotBlank() }?.let { meta.setArtworkUri(Uri.parse(it)) }
     return MediaItem.Builder()
         .setMediaId(id)
@@ -153,6 +155,10 @@ object Catalog {
             android.os.Handler(android.os.Looper.getMainLooper()).post { onDone() }
         }.start()
     }
+
+    /** Станции для мгновенного browse: загруженные, кеш с диска или bundled-снапшот (без сети). */
+    fun radioStationsNow(): List<Station> =
+        radioTop.ifEmpty { loadRadioCache()?.takeIf { it.isNotEmpty() } ?: loadRadioSnapshot() }
 
     fun radioInGroup(group: String): List<Station> {
         val reachable = radioReachable
@@ -2257,6 +2263,13 @@ object Catalog {
     @Volatile
     private var chartCacheAt = 0L
 
+    /** Только кеш, без сети (для мгновенного рендера автомобильных экранов). */
+    fun waveCachePeek(): List<Station> = waveCache
+
+    fun ytMusicCachePeek(): List<Station> = ytMusicCache
+
+    fun chartCachePeek(): List<Station> = chartCache
+
     fun waveQueueCached(): List<Station> {
         val now = System.currentTimeMillis()
         if (waveCache.isNotEmpty() && now - waveCacheAt < 10 * 60 * 1000L) return waveCache
@@ -2341,6 +2354,7 @@ object Catalog {
                     .setTitle("EngineX")
                     .setFolderType(MediaMetadata.FOLDER_TYPE_MIXED)
                     .setIsPlayable(false)
+                    .setIsBrowsable(true)
                     .build()
             )
             .build()
@@ -2353,6 +2367,7 @@ object Catalog {
                     .setTitle(title)
                     .setFolderType(MediaMetadata.FOLDER_TYPE_MIXED)
                     .setIsPlayable(false)
+                    .setIsBrowsable(true)
                     .build()
             )
             .build()
@@ -2380,10 +2395,10 @@ object Catalog {
             categoryItem(CAT_RADIO_ALL, "Все станции"),
             categoryItem(CAT_RADIO_RU, "Русские станции"),
         ) + radioGroupsAll.drop(1)
-            .filter { g -> radioTop.any { radioGroupOf(it) == g } }
+            .filter { g -> radioStationsNow().any { radioGroupOf(it) == g } }
             .map { categoryItem(RADIO_GENRE_PREFIX + it, it) }
-        CAT_RADIO_ALL -> radioTop.map { it.toMediaItem() }
-        CAT_RADIO_RU -> radioTop.filter { "Russian Federation" in it.subtitle }
+        CAT_RADIO_ALL -> radioStationsNow().map { it.toMediaItem() }
+        CAT_RADIO_RU -> radioStationsNow().filter { "Russian Federation" in it.subtitle }
             .map { it.toMediaItem() }
         CAT_SOMA -> somaFm.map { it.toMediaItem() }
         CAT_IPTV -> iptvGroups().map { g ->
@@ -2401,7 +2416,7 @@ object Catalog {
         else -> {
             if (mediaId.startsWith(RADIO_GENRE_PREFIX)) {
                 val g = mediaId.removePrefix(RADIO_GENRE_PREFIX)
-                radioTop.filter { radioGroupOf(it) == g }.map { it.toMediaItem() }
+                radioStationsNow().filter { radioGroupOf(it) == g }.map { it.toMediaItem() }
             } else if (mediaId.startsWith(IPTV_GROUP_PREFIX)) {
                 iptvInGroup(mediaId.removePrefix(IPTV_GROUP_PREFIX)).map { it.toMediaItem() }
             } else {

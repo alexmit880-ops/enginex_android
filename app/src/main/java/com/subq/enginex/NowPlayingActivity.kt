@@ -477,6 +477,13 @@ class NowPlayingActivity : Activity() {
             .setLoadControl(iptvLoadControl())
             .setSeekForwardIncrementMs(30_000)
             .setSeekBackIncrementMs(10_000)
+            .setAudioAttributes(
+                androidx.media3.common.AudioAttributes.Builder()
+                    .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                    .setContentType(androidx.media3.common.C.AUDIO_CONTENT_TYPE_MOVIE)
+                    .build(),
+                true,
+            )
             .build()
         p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
             .setPreferredAudioLanguages("ru", "en")

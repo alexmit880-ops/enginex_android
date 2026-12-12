@@ -175,34 +175,53 @@ class FolderScreen(carContext: CarContext, private val categoryId: String) : Scr
     private var loaded = false
     private var started = false
 
+    private fun stationsBlocking(): List<Station> = when (categoryId) {
+        Catalog.CAT_WAVE -> Catalog.waveQueueCached()
+        Catalog.CAT_YTM -> Catalog.youtubeMusicTop()
+        Catalog.CAT_CHART -> Catalog.youtubeChartsTop()
+        Catalog.CAT_RADIO -> Catalog.radioTop
+        else -> stations
+    }
+
     private fun startLoad() {
         if (started) return
         started = true
         Thread {
             try {
-                Catalog.ensureLoaded()
-            } catch (e: Exception) {
-                Log.e("EngineXCar", "ensureLoaded failed: ${e.message}")
-            }
-            stations = when (categoryId) {
-                Catalog.CAT_WAVE -> Catalog.waveQueueCached()
-                Catalog.CAT_YTM -> Catalog.youtubeMusicTop()
-                Catalog.CAT_CHART -> Catalog.youtubeChartsTop()
-                Catalog.CAT_RADIO -> Catalog.radioTop
-                Catalog.CAT_SOMA -> Catalog.somaFm
-                Catalog.CAT_FAVS -> Catalog.favoriteStations()
-                Catalog.CAT_IPTV -> emptyList()
-                else -> if (categoryId.startsWith(Catalog.IPTV_GROUP_PREFIX)) {
-                    Catalog.iptvInGroup(categoryId.removePrefix(Catalog.IPTV_GROUP_PREFIX))
-                } else {
-                    emptyList()
+                // 1) мгновенный рендер из кеша/снапшота — без ожидания сетевой пробы
+                stations = when (categoryId) {
+                    Catalog.CAT_WAVE -> Catalog.waveCachePeek()
+                    Catalog.CAT_YTM -> Catalog.ytMusicCachePeek()
+                    Catalog.CAT_CHART -> Catalog.chartCachePeek()
+                    Catalog.CAT_RADIO -> Catalog.radioStationsNow()
+                    Catalog.CAT_SOMA -> Catalog.somaFm
+                    Catalog.CAT_FAVS -> Catalog.favoriteStations()
+                    Catalog.CAT_IPTV -> emptyList()
+                    else -> if (categoryId.startsWith(Catalog.IPTV_GROUP_PREFIX)) {
+                        Catalog.iptvInGroup(categoryId.removePrefix(Catalog.IPTV_GROUP_PREFIX))
+                    } else {
+                        emptyList()
+                    }
                 }
+                if (categoryId == Catalog.CAT_IPTV) {
+                    groups = Catalog.iptvGroups()
+                }
+                loaded = true
+                invalidate()
+                // 2) фоновая догрузка свежих данных и перерисовка
+                try {
+                    Catalog.ensureLoaded()
+                } catch (e: Exception) {
+                    Log.e("EngineXCar", "ensureLoaded failed: ${e.message}")
+                }
+                val fresh = stationsBlocking()
+                if (fresh.isNotEmpty()) stations = fresh
+                invalidate()
+            } catch (e: Exception) {
+                Log.e("EngineXCar", "folder load failed: ${e.message}")
+                loaded = true
+                invalidate()
             }
-            if (categoryId == Catalog.CAT_IPTV) {
-                groups = Catalog.iptvGroups()
-            }
-            loaded = true
-            invalidate()
         }.start()
     }
 

@@ -237,6 +237,510 @@
    "subtitle": "Ireland · christmas",
    "url": "https://xmas-node1.zip.wf/live.aac",
    "art": ""
+  },
+  {
+   "id": "radio:042d3140-227c-4fac-9387-4903b692d5f2",
+   "title": "RTL",
+   "subtitle": "France · généraliste",
+   "url": "https://live.m6radio.quortex.io/webM89Hc99XApzgfhXNX8ASN5/grouprtl/national/short/audio-64000/index.m3u8",
+   "art": "https://duckduckgo.com/i/035a5e15d396c67a.png"
+  },
+  {
+   "id": "radio:b1201e74-2979-44d8-866e-02f74347a8d0",
+   "title": "Radio Armisa",
+   "subtitle": "Italy · anni 80,anni 90,balera,dance,folk,italiana,liscio,oldies,pop,popolare,tradizione",
+   "url": "https://onair.armisa.it/listen/armisa/radio.mp3",
+   "art": "https://armisa.it/assets/favicon/android-chrome-512x512.png"
+  },
+  {
+   "id": "radio:bceb7e71-3564-4cf6-aec6-3ba8adbe7e8a",
+   "title": "REGGAE CHILL CAFE",
+   "subtitle": "Canada · reggea",
+   "url": "https://maggie.torontocast.com:2020/stream/reggaechillcafe",
+   "art": ""
+  },
+  {
+   "id": "radio:bd561f63-26fa-4bd1-b986-aa5025d7870b",
+   "title": "Christmas Hits Radio NL",
+   "subtitle": "The Netherlands · season,seasonal,xmas,xmas rock",
+   "url": "https://stream06.dotpoint.nl:8006/stream",
+   "art": ""
+  },
+  {
+   "id": "radio:12e68964-5928-4623-b82e-4bf9a4963780",
+   "title": "RMC Info Talk Sport",
+   "subtitle": "France · sports news",
+   "url": "https://audio.bfmtv.com/rmcradio_128.mp3?aw_0_1st.playerId=RMC_audio_web&aggregator=RMC_audio_web",
+   "art": "https://rmc.bfmtv.com/android-icon-192x192.png"
+  },
+  {
+   "id": "radio:51775b57-e11a-40ef-8894-38b07d80bb73",
+   "title": "Europe 1",
+   "subtitle": "France · génaraliste",
+   "url": "https://europe1.lmn.fm/europe1.mp3",
+   "art": "https://db.radioline.fr/pictures/radio_fa64fea9b6ccd92e058ced3fa41f58f5/logo200.jpg"
+  },
+  {
+   "id": "radio:240d28b9-7858-48d2-a816-9cf8e1875fe8",
+   "title": "SWR3",
+   "subtitle": "Germany · news,pop,rock",
+   "url": "https://liveradio.swr.de/sw282p3/swr3/play.mp3",
+   "art": "https://swr3.de/assets/swr3/icons/apple-touch-icon.png"
+  },
+  {
+   "id": "radio:71ab8906-a508-4f98-a498-8840b41b79d5",
+   "title": "France Inter",
+   "subtitle": "France · debate,music,news",
+   "url": "http://direct.franceinter.fr/live/franceinter-midfi.mp3",
+   "art": "https://www.radiofrance.fr/dist/favicons/logo-120.png"
+  },
+  {
+   "id": "radio:7dd71b85-139b-4362-81b1-4206133a517c",
+   "title": "Hindi Gold Radio",
+   "subtitle": "India",
+   "url": "https://azuracast.vibesounds.in:8010/radio.mp3",
+   "art": "https://onlineradiohub.com/wp-content/uploads/2023/07/hindi-gold-radio.jpg"
+  },
+  {
+   "id": "radio:1c3e8be2-5b14-4933-bad3-87cbc227cba4",
+   "title": "Deutschlandfunk | DLF | MP3 128k",
+   "subtitle": "Germany · culture,information,news,public service",
+   "url": "https://st01.sslstream.dlf.de/dlf/01/128/mp3/stream.mp3?aggregator=web",
+   "art": "https://www.deutschlandfunk.de/static/img/deutschlandfunk/icons/apple-touch-icon-128x128.png"
+  },
+  {
+   "id": "radio:c4077677-dc2f-11e9-a8ba-52543be04c81",
+   "title": "Heart 80s",
+   "subtitle": "The United Kingdom Of Great Britain And Northern Ireland · 80s,national,pop,public radio,variety",
+   "url": "https://media-ssl.musicradio.com/Heart80sMP3",
+   "art": "https://www.heart.co.uk/assets_v4r/heart/img/favicon-196x196.png"
+  },
+  {
+   "id": "radio:d39ab442-6c34-4097-afd0-e298ac21e50c",
+   "title": "Nostalgie HQ",
+   "subtitle": "France",
+   "url": "https://streaming.nrjaudio.fm/oua8a3w2dqao?origine=playernostalgie&aw_0_req.userConsentV2=&aw_0_1st.station=",
+   "art": "https://img.nrj.fr/J6jlakQsQ2siRzCzCI_2IDCQj1E=/80x80/https%3A%2F%2Fplayers.nrjaudio.fm%2Flive-metadata%2Fplayer%2Fimg%2Fplayer-files%2Fnosta%2Flogos%2F640x640%2FP_Nostalgie_Premium_Logo_2023.png"
+  },
+  {
+   "id": "radio:e928bf7b-7de2-4447-87ec-369d1be1b9f5",
+   "title": "Bollywood Gaane Purane",
+   "subtitle": "India",
+   "url": "https://stream.zeno.fm/6n6ewddtad0uv",
+   "art": "https://mytuner.global.ssl.fastly.net/media/tvos_radios/ppqbgfej6skx.jpeg"
+  },
+  {
+   "id": "radio:1ca0c477-cdb5-4e7e-a6b2-db854e6b311d",
+   "title": "DamarTurk FM",
+   "subtitle": "Türkiye",
+   "url": "https://live.radyositesihazir.com:10997/stream?type=http&nocache=99881",
+   "art": "https://www.damarturkfm.com/favicon.ico"
+  },
+  {
+   "id": "radio:510aeeac-e7a0-41c2-aea2-e572e811ffe7",
+   "title": "Fox News Radio",
+   "subtitle": "The United States Of America · news",
+   "url": "https://live.amperwave.net/direct/foxnewsradio-foxnewsradioaac-imc?source=fnr.web",
+   "art": "https://static.foxnews.com/radio.foxnews.com/content/uploads/2017/10/default_logo-150x150.png"
+  },
+  {
+   "id": "radio:36eba167-5c51-4421-98f0-d2cda24be928",
+   "title": "Nrj Hits",
+   "subtitle": "France · hits",
+   "url": "https://streaming.nrjaudio.fm/ou7xugf3s5gi?origine=playernrj&aw_0_req.userConsentV2=&aw_0_1st.station=NRJ-Hits",
+   "art": "https://img.nrj.fr/8loJFyDgG_Gm_fgnk1fhkYIewhI=/medias%2F2021%2F06%2Flogo-nrj_60db2627d4729.svg"
+  },
+  {
+   "id": "radio:9f756e2d-8e9b-45f5-8fc1-61573e23036b",
+   "title": "FUN Radio",
+   "subtitle": "France · dance,electro,latino",
+   "url": "http://icecast.funradio.fr/fun-1-44-128",
+   "art": "https://upload.wikimedia.org/wikipedia/commons/thumb/f/fb/Logo_Fun_Radio_%282021%29.svg/langfr-1280px-Logo_Fun_Radio_%282021%29.svg.png"
+  },
+  {
+   "id": "radio:3bf95cf7-69fd-4ae6-b30a-d833ab3ae77c",
+   "title": "BIG 92.7 FM",
+   "subtitle": "India",
+   "url": "https://stream.zeno.fm/dbstwo3dvhhtv",
+   "art": "https://bigfmindia.com/wp-content/themes/big-fm/assets/images/favicon.png"
+  },
+  {
+   "id": "radio:960cf833-0601-11e8-ae97-52543be04c81",
+   "title": "SomaFM Groove Salad (128k MP3)",
+   "subtitle": "The United States Of America · ambient,chillout,downtempo,groove,lounge,sleep",
+   "url": "https://ice4.somafm.com/groovesalad-128-mp3",
+   "art": "https://somafm.com/img3/groovesalad-400.jpg"
+  },
+  {
+   "id": "radio:8e63e8b6-4e70-4bc0-9f5d-07e8477a4480",
+   "title": "إذاعة القرآن الكريم من القاهرة",
+   "subtitle": "Egypt · اسلامي,دين",
+   "url": "http://n12.radiojar.com/8s5u5tpdtwzuv?listening-from-radio-garden=1620219571863&rj-tok=AAABeTyl2zYARSWbLVnrEOlqGw&rj-ttl=5",
+   "art": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRLDeG4UfceNKx39_KEr8RQhM3QX5kSdpK6zQ&usqp=CAU"
+  },
+  {
+   "id": "radio:960c37c6-0601-11e8-ae97-52543be04c81",
+   "title": "Cadena 100",
+   "subtitle": "Spain · music",
+   "url": "http://cadena100-streamers-mp3.flumotion.com/cope/cadena100.mp3",
+   "art": "https://www.cadena100.es/estaticos/apple-touch-icon-192x192.png"
+  },
+  {
+   "id": "radio:02b19b6c-e106-47ac-9628-39c5c5b591ac",
+   "title": "KRAL FM",
+   "subtitle": "Türkiye",
+   "url": "https://dygedge2.radyotvonline.net/kralfm/playlist.m3u8",
+   "art": "https://www.kralmuzik.com.tr/app/themes/kral/assets/images/kralmuzik_logo.png?v=2"
+  },
+  {
+   "id": "radio:5b7687b7-7bef-40ac-b854-81a89c011610",
+   "title": "Diverse FM",
+   "subtitle": "India",
+   "url": "https://carol.epichosts.co.uk:8570/;",
+   "art": "https://onlineradiohub.com/wp-content/uploads/2023/05/diverse-fm-hindi.jpg"
+  },
+  {
+   "id": "radio:c6a3534f-d974-4990-a53b-609614066163",
+   "title": "kishorekumarradio",
+   "subtitle": "India",
+   "url": "https://stream.zeno.fm/0ghtfp8ztm0uv",
+   "art": "https://radiosindia.com/images/kishorekumarradio.jpg"
+  },
+  {
+   "id": "radio:159e4625-43d8-4cda-b98c-819edfad8667",
+   "title": "Süper FM",
+   "subtitle": "Türkiye · pop",
+   "url": "http://28993.live.streamtheworld.com:3690/SUPER_FMAAC_SC",
+   "art": ""
+  },
+  {
+   "id": "radio:0e54935f-bdef-4c90-9e76-0be87465a8f2",
+   "title": "MY RADIO DJ",
+   "subtitle": "India",
+   "url": "http://stream.zeno.fm/84h97t3ewg0uv",
+   "art": "http://zeno.fm/favicon.ico"
+  },
+  {
+   "id": "radio:0de82079-04e7-407b-b616-e0726eba5244",
+   "title": "Bayern 3",
+   "subtitle": "Germany · pop",
+   "url": "https://dispatcher.rndfnk.com/br/br3/live/mp3/mid",
+   "art": "https://api.ardmediathek.de/image-service/images/urn:ard:image:52fd25fc45de7c6a?w=512"
+  },
+  {
+   "id": "radio:2a372113-4b74-41aa-a1e8-3dcb5d66de61",
+   "title": "JOY TÜRK TURKEY",
+   "subtitle": "Türkiye",
+   "url": "https://playerservices.streamtheworld.com/api/livestream-redirect/JOY_TURK_SC?/",
+   "art": ""
+  },
+  {
+   "id": "radio:26e53a33-36a6-44de-a5e2-aa9083797e35",
+   "title": "RFM",
+   "subtitle": "France",
+   "url": "http://stream.rfm.fr/rfm.mp3",
+   "art": "http://cdn-rfm.lanmedia.fr/apple-touch-icon-120x120.png"
+  },
+  {
+   "id": "radio:33128b7d-e1b9-46e3-be4d-8515b186a9a2",
+   "title": "90lar turkey",
+   "subtitle": "Türkiye · hits 90's,turkish pop",
+   "url": "http://37.247.98.8/stream/166/",
+   "art": "https://onlineradio.com.tr/images/50_radio.png"
+  },
+  {
+   "id": "radio:63688c44-e90b-11e8-a471-52543be04c81",
+   "title": "РАДИО ВАНЯ",
+   "subtitle": "The Russian Federation · pop",
+   "url": "https://icecast-radiovanya.cdnvideo.ru/radiovanya",
+   "art": ""
+  },
+  {
+   "id": "radio:986c5985-41d7-11ea-a95e-52543be04c81",
+   "title": "Radio 24 il sole 24 ore",
+   "subtitle": "Italy · news talk",
+   "url": "http://shoutcast2.radio24.it:8000/;",
+   "art": "https://www.radio24.ilsole24ore.com/whitelabel/group-2420101401040528/img/apple-touch-icon.png"
+  },
+  {
+   "id": "radio:2e53ff8e-1d21-4e04-b0e9-f68257c4e7e9",
+   "title": "Only Hits K-Pop",
+   "subtitle": "The United States Of America · k-pop,korean,korean pop,kpop",
+   "url": "https://kpop.onlyhit.us/play",
+   "art": "https://cdn.onlyhitsradio.net/logo/kpop.png"
+  },
+  {
+   "id": "radio:033fe547-b71c-4ea0-8274-e6522444629c",
+   "title": "Русское Радио",
+   "subtitle": "The Russian Federation · pop music",
+   "url": "https://rusradio.hostingradio.ru/rusradio96.aacp",
+   "art": "https://cdn.onlineradiobox.com/img/l/8/248.v10.png"
+  },
+  {
+   "id": "radio:b6fa9d93-97bf-48b0-8624-e8f84b817823",
+   "title": "Anon.FM",
+   "subtitle": "The Russian Federation · anime,dnb,downtempo,experimental,jazz,psychedelic,rock,trance",
+   "url": "https://icecast.anon.fm/radio",
+   "art": "https://icecast.anon.fm/favicon.png"
+  },
+  {
+   "id": "radio:165eab56-4a14-11e9-a4d7-52543be04c81",
+   "title": "DFM Дискач 90-х",
+   "subtitle": "The Russian Federation · 90-е,eurodance,nostalgia",
+   "url": "https://dfm-disc90.hostingradio.ru/disc9096.aacp",
+   "art": ""
+  },
+  {
+   "id": "radio:e23a948f-b571-49be-85a2-4f6df822fc00",
+   "title": "Европа плюс",
+   "subtitle": "The Russian Federation · поп",
+   "url": "http://ep128server.streamr.ru:8030/ep128",
+   "art": "https://radiomap.eu/2015/images/icon-120.png"
+  },
+  {
+   "id": "radio:563f5559-105c-11e9-a80b-52543be04c81",
+   "title": "DFM RUSSIAN DANCE",
+   "subtitle": "The Russian Federation · dance",
+   "url": "https://dfm-dfmrusdance.hostingradio.ru/dfmrusdance96.aacp?0.9987259013359274",
+   "art": "https://dfm.ru/uploads/favicon.ico"
+  },
+  {
+   "id": "radio:518d02e0-9301-4358-bf25-4ed57372fd2d",
+   "title": "Instrumental Jazz",
+   "subtitle": "The Russian Federation · instrumental,jazz",
+   "url": "https://jfm1.hostingradio.ru:14536/ijstream.mp3",
+   "art": "https://radiojazzfm.ru/favicons/apple-touch-icon.png"
+  },
+  {
+   "id": "radio:d847db37-5f89-48a5-be32-b10e5406f0e6",
+   "title": "Mixadance FM",
+   "subtitle": "The Russian Federation · dance,electro,electronic,house,music",
+   "url": "https://stream.mixadance.fm/mixadance",
+   "art": "http://www.mixadance.fm/apple-touch-icon.png"
+  },
+  {
+   "id": "radio:962a1abd-0601-11e8-ae97-52543be04c81",
+   "title": "Радио «Комсомольская Правда» | КП Россия",
+   "subtitle": "The Russian Federation · moscow,music,news,russia,talk",
+   "url": "http://kpradio.hostingradio.ru:8000/russia.radiokp128.mp3",
+   "art": ""
+  },
+  {
+   "id": "radio:964da270-0601-11e8-ae97-52543be04c81",
+   "title": "Радио Русские Песни",
+   "subtitle": "The Russian Federation · russian pop",
+   "url": "http://listen.rusongs.ru/ru-mp3-128",
+   "art": ""
+  },
+  {
+   "id": "radio:3a386176-7b44-46eb-9461-75fc96121c99",
+   "title": "Комсомольская правда",
+   "subtitle": "The Russian Federation · news,talk",
+   "url": "https://kpradio.hostingradio.ru:8000/64",
+   "art": "https://radiokp.ru/modules/custom/dna_kpradio/modules/kp_favicon/img/favicon-194x194.png?v=1.1"
+  },
+  {
+   "id": "radio:960de706-0601-11e8-ae97-52543be04c81",
+   "title": "Шансон Радио",
+   "subtitle": "The Russian Federation · chanson",
+   "url": "http://chanson.hostingradio.ru:8041/chanson128.mp3",
+   "art": ""
+  },
+  {
+   "id": "radio:9614aa8d-0601-11e8-ae97-52543be04c81",
+   "title": "Радио Маяк (Radio Mayak)",
+   "subtitle": "The Russian Federation · music,news,talk",
+   "url": "http://icecast.vgtrk.cdnvideo.ru/mayakfm_mp3_192kbps",
+   "art": ""
+  },
+  {
+   "id": "radio:60dcde36-58e7-4321-84c5-e7df31aa2dca",
+   "title": "Дорожное Радио",
+   "subtitle": "The Russian Federation · eastern-europe,ru,russia",
+   "url": "https://hls-01-dorognoe-nostalgia.emgsound.ru/19/128/playlist.m3u8",
+   "art": "https://ui-avatars.com/api/?name=%D0%94%D0%BE%D1%80%D0%BE%D0%B6%D0%BD%D0%BE%D0%B5+%D0%A0%D0%B0%D0%B4%D0%B8%D0%BE&background=1d4f91&color=fff&size=128&format=png&rounded=true&bold=true"
+  },
+  {
+   "id": "radio:961e5274-0601-11e8-ae97-52543be04c81",
+   "title": "дорожное радио (Dorognoe Radio)",
+   "subtitle": "The Russian Federation · moscow",
+   "url": "http://dorognoe.hostingradio.ru:8000/dorognoe",
+   "art": "https://dorognoe.ru/assets/default/i/fav_114x114.png"
+  },
+  {
+   "id": "radio:00755a03-6196-4688-815b-f362ad688cdc",
+   "title": "Relax FM Chillout",
+   "subtitle": "The Russian Federation · chillout",
+   "url": "https://pub0201.101.ru/stream/trust/mp3/128/24?",
+   "art": ""
+  },
+  {
+   "id": "radio:2f02a25d-9b5d-4c3e-abb7-c43be64ca8d7",
+   "title": "DEEP IN SPACE",
+   "subtitle": "The Russian Federation · ambi,ambient,chillout,deep space,space music",
+   "url": "https://stream.drugradio.ru:8020/stream128",
+   "art": "https://deepinspace.ru/wp-content/uploads/2024/12/logo500.jpg"
+  },
+  {
+   "id": "radio:996ea893-621d-11e9-a622-52543be04c81",
+   "title": "Наше Радио",
+   "subtitle": "The Russian Federation · рок,этно",
+   "url": "http://nashe.streamr.ru/nashe-128.mp3",
+   "art": "https://upload.wikimedia.org/wikipedia/commons/7/76/%D0%9D%D0%90%D0%A8%D0%95_%D0%A0%D0%90%D0%94%D0%98%D0%9E.jpg"
+  },
+  {
+   "id": "radio:961662de-0601-11e8-ae97-52543be04c81",
+   "title": "Ретро ФМ",
+   "subtitle": "The Russian Federation",
+   "url": "http://retroserver.streamr.ru:8043/retro128",
+   "art": ""
+  },
+  {
+   "id": "radio:39094c88-fc5d-4628-b5e7-5884b58ba8a5",
+   "title": "Звезда",
+   "subtitle": "The Russian Federation · news,russian,talk,новости,разговор,разговорное,россия,русский",
+   "url": "https://icecast-zvezda.mediacdn.ru/radio/zvezda/zvezda_128",
+   "art": ""
+  },
+  {
+   "id": "radio:2784dd11-fa5a-450e-93a6-6d246504c8ee",
+   "title": "Breaking Bass Air",
+   "subtitle": "The Russian Federation · atmospheric,darkstep,dnb,dram&bass,drumandbass,hardstep,intelligent,jazzstep,jumpup,jungle,liquid,neurofunk,sambass,techstep",
+   "url": "https://aircast.breaking-bass.ru:8443/air",
+   "art": "https://breaking-bass.ru/wp-content/uploads/2024/05/bb-air-logo-1.png"
+  },
+  {
+   "id": "radio:519c63f4-b1dd-4c47-ac85-4202e1ee2eb8",
+   "title": "Радио 7 на семи холмах - Настроение счастья",
+   "subtitle": "The Russian Federation · поп-музыка",
+   "url": "https://radio7.hostingradio.ru:8040/radio7_happiness64.aacp",
+   "art": "https://top-radio.ru/assets/image/radio/100/radio7-na7holmah.png"
+  },
+  {
+   "id": "radio:9a1deed5-46f9-11e9-aa55-52543be04c81",
+   "title": "Радио Монте-Карло",
+   "subtitle": "The Russian Federation · classic hits",
+   "url": "https://mc-mcgold.hostingradio.ru/mcgold96.aacp",
+   "art": ""
+  },
+  {
+   "id": "radio:c96be971-6ea9-48c7-8825-8cc9faf40201",
+   "title": "Luxury Lounge - Late night, Deep sleep & Meditation",
+   "subtitle": "The Russian Federation · chillout,lounge,meditation",
+   "url": "http://188.40.109.122:8000/ices3",
+   "art": "https://lounge.luxury/img/apple-touch-icon.png?1"
+  },
+  {
+   "id": "radio:96266006-0601-11e8-ae97-52543be04c81",
+   "title": "Радио Книга",
+   "subtitle": "The Russian Federation · audiobooks,literature,talk,аудиокниги,литература",
+   "url": "http://bookradio.hostingradio.ru:8069/fm",
+   "art": "https://radiokniga.com/rk.ico"
+  },
+  {
+   "id": "radio:9643f966-0601-11e8-ae97-52543be04c81",
+   "title": "Радио Шансон - Radio Shanson",
+   "subtitle": "The Russian Federation · pop",
+   "url": "http://chanson.hostingradio.ru:8041/chanson256.mp3",
+   "art": ""
+  },
+  {
+   "id": "radio:8ec43579-6025-45e1-84ab-a2dd3c3abf44",
+   "title": "Маруся ФМ",
+   "subtitle": "The Russian Federation · танцевальная музыка",
+   "url": "https://listen.vdfm.ru:8000/marusya",
+   "art": ""
+  },
+  {
+   "id": "radio:dc3592d3-3ada-4aae-ae41-0e4a1f5096ef",
+   "title": "101.RU - Дискотека СССР",
+   "subtitle": "The Russian Federation · nostalgia,retro",
+   "url": "https://pub0201.101.ru/stream/pro/aac/64/144",
+   "art": "https://i.imgur.com/EQPXIuJ.png"
+  },
+  {
+   "id": "radio:96163b46-0601-11e8-ae97-52543be04c81",
+   "title": "комерсант (Kommersant FM) 93.6 Moscow",
+   "subtitle": "The Russian Federation · news",
+   "url": "http://kommersant77.hostingradio.ru:8016/kommersant64.mp3",
+   "art": "https://im.kommersant.ru/contentflex/images/favicons2020/apple-touch-icon-120.png"
+  },
+  {
+   "id": "radio:e4a7e1e4-263c-11e9-a80b-52543be04c81",
+   "title": "Радио 7 на семи холмах",
+   "subtitle": "The Russian Federation",
+   "url": "http://radio7server.streamr.ru:8040/radio7256.mp3",
+   "art": ""
+  },
+  {
+   "id": "radio:4c6b99d6-4a4f-452d-af3a-3a8bb4b0a155",
+   "title": "ХИТ FM",
+   "subtitle": "The Russian Federation",
+   "url": "https://hitfm.hostingradio.ru/hitfm128.mp3?48c22b78",
+   "art": ""
+  },
+  {
+   "id": "radio:d2a47a10-8a98-4786-9a96-30d6b9bc0a3a",
+   "title": "Радио Советская эстрада",
+   "subtitle": "The Russian Federation · 70s,80s,old time radio,retro,retro music,russian,русская популярная музыка",
+   "url": "https://evcast.mediacp.eu:2075/stream",
+   "art": "https://disco-radio.ru/logo-se512.jpg"
+  },
+  {
+   "id": "radio:960b1967-0601-11e8-ae97-52543be04c81",
+   "title": "Nashe Radio",
+   "subtitle": "The Russian Federation · live air",
+   "url": "http://nashe1.hostingradio.ru/nashe-128.mp3",
+   "art": "https://www.nashe.ru/favicons/apple-touch-icon.png"
+  },
+  {
+   "id": "radio:961a35ee-0601-11e8-ae97-52543be04c81",
+   "title": "Говорит Москва",
+   "subtitle": "The Russian Federation · dorenko,moscow,news,talk",
+   "url": "http://media.govoritmoskva.ru:8880/ru64.mp3",
+   "art": "https://upload.wikimedia.org/wikipedia/ru/thumb/2/26/Govoritmsk_radio.jpeg/200px-Govoritmsk_radio.jpeg"
+  },
+  {
+   "id": "radio:2e54641f-9bab-4dcd-b56c-a66c71fbc3ff",
+   "title": "Deep FM",
+   "subtitle": "The Russian Federation · dance",
+   "url": "https://dirxiph.amgradio.ru/DeepFM?dirxiph",
+   "art": "https://volna.top/logoradio/deep.svg"
+  },
+  {
+   "id": "radio:ac374cbd-6ea3-417e-b8d1-967c77bec430",
+   "title": "ДИСКОТЕКА 90-Х",
+   "subtitle": "The Russian Federation",
+   "url": "https://radiorecord.hostingradio.ru/sd9096.aacp?0968d4a7",
+   "art": ""
+  },
+  {
+   "id": "radio:374d77e9-db83-4d60-98cd-191405c6d810",
+   "title": "101.ru Michael Jackson",
+   "subtitle": "The Russian Federation · discography",
+   "url": "https://srv01.gpmradio.ru/stream/pro/aac/64/52",
+   "art": "https://101.ru/proxy/vardata/modules/channel/image/93306a074917ec60accd66162266477b.png"
+  },
+  {
+   "id": "radio:52b80cd2-f52a-47b6-b293-9d666489c36e",
+   "title": "ABBA Radio",
+   "subtitle": "The Russian Federation · 1970s,1980s,70 80 hits,70s,70s disco,80s,classic hits 60s 70a 80s,dance pop,disco,pop dance,pop music",
+   "url": "https://pub0102.101.ru:8443/stream/personal/aacp/64/1785788",
+   "art": "https://cdn2.101.ru/proxy/vardata/modules/channel/dynamics/personal/178/1785788.jpg?w=300&h=300&pos=center&t=1681310271"
+  },
+  {
+   "id": "radio:11b52be4-df72-11e9-a8ba-52543be04c81",
+   "title": "Enigmatic 3 - Magnetic Chillout",
+   "subtitle": "The Russian Federation · ambient,atmospheric,chillout,easy listening,lounge,new age",
+   "url": "http://radio.enigmatic.su:8050/radio",
+   "art": ""
+  },
+  {
+   "id": "radio:961da649-0601-11e8-ae97-52543be04c81",
+   "title": "вести фм (Vesti FM)",
+   "subtitle": "The Russian Federation",
+   "url": "http://icecast.vgtrk.cdnvideo.ru/vestifm_mp3_64kbps",
+   "art": ""
   }
  ]
 }

@@ -175,7 +175,9 @@ object Catalog {
         synchronized(this) {
             if (loaded) return
             val cached = loadRadioCache()
-            if (cached != null && cached.isNotEmpty()) {
+            // маленький кеш (остался от периода, когда .ru-потоки были недоступны)
+            // не блокирует свежий каталог: полный список — от 60 станций
+            if (cached != null && cached.size >= 60) {
                 radioTop = cached
                 loaded = true
                 return
@@ -185,6 +187,8 @@ object Catalog {
                 radioTop = fetched
                 loaded = true
                 saveRadioCache(fetched)
+            } else if (!cached.isNullOrEmpty()) {
+                radioTop = cached // loaded не помечаем: следующая попытка снова в сеть
             } else {
                 val snap = loadRadioSnapshot()
                 if (snap.isNotEmpty()) radioTop = snap // loaded не помечаем: следующая попытка снова в сеть

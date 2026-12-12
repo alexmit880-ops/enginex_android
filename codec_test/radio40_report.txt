@@ -1,0 +1,8 @@
+radio_tab=True
+catalog_log='12-12 16:02:11.771 22684 28590 E EngineXCatalog: station catalog: 80 alive'
+cache_total=80 cache_ru=41
+ru: РАДИО ВАНЯ | https://icecast-radiovanya.cdnvideo.ru/radiovanya
+ru: Европа плюс | http://ep128server.streamr.ru:8030/ep128
+ru: DFM RUSSIAN DANCE | https://dfm-dfmrusdance.hostingradio.ru/dfmrusdance96.aacp?0
+ru: Instrumental Jazz | https://jfm1.hostingradio.ru:14536/ijstream.mp3
+ru: Mixadance FM | https://stream.mixadance.fm/mixadance

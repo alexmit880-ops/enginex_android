@@ -155,9 +155,11 @@ class MainActivity : Activity() {
         val baseL = (16 * density).toInt()
         val baseT = (16 * density).toInt()
         val baseR = (16 * density).toInt()
-        val baseB = (40 * density).toInt()
         root.setOnApplyWindowInsetsListener { v, insets ->
             val bars = insets.getInsets(android.view.WindowInsets.Type.systemBars())
+            val landscape = v.resources.configuration.orientation ==
+                android.content.res.Configuration.ORIENTATION_LANDSCAPE
+            val baseB = ((if (landscape) 12 else 40) * density).toInt()
             v.setPadding(baseL + bars.left, baseT + bars.top, baseR + bars.right, baseB + bars.bottom)
             insets
         }
@@ -591,6 +593,7 @@ class MainActivity : Activity() {
             )
         }
         styleLibrarySegment()
+        applyLandscapeLayout()
         if ((newMode == Mode.HOME || newMode == Mode.RADIO) && Catalog.radioTop.isEmpty()) {
             Thread {
                 Catalog.ensureLoaded()
@@ -617,6 +620,7 @@ class MainActivity : Activity() {
         findViewById<View>(R.id.ed_lib_search).visibility =
             if (showLibTabs) View.VISIBLE else View.GONE
         styleLibTabs()
+        applyLandscapeLayout()
     }
 
     private fun styleLibTabs() {
@@ -1560,6 +1564,21 @@ class MainActivity : Activity() {
             if (landscape) View.GONE else View.VISIBLE
         findViewById<View>(R.id.status).visibility =
             if (landscape && mode == Mode.LIBRARY) View.GONE else View.VISIBLE
+        // в альбомной медиатеке строки чипов/поиска съедают всю высоту - список важнее
+        val libTabsView = findViewById<View>(R.id.row_lib_tabs)
+        val libSearchView = findViewById<View>(R.id.ed_lib_search)
+        val videoFoldersView = findViewById<View>(R.id.row_video_folders)
+        if (landscape && mode == Mode.LIBRARY) {
+            libTabsView.visibility = View.GONE
+            libSearchView.visibility = View.GONE
+            videoFoldersView.visibility = View.GONE
+        } else {
+            val showLibTabs = mode == Mode.LIBRARY && !libraryVideo
+            libTabsView.visibility = if (showLibTabs) View.VISIBLE else View.GONE
+            libSearchView.visibility = if (showLibTabs) View.VISIBLE else View.GONE
+            videoFoldersView.visibility =
+                if (mode == Mode.LIBRARY && libraryVideo) View.VISIBLE else View.GONE
+        }
         if (!videoFullscreen) {
             val lp = playerView.layoutParams
             val hDp = minOf(232, (resources.configuration.screenHeightDp * 0.38f).toInt())

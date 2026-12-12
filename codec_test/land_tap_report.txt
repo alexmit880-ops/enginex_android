@@ -1,0 +1,3 @@
+lib_tab=True
+song_node=True '#Перетанцуйменя'
+session=['state=PlaybackState {state=PLAYING(3), position=2683, buffered position=50964, speed=1.0, updated=161553177, actions=7340027, custom actions=[], active item id=0, error=null}', 'metadata: size=11, description=#Перетанцуйменя, null, null', 'state=PlaybackState {state=PAUSED(2), position=-1, buffered position=0, speed=1.0, updated=153959047, actions=567, custom actions=[], active item id=1, error=null}', 'metadata: size=16, description=Record, , null']

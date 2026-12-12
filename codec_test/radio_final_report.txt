@@ -1,0 +1,5 @@
+radio_tab=True 305,2748
+status='Станций: 22 — тап = играть, долгий тап = избранное'
+texts=['EngineX', 'E', 'Станций: 22 — тап = играть, долгий тап = избр', 'Все жанры', 'IPTV · ', 'каналов: 4969', 'Избранное', 'станций: 1', 'Моя волна', 'подборка по вашим вкусам', 'Станции', 'Christmas FM Non-stop!', 'Finland · advent,canti natalizi,canzoni di na', 'REGGAE CHILL CAFE', 'Canada · reggea', 'Radio Armisa']
+cat_row='Christmas FM Non-stop!'
+session=['state=PlaybackState {state=PLAYING(3), position=-1, buffered position=-1, speed=0.0, updated=173554233, actions=7339683, custom actions=[], active item id=0, error=null}', 'metadata: size=10, description=Christmas FM Non-stop!, null, null', 'state=PlaybackState {state=PAUSED(2), position=-1, buffered position=0, speed=1.0, updated=169923448, actions=567, custom actions=[], active item id=1, error=null}', 'metadata: size=16, description=Record, , null']

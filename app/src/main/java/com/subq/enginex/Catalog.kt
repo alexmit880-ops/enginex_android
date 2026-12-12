@@ -84,32 +84,7 @@ object Catalog {
         Station("somafm:illstreet", "SomaFM Illinois Street Lounge", "SomaFM · лаунж", "https://ice1.somafm.com/illstreet-128-mp3", null, group = "Электроника"),
     )
 
-    val curatedStations: List<Station> = listOf(
-        Station("cur:rekord", "Радио Рекорд", "Танцевальная · 320k", "https://air.unmixed.ru/record320", null, group = "Танцевальная"),
-        Station("cur:energy", "Радио Energy", "Танцевальная · AAC", "https://29103.live.streamtheworld.com/RADIO_ENERGYAAC_H.aac", null, group = "Танцевальная"),
-        Station("cur:europa", "Европа Плюс", "Поп · 256k", "http://ep256.hostingradio.ru:8052/europaplus256.mp3", null, group = "Поп"),
-        Station("cur:rusradio", "Русское Радио", "Поп · 128k", "https://rusradio.hostingradio.ru/rusradio128.mp3", null, group = "Поп"),
-        Station("cur:hitfm", "Хит FM", "Поп · HLS", "https://hls-01-hitfm.hostingradio.ru/hitfm/playlist.m3u8", null, group = "Поп"),
-        Station("cur:likefm", "Like FM", "Поп · MP3", "http://stream.laut.fm/radiolikefm", null, group = "Поп"),
-        Station("cur:retrofm", "Ретро FM", "Поп · HLS", "https://hls-01-retro.emgsound.ru/12/128/playlist.m3u8", null, group = "Поп"),
-        Station("cur:avtoradio", "Авторадио", "Поп · AAC", "https://playerservices.streamtheworld.com/api/livestream-redirect/AVTORADIOAAC_H.aac", null, group = "Поп"),
-        Station("cur:dorognoe", "Дорожное радио", "Поп · MP3", "http://emgregion.hostingradio.ru:8064/vologda.dorognoe.mp3", null, group = "Поп"),
-        Station("cur:nashe", "Наше Радио", "Рок · 256k", "http://nashe1.hostingradio.ru/nashe-256", "https://nashe.ru/favicon.ico", group = "Рок"),
-        Station("cur:maximum", "Радио Maximum", "Рок · 128k", "https://maximum.hostingradio.ru/maximum128.mp3", null, group = "Рок"),
-        Station("cur:mayak", "Маяк", "Разговорные · MP3", "https://icecast-vgtrk.cdnvideo.ru/mayakfm", null, group = "Разговорные"),
-        Station("cur:humor", "Юмор FM", "Разговорные · AAC", "https://stream.radiohumorfm.com/stream", null, group = "Разговорные"),
-        Station("cur:shanson", "Радио Шансон", "Шансон · 256k", "http://chanson.hostingradio.ru:8041/chanson256.mp3", null, group = "Шансон"),
-        Station("cur:retro70s", "Retro FM 70-90s", "Танцевальная · MP3", "https://25443.live.streamtheworld.com/RETRO_LATVIJA_FM_70_80_90S.mp3", null, group = "Танцевальная"),
-        Station("cur:dancewave", "Dance Wave!", "Танцевальная · MP3", "https://dancewave.online/dance.mp3", null, group = "Танцевальная"),
-        Station("cur:mango", "Mango Radio", "Поп · MP3", "https://mangoradio.stream.laut.fm/mangoradio", null, group = "Поп"),
-        Station("cur:talk702", "Talk Radio 702", "Разговорные · AAC", "https://playerservices.streamtheworld.com/api/livestream-redirect/FM702_192AAC.aac", null, group = "Разговорные"),
-        Station("cur:francechanson", "France Chanson", "Шансон · AAC", "https://icecast.radiofrance.fr/fbchansonfrancaise-hifi.aac", null, group = "Шансон"),
-        Station("cur:hitfmua", "Hit FM UA", "Поп · AAC", "https://radio3.dixi.md/listen/hit_fm_russkoe_hitovoe/hitfm_ruhit128.aac", null, group = "Поп"),
-        Station("cur:retroLV", "Retro FM (LV)", "Поп · MP3", "https://live.retrofm.lv/retrofmlatvia", null, group = "Поп"),
-        Station("cur:recordmd", "Радио Рекорд (MD)", "Танцевальная · MP3", "http://212.56.220.74:8000/RecordMD", null, group = "Танцевальная"),
-        Station("cur:shansonua", "Радио Шансон (UA)", "Шансон · MP3", "https://cast.brg.ua/newshanson_main_public_mp3_hq", null, group = "Шансон"),
-        Station("cur:montecarlo", "Radio Monte Carlo", "Танцевальная · MP3", "http://icecast.unitedradio.it/RMC.mp3", null, group = "Танцевальная"),
-    )
+    val curatedStations: List<Station> = emptyList()
 
     val radioGroupsAll: List<String> = listOf(
         "Все жанры", "Поп", "Танцевальная", "Рок", "Разговорные", "Шансон", "Электроника",
@@ -179,8 +154,8 @@ object Catalog {
         val reachable = radioReachable
         val local = (somaFm + curatedStations).filter {
             reachable == null || it.id in reachable
-        }
-        val all = local + radioTop
+        }.distinctBy { it.streamUrl }
+        val all = (local + radioTop).distinctBy { it.streamUrl }
         if (group.isBlank() || group == "Все жанры") return all
         return all.filter { radioGroupOf(it) == group }
     }
@@ -246,18 +221,20 @@ object Catalog {
         return raw.bufferedReader().use { it.readText() }
     }
 
-    private fun fetchRadioBrowserTop(): List<Station> {
+    private fun fetchRadioStations(limit: Int, country: String): List<Station> {
         val mirrors = listOf(
             "https://de1.api.radio-browser.info",
             "https://de2.api.radio-browser.info",
         )
+        val path = if (country.isNotEmpty()) {
+            "/json/stations/bycountry/" + URLEncoder.encode(country, "UTF-8") +
+                "?limit=$limit&order=clickcount&reverse=true&hidebroken=true"
+        } else {
+            "/json/stations/topclick/$limit?hidebroken=true"
+        }
         for (mirror in mirrors) {
             try {
-                val text = httpGet(
-                    mirror + "/json/stations/topvote/60" +
-                        "?hidebroken=true&order=votes&reverse=true",
-                    timeoutMs = 30_000,
-                )
+                val text = httpGet(mirror + path, timeoutMs = 30_000)
                 val arr = JSONArray(text)
                 val out = mutableListOf<Station>()
                 for (i in 0 until arr.length()) {
@@ -265,10 +242,12 @@ object Catalog {
                     val stream = obj.optString("url_resolved").ifEmpty { obj.optString("url") }
                     val name = obj.optString("name").trim()
                     if (stream.isEmpty() || name.isEmpty()) continue
-                    if (stream.substringBefore('?').lowercase().endsWith(".pls")) continue
-                    val country = obj.optString("country").trim()
+                    val lowered = stream.lowercase()
+                    if (lowered.substringBefore('?').endsWith(".pls")) continue
+                    if (lowered.contains(".m3u8") || lowered.contains("hls")) continue
+                    val countryName = obj.optString("country").trim()
                     val tags = obj.optString("tags").trim()
-                    val sub = listOf(country, tags).filter { it.isNotEmpty() }.joinToString(" · ")
+                    val sub = listOf(countryName, tags).filter { it.isNotEmpty() }.joinToString(" · ")
                     val favicon = obj.optString("favicon").trim().ifEmpty { null }
                     out.add(
                         Station(
@@ -280,15 +259,67 @@ object Catalog {
                         )
                     )
                 }
-                if (out.isNotEmpty()) {
-                    android.util.Log.e("EngineXCatalog", "radio-browser: ${out.size} stations from $mirror")
-                    return out
-                }
+                if (out.isNotEmpty()) return out
             } catch (e: Exception) {
                 android.util.Log.e("EngineXCatalog", "radio-browser mirror failed: $mirror", e)
             }
         }
         return emptyList()
+    }
+
+    private fun probeAliveStation(url: String): Boolean {
+        return try {
+            val conn = URL(url).openConnection() as HttpURLConnection
+            conn.connectTimeout = 3000
+            conn.readTimeout = 5000
+            conn.instanceFollowRedirects = true
+            conn.setRequestProperty("User-Agent", "Lavf62.7.100")
+            if (conn.responseCode >= 400) {
+                conn.disconnect()
+                return false
+            }
+            val ctype = (conn.contentType ?: "").lowercase()
+            if (ctype.isNotEmpty() &&
+                !listOf("audio", "mpeg", "ogg", "octet-stream", "aac").any { it in ctype }
+            ) {
+                conn.disconnect()
+                return false
+            }
+            val buf = ByteArray(2048)
+            val n = conn.inputStream.read(buf)
+            conn.disconnect()
+            n > 0
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    private fun fetchRadioBrowserTop(): List<Station> {
+        // как на десктопе (fetch_station_catalog): топ-40 мира + топ-40 России, только живые
+        val merged = mutableListOf<Station>()
+        val seen = mutableSetOf<String>()
+        for (group in listOf(fetchRadioStations(40, ""), fetchRadioStations(40, "Russia"))) {
+            for (st in group) {
+                if (seen.add(st.streamUrl)) merged.add(st)
+            }
+        }
+        if (merged.isEmpty()) return emptyList()
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(12)
+        try {
+            val futures = merged.map { st -> pool.submit<Pair<Station, Boolean>> { st to probeAliveStation(st.streamUrl) } }
+            val alive = futures.mapNotNull { f ->
+                try {
+                    val (st, ok) = f.get(40, java.util.concurrent.TimeUnit.SECONDS)
+                    if (ok) st else null
+                } catch (e: Exception) {
+                    null
+                }
+            }
+            android.util.Log.e("EngineXCatalog", "station catalog: ${alive.size}/${merged.size} alive")
+            return alive
+        } finally {
+            pool.shutdown()
+        }
     }
 
     // ---------------- IPTV ----------------

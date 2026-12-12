@@ -1,0 +1,6 @@
+radio_tab=True
+status='Станций: 5 — тап = играть, долгий тап = избранное'
+catalog_row='каналов: 4969'
+texts=['EngineX', 'E', 'Станций: 0 — тап = играть, долгий тап = избра', 'Все жанры', 'IPTV · ', 'каналов: 4969', 'Избранное', 'станций: 1', 'Моя волна', 'подборка по вашим вкусам', 'Станции', 'Ничего не играет', '|◀', '▶ / ❚❚', '▶|', '■', '⌂\nГЛАВНАЯ', '◉\nРАДИО']
+session=['state=PlaybackState {state=PAUSED(2), position=-1, buffered position=0, speed=1.0, updated=169923448, actions=567, custom actions=[], active item id=1, error=null}', 'metadata: size=16, description=Record, , null', 'state=PlaybackState {state=NONE(0), position=0, buffered position=0, speed=0.0, updated=173399998, actions=7339653, custom actions=[], active item id=0, error=null}']
+catalog_log=[]

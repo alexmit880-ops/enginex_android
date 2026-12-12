@@ -1,0 +1,5 @@
+radio_tab=True
+genre_opt=True
+nts_row=None
+texts=['EngineX', 'E', 'Станций: 14 — тап = играть, долгий тап = избр', 'Электроника', 'IPTV · ', 'каналов: 4969', 'Избранное', 'станций: 1', 'Моя волна', 'подборка по вашим вкусам', 'Станции', 'Classic Vinyl HD', 'The United States Of America · 1930,1940,1950', 'Frisky', 'The United States Of America · electronic,fri', 'Ambient Sleeping Pill', 'The United States Of America · ambient,medita', 'Classic Vinyl HD Opus']
+probe_log=[]

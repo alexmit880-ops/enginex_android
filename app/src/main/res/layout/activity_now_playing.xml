@@ -211,10 +211,10 @@
 
     <ImageView
         android:id="@+id/iv_np_art"
-        android:layout_width="300dp"
-        android:layout_height="300dp"
+        android:layout_width="240dp"
+        android:layout_height="240dp"
         android:layout_gravity="center_horizontal"
-        android:layout_marginTop="28dp"
+        android:layout_marginTop="16dp"
         android:background="@drawable/bg_np_art_placeholder"
         android:scaleType="centerCrop"
         android:elevation="14dp"
@@ -224,7 +224,7 @@
         android:id="@+id/tv_np_title"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="24dp"
+        android:layout_marginTop="10dp"
         android:ellipsize="end"
         android:gravity="center"
         android:maxLines="2"
@@ -250,7 +250,7 @@
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:layout_marginTop="16dp"
+        android:layout_marginTop="8dp"
         android:orientation="vertical"
         android:visibility="gone">
 
@@ -262,7 +262,7 @@
             <Button
                 android:id="@+id/btn_shuffle"
                 android:layout_width="0dp"
-                android:layout_height="48dp"
+                android:layout_height="40dp"
                 android:layout_weight="1"
                 android:background="@drawable/bg_glass_btn"
                 android:text="🔀 Шаффл"
@@ -272,7 +272,7 @@
             <Button
                 android:id="@+id/btn_repeat"
                 android:layout_width="0dp"
-                android:layout_height="48dp"
+                android:layout_height="40dp"
                 android:layout_marginStart="8dp"
                 android:layout_weight="1"
                 android:background="@drawable/bg_glass_btn"
@@ -283,7 +283,7 @@
             <Button
                 android:id="@+id/btn_fav"
                 android:layout_width="0dp"
-                android:layout_height="48dp"
+                android:layout_height="40dp"
                 android:layout_marginStart="8dp"
                 android:layout_weight="1"
                 android:background="@drawable/bg_glass_btn"
@@ -294,7 +294,7 @@
             <Button
                 android:id="@+id/btn_lyrics"
                 android:layout_width="0dp"
-                android:layout_height="48dp"
+                android:layout_height="40dp"
                 android:layout_marginStart="8dp"
                 android:layout_weight="1"
                 android:background="@drawable/bg_glass_btn"
@@ -308,7 +308,7 @@
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1"
-            android:layout_marginTop="12dp"
+            android:layout_marginTop="8dp"
             android:divider="#2A2A2A"
             android:dividerHeight="1dp" />
     </LinearLayout>
@@ -317,7 +317,7 @@
         android:id="@+id/seek_np"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="28dp" />
+        android:layout_marginTop="12dp" />
 
     <LinearLayout
         android:id="@+id/row_np_times"
@@ -351,52 +351,55 @@
         android:id="@+id/row_np_transport"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="16dp"
+        android:layout_marginTop="8dp"
         android:gravity="center"
         android:orientation="horizontal">
 
         <Button
             android:id="@+id/btn_np_prev"
-            android:layout_width="64dp"
-            android:layout_height="64dp"
+            android:layout_width="52dp"
+            android:layout_height="52dp"
+            android:layout_marginEnd="28dp"
             android:background="@drawable/bg_circle_dark"
             android:text="|◀"
             android:textColor="#ffffff"
-            android:textSize="24sp" />
+            android:textSize="20sp" />
 
         <Button
             android:id="@+id/btn_np_play"
-            android:layout_width="84dp"
-            android:layout_height="84dp"
+            android:layout_width="64dp"
+            android:layout_height="64dp"
+            android:layout_marginEnd="28dp"
             android:background="@drawable/bg_circle_dark"
             android:text="▶"
             android:textColor="#ffffff"
-            android:textSize="34sp" />
+            android:textSize="26sp" />
 
         <Button
             android:id="@+id/btn_np_next"
-            android:layout_width="64dp"
-            android:layout_height="64dp"
+            android:layout_width="52dp"
+            android:layout_height="52dp"
+            android:layout_marginEnd="28dp"
             android:background="@drawable/bg_circle_dark"
             android:text="▶|"
             android:textColor="#ffffff"
-            android:textSize="24sp" />
+            android:textSize="20sp" />
 
         <Button
             android:id="@+id/btn_np_stop"
-            android:layout_width="64dp"
-            android:layout_height="64dp"
+            android:layout_width="52dp"
+            android:layout_height="52dp"
             android:background="@drawable/bg_circle_dark"
             android:text="■"
             android:textColor="#ffffff"
-            android:textSize="22sp" />
+            android:textSize="18sp" />
     </LinearLayout>
 
     <LinearLayout
         android:id="@+id/row_np_volume"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="24dp"
+        android:layout_marginTop="12dp"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
@@ -424,7 +427,7 @@
         android:id="@+id/row_np_queuebtn"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="10dp"
+        android:layout_marginTop="6dp"
         android:gravity="end"
         android:orientation="horizontal">
 

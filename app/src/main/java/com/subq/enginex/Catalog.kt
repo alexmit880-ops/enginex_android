@@ -104,6 +104,11 @@ object Catalog {
         Station("cur:mango", "Mango Radio", "Поп · MP3", "https://mangoradio.stream.laut.fm/mangoradio", null, group = "Поп"),
         Station("cur:talk702", "Talk Radio 702", "Разговорные · AAC", "https://playerservices.streamtheworld.com/api/livestream-redirect/FM702_192AAC.aac", null, group = "Разговорные"),
         Station("cur:francechanson", "France Chanson", "Шансон · AAC", "https://icecast.radiofrance.fr/fbchansonfrancaise-hifi.aac", null, group = "Шансон"),
+        Station("cur:hitfmua", "Hit FM UA", "Поп · AAC", "https://radio3.dixi.md/listen/hit_fm_russkoe_hitovoe/hitfm_ruhit128.aac", null, group = "Поп"),
+        Station("cur:retroLV", "Retro FM (LV)", "Поп · MP3", "https://live.retrofm.lv/retrofmlatvia", null, group = "Поп"),
+        Station("cur:recordmd", "Радио Рекорд (MD)", "Танцевальная · MP3", "http://212.56.220.74:8000/RecordMD", null, group = "Танцевальная"),
+        Station("cur:shansonua", "Радио Шансон (UA)", "Шансон · MP3", "https://cast.brg.ua/newshanson_main_public_mp3_hq", null, group = "Шансон"),
+        Station("cur:montecarlo", "Radio Monte Carlo", "Танцевальная · MP3", "http://icecast.unitedradio.it/RMC.mp3", null, group = "Танцевальная"),
     )
 
     val radioGroupsAll: List<String> = listOf(

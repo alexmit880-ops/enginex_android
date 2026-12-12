@@ -1,0 +1,4 @@
+lib_tab=True
+song=True
+queue_btn=None
+title_nodes=[('#Перетанцуйменя', 600), ('009 MURIAM - LAMA BIT KUM', 808), ('#Перетанцуйменя', 985)]

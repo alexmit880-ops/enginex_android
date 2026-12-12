@@ -1,0 +1,142 @@
+candidates=281
+candidates_after_stw=281
+CAND record -> Radio Record Moldova :: http://212.56.220.74:8000/RecordMD
+CAND record -> Moon Mission Recordings :: http://uk5.internet-radio.com:8306/
+CAND europa plus -> EUROPA PLUS 101.6FM :: https://online2.gkvr.ru:8001/europa_che_64.aac
+CAND europa plus -> EUROPA PLUS EKB URAL :: https://online2.gkvr.ru:8001/europa_eka_64.aac
+CAND europa plus -> Europa Plus :: http://ep256.hostingradio.ru:8052/europaplus256.mp3
+CAND europa plus -> Europa plus НН :: https://ep128.hostingradio.ru:8030/ep128
+CAND russian radio -> Radio Energy - Russian Radio :: http://radioenergy.lv:9000/;stream.mp3
+CAND hit fm -> Hit FM (Modern hits) :: http://online.hitfm.ua/HitFM_Top
+CAND hit fm -> Hit FM Hot Hits :: https://radio3.dixi.md/listen/hit_fm_hot_hits/hitfm_hothits128.aac
+CAND hit fm -> Hit FM Best Hits :: https://radio3.dixi.md/listen/hit_fm_best_hits/hitfm_besthits128.aac
+CAND hit fm -> Radio HIT FM :: https://webtvstream.bhtelecom.ba/radio_hit_fm.m3u8
+CAND hit fm -> HIT FM Русский Хит :: https://radio3.dixi.md/listen/hit_fm_russkoe_hitovoe/hitfm_ruhit128.aac
+CAND hit fm -> Hit FM Dance :: https://radio4.dixi.md/listen/hit_fm_dance_hits/hitfmdancehits128.aac
+CAND hit fm -> Hit FM :: http://195.95.206.17/HitFM
+CAND hit fm -> Hit Fm Drive Mode :: https://radio7.dixi.md/listen/hit_fm_drive_mode/hitfmdrivemode128.aac
+CAND retro fm -> Ретро FM Рига (Retro FM) :: https://live.retrofm.lv/retrofmlatvia
+CAND retro fm -> Retro FM Moldova :: https://efir.retrofm.md:8000/retro
+CAND retro fm -> Retro FM (Ciudad del Carmen) - 93.9 FM - :: https://ss1.audiorama.com.mx:6572/
+CAND retro fm -> Retro FM Estonia :: https://stream.skymedia.ee/live/RETRO_AAC
+CAND retro fm -> Retro FM 70s 80s 90s :: https://25443.live.streamtheworld.com/RETRO_LATVIJA_FM_70_80_90S.mp3
+CAND retro fm -> Retro FM Latvija :: https://stream.ehrhiti.lv:8000/Stream_RE.aac
+CAND retro fm -> Retro FM Sverige :: https://stream.rcs.revma.com/25knctp5vepwv
+CAND retro fm -> Retro FM Disco :: https://22653.live.streamtheworld.com/RETRO_FM_LATVIJA_DISCO.mp3
+CAND dorognoe -> дорожное радио (Dorognoe Radio) :: http://dorognoe.hostingradio.ru:8000/dorognoe
+CAND nashe -> Radio Shanasheel  :: https://stream-152.zeno.fm/a33ka0d94p8uv
+CAND nashe -> Nasheed FM :: http://stereo.nasyidfm.com:8000/
+CAND nashe -> Nashe Radio 106.0 FM Serpukhov :: http://77.73.90.46:1055/nasheradio
+CAND maximum -> Star FM Maximum Rock | Nürnberg :: https://stream.starfm.de/nbg/mp3-192/iradio
+CAND dfm -> GoldFM :: http://80.86.106.110:8002/
+CAND dfm -> Radio DFM Ufa 91.5 FM :: http://92.50.177.134:8000/dfm_ufa
+CAND chanson -> Rire et Chansons Canulars :: https://streaming.nrjaudio.fm/ouwgjmsk6j4d?aw_0_1st.station=Rire-Chansons-CANULARS&origine=mytuner
+CAND chanson -> M Radio Chansons d'amour :: http://mfmwr-026.ice.infomaniak.ch/mfmwr-026.mp3
+CAND chanson -> Radio Caprice - French/Nouvelle Chanson :: http://79.111.14.76:8000/frenchchanson
+CAND chanson -> CHANSON :: http://chanson.hostingradio.ru:8041/chanson128.mp3?md5=2eMCvcYXPx0fjyorGnLWuw&e=1545675080
+CAND chanson -> ICI 100% Chansons françaises :: https://icecast.radiofrance.fr/fbchansonfrancaise-hifi.aac
+CAND chanson -> Chansons oubliees ou presque :: https://manager7.streamradio.fr:2580/stream?1701295921862
+CAND chanson -> Rire et Chansons Réunion :: https://streaming.nrjaudio.fm/oun3wuqn5eyc
+CAND chanson -> Rire et Chansons Sketches :: https://streaming.nrjaudio.fm/ou8oqegk7oiu?aw_0_1st.station=Rire-Chansons-SKETCHES&origine=mytuner
+CAND mayak -> mayak22 :: http://gtrk22.ru:8000/mayak22
+CAND mayak -> Mayak :: http://icecast.vgtrk.cdnvideo.ru:8000/mayakfm
+CAND love radio -> LOVE RADIO Only Love Songs 70s80s90s - w :: http://shoutcast3.streamingmedia.it:3162/
+CAND love radio -> i love radio - hip hop turnup :: http://ilm.stream18.radiohost.de/ilm_iloveusonlyrapradio_mp3-192?upd-meta&upd-scheme=http&_art=dD0xNzk3MDM5MDM
+CAND love radio -> Love Radio 97.5 :: http://netradio.live24.gr/loveradio-1000
+CAND love radio -> i love radio - US Only Rap&HipHop Radio :: https://ilm.stream12.radiohost.de/ilm_iloveusonlyrapradio_mp3-192?upd-meta&upd-scheme=https&_art=dD0xNzk3MDI3N
+CAND love radio -> 98.3 Love Radio Dagupan :: https://loveradiodagupan.radioca.st/
+CAND love radio -> Love Radio Cebu :: http://loveradiocebu.radioca.st:8033/stream
+CAND love radio -> LOVE RADIO - LOVE.radio :: https://loveradio.streamingmedia.it/espana
+CAND love radio -> LOVE RADIO Only Love Songs 70s80s90s - w :: https://loveradio.streamingmedia.it/france
+CAND monte carlo -> Radio Monte Carlo Italia :: https://icy.unitedradio.it/rmcweb005
+CAND monte carlo -> RMC Radio Monte Carlo :: http://icecast.unitedradio.it/RMC.mp3
+CAND monte carlo -> CX 20 Radio Monte Carlo :: https://streamingcasazorrilla.innovanexo.com:8000/montecarlo.mp3
+CAND radio 7 -> Radio 786 :: http://stream.krypton.co.za:8040/stream/
+CAND radio 7 -> Radio 710 AM "Pura musica mexicana" (XEM :: https://s2.mexside.net/8028/stream
+CAND radio 7 -> Radio 7 :: http://europaplus.hostingradio.ru:8014/radiosept320.mp3
+CAND radio 7 ->  Radio 70 80 90 Marche :: https://rblive.it:8020/radio.mp3
+CAND radio 7 -> Talk Radio 702 :: https://playerservices.streamtheworld.com/api/livestream-redirect/FM702_192AAC.aac
+CAND radio 7 -> Radio 7 Bucuresti Romania :: http://80.86.106.32:8000/radio7.mp3
+CAND radio 7 -> Radio 70 80 90 Dance Marche :: https://rblive.it:8060/radio.mp3
+CAND radio 7 -> 0nlineradio 70s :: https://stream.0nlineradio.com/70s?ref=radiobrowser
+CAND vostok fm -> Vladivostok FM :: http://vladfm.ru:8000/vfm
+CAND business fm -> MIRA Business FM :: https://radio.mirabusiness.fm:9443/MiraBusinessFM
+CAND relax fm -> RELAX FM Lietuva :: https://stream1.relaxfm.lt/relaxfm128.mp3
+CAND relax fm -> Relax FM :: https://transliacija.relaxfm.lt/relaxfm128.mp3
+CAND relax fm -> Relax FM Gold :: https://srv01.gpmradio.ru/stream/air/aac/64/200?
+CAND relax fm -> Relax FM Eesti :: https://stream.relaxfm.ee/relax
+CAND relax fm -> Relax FM для медитации :: https://pub0102.101.ru:8443/stream/trust/mp3/128/461?token=eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJrZXkiOiJlZD
+CAND shanson -> Радио Шансон - Radio Shanson :: http://chanson.hostingradio.ru:8041/chanson256.mp3
+CAND shanson -> Radio Shanson :: https://cast.brg.ua/newshanson_main_public_mp3_hq
+CAND shanson -> Radio Shanson Plus :: http://radio.radioshansonplus.com:8050/radio
+CAND RUtop Радио Русские Песни v=56015 :: http://listen.rusongs.ru/ru-mp3-128
+OK rc=28 code=200 record -> Radio Record Moldova :: http://212.56.220.74:8000/RecordMD
+OK rc=28 code=200 record -> Moon Mission Recordings :: http://uk5.internet-radio.com:8306/
+DEAD rc=35 code=000 europa plus -> EUROPA PLUS 101.6FM :: https://online2.gkvr.ru:8001/europa_che_64.aac
+DEAD rc=35 code=000 europa plus -> EUROPA PLUS EKB URAL :: https://online2.gkvr.ru:8001/europa_eka_64.aac
+DEAD rc=52 code=000 europa plus -> Europa Plus :: http://ep256.hostingradio.ru:8052/europaplus256.mp3
+DEAD rc=35 code=000 europa plus -> Europa plus НН :: https://ep128.hostingradio.ru:8030/ep128
+OK rc=28 code=200 russian radio -> Radio Energy - Russian Radio :: http://radioenergy.lv:9000/;stream.mp3
+OK rc=28 code=200 hit fm -> Hit FM (Modern hits) :: http://online.hitfm.ua/HitFM_Top
+OK rc=28 code=200 hit fm -> Hit FM Hot Hits :: https://radio3.dixi.md/listen/hit_fm_hot_hits/hitfm_hothits128.aac
+OK rc=28 code=200 hit fm -> Hit FM Best Hits :: https://radio3.dixi.md/listen/hit_fm_best_hits/hitfm_besthits128.aac
+OK rc=0 code=200 hit fm -> Radio HIT FM :: https://webtvstream.bhtelecom.ba/radio_hit_fm.m3u8
+OK rc=28 code=200 hit fm -> HIT FM Русский Хит :: https://radio3.dixi.md/listen/hit_fm_russkoe_hitovoe/hitfm_ruhit128.aac
+OK rc=28 code=200 hit fm -> Hit FM Dance :: https://radio4.dixi.md/listen/hit_fm_dance_hits/hitfmdancehits128.aac
+OK rc=28 code=200 hit fm -> Hit FM :: http://195.95.206.17/HitFM
+OK rc=28 code=200 hit fm -> Hit Fm Drive Mode :: https://radio7.dixi.md/listen/hit_fm_drive_mode/hitfmdrivemode128.aac
+OK rc=28 code=200 retro fm -> Ретро FM Рига (Retro FM) :: https://live.retrofm.lv/retrofmlatvia
+OK rc=28 code=200 retro fm -> Retro FM Moldova :: https://efir.retrofm.md:8000/retro
+OK rc=28 code=200 retro fm -> Retro FM (Ciudad del Carmen) - 93.9 FM - :: https://ss1.audiorama.com.mx:6572/
+DEAD rc=35 code=000 retro fm -> Retro FM Estonia :: https://stream.skymedia.ee/live/RETRO_AAC
+OK rc=28 code=200 retro fm -> Retro FM 70s 80s 90s :: https://25443.live.streamtheworld.com/RETRO_LATVIJA_FM_70_80_90S.mp3
+OK rc=28 code=200 retro fm -> Retro FM Latvija :: https://stream.ehrhiti.lv:8000/Stream_RE.aac
+OK rc=28 code=200 retro fm -> Retro FM Sverige :: https://stream.rcs.revma.com/25knctp5vepwv
+OK rc=28 code=200 retro fm -> Retro FM Disco :: https://22653.live.streamtheworld.com/RETRO_FM_LATVIJA_DISCO.mp3
+DEAD rc=52 code=000 dorognoe -> дорожное радио (Dorognoe Radio) :: http://dorognoe.hostingradio.ru:8000/dorognoe
+OK rc=28 code=200 nashe -> Radio Shanasheel  :: https://stream-152.zeno.fm/a33ka0d94p8uv
+OK rc=28 code=200 nashe -> Nasheed FM :: http://stereo.nasyidfm.com:8000/
+DEAD rc=52 code=000 nashe -> Nashe Radio 106.0 FM Serpukhov :: http://77.73.90.46:1055/nasheradio
+OK rc=28 code=200 maximum -> Star FM Maximum Rock | Nürnberg :: https://stream.starfm.de/nbg/mp3-192/iradio
+OK rc=28 code=200 dfm -> GoldFM :: http://80.86.106.110:8002/
+DEAD rc=52 code=000 dfm -> Radio DFM Ufa 91.5 FM :: http://92.50.177.134:8000/dfm_ufa
+OK rc=28 code=200 chanson -> Rire et Chansons Canulars :: https://streaming.nrjaudio.fm/ouwgjmsk6j4d?aw_0_1st.station=Rire-Chansons-CANULARS&origine=mytuner
+OK rc=28 code=200 chanson -> M Radio Chansons d'amour :: http://mfmwr-026.ice.infomaniak.ch/mfmwr-026.mp3
+DEAD rc=52 code=000 chanson -> Radio Caprice - French/Nouvelle Chanson :: http://79.111.14.76:8000/frenchchanson
+DEAD rc=52 code=000 chanson -> CHANSON :: http://chanson.hostingradio.ru:8041/chanson128.mp3?md5=2eMCvcYXPx0fjyorGnLWuw&e=1545675080
+OK rc=28 code=200 chanson -> ICI 100% Chansons françaises :: https://icecast.radiofrance.fr/fbchansonfrancaise-hifi.aac
+OK rc=28 code=200 chanson -> Chansons oubliees ou presque :: https://manager7.streamradio.fr:2580/stream?1701295921862
+OK rc=28 code=200 chanson -> Rire et Chansons Réunion :: https://streaming.nrjaudio.fm/oun3wuqn5eyc
+OK rc=28 code=200 chanson -> Rire et Chansons Sketches :: https://streaming.nrjaudio.fm/ou8oqegk7oiu?aw_0_1st.station=Rire-Chansons-SKETCHES&origine=mytuner
+DEAD rc=52 code=000 mayak -> mayak22 :: http://gtrk22.ru:8000/mayak22
+DEAD rc=52 code=000 mayak -> Mayak :: http://icecast.vgtrk.cdnvideo.ru:8000/mayakfm
+OK rc=28 code=200 love radio -> LOVE RADIO Only Love Songs 70s80s90s - w :: http://shoutcast3.streamingmedia.it:3162/
+OK rc=28 code=200 love radio -> i love radio - hip hop turnup :: http://ilm.stream18.radiohost.de/ilm_iloveusonlyrapradio_mp3-192?upd-meta&upd-scheme=http&_art=dD0xN
+OK rc=28 code=200 love radio -> Love Radio 97.5 :: http://netradio.live24.gr/loveradio-1000
+OK rc=28 code=200 love radio -> i love radio - US Only Rap&HipHop Radio :: https://ilm.stream12.radiohost.de/ilm_iloveusonlyrapradio_mp3-192?upd-meta&upd-scheme=https&_art=dD0
+OK rc=28 code=200 love radio -> 98.3 Love Radio Dagupan :: https://loveradiodagupan.radioca.st/
+OK rc=28 code=200 love radio -> Love Radio Cebu :: http://loveradiocebu.radioca.st:8033/stream
+OK rc=28 code=200 love radio -> LOVE RADIO - LOVE.radio :: https://loveradio.streamingmedia.it/espana
+OK rc=28 code=200 love radio -> LOVE RADIO Only Love Songs 70s80s90s - w :: https://loveradio.streamingmedia.it/france
+OK rc=28 code=200 monte carlo -> Radio Monte Carlo Italia :: https://icy.unitedradio.it/rmcweb005
+OK rc=28 code=200 monte carlo -> RMC Radio Monte Carlo :: http://icecast.unitedradio.it/RMC.mp3
+OK rc=28 code=200 monte carlo -> CX 20 Radio Monte Carlo :: https://streamingcasazorrilla.innovanexo.com:8000/montecarlo.mp3
+DEAD rc=0 code=401 radio 7 -> Radio 786 :: http://stream.krypton.co.za:8040/stream/
+OK rc=28 code=200 radio 7 -> Radio 710 AM "Pura musica mexicana" (XEM :: https://s2.mexside.net/8028/stream
+DEAD rc=52 code=000 radio 7 -> Radio 7 :: http://europaplus.hostingradio.ru:8014/radiosept320.mp3
+OK rc=28 code=200 radio 7 ->  Radio 70 80 90 Marche :: https://rblive.it:8020/radio.mp3
+OK rc=28 code=200 radio 7 -> Talk Radio 702 :: https://playerservices.streamtheworld.com/api/livestream-redirect/FM702_192AAC.aac
+OK rc=28 code=200 radio 7 -> Radio 7 Bucuresti Romania :: http://80.86.106.32:8000/radio7.mp3
+OK rc=28 code=200 radio 7 -> Radio 70 80 90 Dance Marche :: https://rblive.it:8060/radio.mp3
+DEAD rc=0 code=404 radio 7 -> 0nlineradio 70s :: https://stream.0nlineradio.com/70s?ref=radiobrowser
+DEAD rc=52 code=000 vostok fm -> Vladivostok FM :: http://vladfm.ru:8000/vfm
+OK rc=28 code=200 business fm -> MIRA Business FM :: https://radio.mirabusiness.fm:9443/MiraBusinessFM
+OK rc=28 code=200 relax fm -> RELAX FM Lietuva :: https://stream1.relaxfm.lt/relaxfm128.mp3
+DEAD rc=60 code=000 relax fm -> Relax FM :: https://transliacija.relaxfm.lt/relaxfm128.mp3
+DEAD rc=35 code=000 relax fm -> Relax FM Gold :: https://srv01.gpmradio.ru/stream/air/aac/64/200?
+DEAD rc=35 code=000 relax fm -> Relax FM Eesti :: https://stream.relaxfm.ee/relax
+DEAD rc=35 code=000 relax fm -> Relax FM для медитации :: https://pub0102.101.ru:8443/stream/trust/mp3/128/461?token=eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJr
+DEAD rc=52 code=000 shanson -> Радио Шансон - Radio Shanson :: http://chanson.hostingradio.ru:8041/chanson256.mp3
+OK rc=28 code=200 shanson -> Radio Shanson :: https://cast.brg.ua/newshanson_main_public_mp3_hq
+OK rc=28 code=200 shanson -> Radio Shanson Plus :: http://radio.radioshansonplus.com:8050/radio
+DEAD rc=52 code=000 RUtop Радио Русские Песни v=56015 :: http://listen.rusongs.ru/ru-mp3-128

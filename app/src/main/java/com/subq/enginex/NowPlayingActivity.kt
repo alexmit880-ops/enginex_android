@@ -724,7 +724,7 @@ class NowPlayingActivity : Activity() {
             val row = (convertView as? LinearLayout) ?: LinearLayout(this@NowPlayingActivity).apply {
                 orientation = LinearLayout.VERTICAL
                 val d = resources.displayMetrics.density
-                setPadding((14 * d).toInt(), (10 * d).toInt(), (14 * d).toInt(), (10 * d).toInt())
+                setPadding((14 * d).toInt(), (8 * d).toInt(), (14 * d).toInt(), (8 * d).toInt())
             }
             row.removeAllViews()
             val item = queueItems[position]
@@ -756,7 +756,7 @@ class NowPlayingActivity : Activity() {
 
     private fun coverNormalDp(): Int {
         val land = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-        return if (land) minOf(300, maxOf(150, resources.configuration.screenHeightDp - 96)) else 300
+        return if (land) minOf(240, maxOf(130, resources.configuration.screenHeightDp - 110)) else 240
     }
 
     /** Альбомная ориентация NP: обложка слева, управление справа - всё на экране. */
@@ -781,6 +781,8 @@ class NowPlayingActivity : Activity() {
         move(btnClose)
         move(ivArt)
         rightViews.forEach(::move)
+        // заголовок с кнопками выше - очереди больше места в ландшафте
+        (tvTitle.layoutParams as? LinearLayout.LayoutParams)?.let { it.topMargin = dp(2) }
         val cw = coverNormalDp()
         ivArt.layoutParams = LinearLayout.LayoutParams(dp(cw), dp(cw)).apply {
             gravity = Gravity.CENTER_HORIZONTAL
@@ -813,14 +815,15 @@ class NowPlayingActivity : Activity() {
             if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
                 rowVolume.visibility = View.GONE
                 val qlp = queueSection.layoutParams as LinearLayout.LayoutParams
-                qlp.height = dp((resources.configuration.screenHeightDp * 0.34f).toInt().coerceIn(120, 190))
+                qlp.height = dp((resources.configuration.screenHeightDp * 0.545f).toInt().coerceIn(200, 300))
+                qlp.topMargin = dp(2)
                 qlp.weight = 0f
                 queueSection.layoutParams = qlp
             }
         } else {
             val cw = coverNormalDp(); lp.width = dp(cw); lp.height = dp(cw)
             lp.gravity = Gravity.CENTER_HORIZONTAL
-            lp.topMargin = dp(28)
+            lp.topMargin = dp(16)
             tvTitle.gravity = Gravity.CENTER
             tvArtist.gravity = Gravity.CENTER
             val live = (controller?.duration ?: 0L) <= 0

@@ -1,0 +1,5 @@
+song=True
+queue_btn=False
+portrait row_candidates=[('Введите цифровой код или воспользуйтесь отпеч', 394)]
+land_queue_btn=False
+landscape row_candidates=[('Введите цифровой код или воспользуйтесь отпеч', 394)]

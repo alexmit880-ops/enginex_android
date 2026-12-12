@@ -1,0 +1,11 @@
+push_rc=0
+lib_tab=True
+row_found=True
+opened1=True
+english_item='English (EN · 1 кан.)'
+manual_tapped=True
+logs_after_manual=['12-12 15:35:09.276 16921 16921 E EngineXDub: pick lang=ru label=Русский (дубляж) score=1300 already=true key=content://media/external/video/media/1000009255', '12-12 15:35:18.966 16921 16921 E EngineXDub: manual choice respected key=content://media/external/video/media/1000009255']
+lib_tab=True
+row_found=True
+opened2=True
+logs_final=['12-12 15:35:09.276 16921 16921 E EngineXDub: pick lang=ru label=Русский (дубляж) score=1300 already=true key=content://media/external/video/media/1000009255', '12-12 15:35:18.966 16921 16921 E EngineXDub: manual choice respected key=content://media/external/video/media/1000009255', '12-12 15:35:45.541 18721 18721 E EngineXDub: pick lang=en label=English score=10000 already=false key=content://media/external/video/media/1000009255']

@@ -66,6 +66,7 @@ class NowPlayingActivity : Activity() {
     private lateinit var tvVStatus: TextView
     private lateinit var btnVPlay: Button
     private lateinit var btnVScale: Button
+    private lateinit var btnVAudio: Button
     private var scaleMode: Int = 0
     private lateinit var btnVChannels: Button
     private lateinit var playerViewNp: androidx.media3.ui.PlayerView
@@ -365,6 +366,47 @@ class NowPlayingActivity : Activity() {
         }
     }
 
+
+    private fun showAudioDialog() {
+        val p = videoPlayer ?: return
+        if (usingVlc) {
+            tvVStatus.text = "В VLC-режиме выбор дорожки недоступен"
+            return
+        }
+        val tracks = p.currentTracks
+        val labels = mutableListOf<String>()
+        val options = mutableListOf<Pair<androidx.media3.common.TrackGroup, Int>>()
+        for (group in tracks.groups) {
+            if (group.type != androidx.media3.common.C.TRACK_TYPE_AUDIO) continue
+            for (i in 0 until group.length) {
+                val f = group.getTrackFormat(i)
+                val name = f.label?.takeIf { it.isNotBlank() }
+                    ?: f.language?.takeIf { it.isNotBlank() } ?: "Трек ${options.size + 1}"
+                val lang = f.language?.uppercase(java.util.Locale.ROOT) ?: ""
+                val ch = if (f.channelCount > 0) " · ${f.channelCount} кан." else ""
+                val mark = if (group.isTrackSelected(i)) " ✓" else ""
+                labels.add("$name ($lang$ch)$mark")
+                options.add(group.mediaTrackGroup to i)
+            }
+        }
+        if (options.isEmpty()) {
+            tvVStatus.text = "Аудиодорожек нет"
+            return
+        }
+        // ручной выбор: DubPref увидит его в onTracksChanged и запомнит по серии
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Аудиодорожка")
+            .setItems(labels.toTypedArray()) { _, which ->
+                val (g, idx) = options[which]
+                val builder = p.trackSelectionParameters.buildUpon()
+                builder.setOverrideForType(
+                    androidx.media3.common.TrackSelectionOverride(g, listOf(idx))
+                )
+                p.trackSelectionParameters = builder.build()
+            }
+            .show()
+    }
+
     private fun setupVideoMode() {
         videoMode = true
         val root = findViewById<View>(R.id.np_root)
@@ -388,6 +430,12 @@ class NowPlayingActivity : Activity() {
         btnVPlay = findViewById(R.id.btn_vplay_np)
         btnVChannels = findViewById(R.id.btn_vchannels_np)
         btnVScale = findViewById(R.id.btn_vscale_np)
+        btnVAudio = findViewById(R.id.btn_vaudio_np)
+        btnVAudio.visibility = View.GONE
+        btnVAudio.setOnClickListener {
+            showAudioDialog()
+            armVideoHide()
+        }
         scaleMode = getSharedPreferences("enginex", android.content.Context.MODE_PRIVATE)
             .getInt("np_scale_mode", 3)
         btnVScale.setOnClickListener {
@@ -448,6 +496,12 @@ class NowPlayingActivity : Activity() {
 
                 override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
                     DubPref.applyToPlayer(p, this@NowPlayingActivity)
+                    if (::btnVAudio.isInitialized) {
+                        val audioCount = tracks.groups
+                            .filter { it.type == androidx.media3.common.C.TRACK_TYPE_AUDIO }
+                            .sumOf { it.length }
+                        btnVAudio.visibility = if (audioCount > 1) View.VISIBLE else View.GONE
+                    }
                 }
 
                 override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) {
@@ -568,6 +622,7 @@ class NowPlayingActivity : Activity() {
             surfaceVlc.visibility = View.VISIBLE
             usingVlc = true
             if (::btnVScale.isInitialized) btnVScale.visibility = View.GONE
+            if (::btnVAudio.isInitialized) btnVAudio.visibility = View.GONE
             pendingVlcStartPosMs = startPosMs
             if (vlcSurfaceReady) startVlc(aviPath, startPosMs) else pendingVlcPath = aviPath
             return

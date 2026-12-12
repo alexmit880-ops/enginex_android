@@ -88,7 +88,8 @@ object DubPref {
         if (uri == null) return "stream"
         val s = uri.toString()
         return if (s.startsWith("content://") || s.startsWith("file://")) {
-            s.substringBeforeLast('/').takeLast(90)
+            // полный URI с id файла: ключ по папке (без id) был один на все локальные видео
+            s.takeLast(90)
         } else {
             try {
                 android.net.Uri.parse(s).host?.takeIf { it.isNotEmpty() } ?: s.take(60)
@@ -148,10 +149,10 @@ object DubPref {
             val already = tracks.groups.firstOrNull { it.mediaTrackGroup.id == group.id }
                 ?.isTrackSelected(bestIndex) == true
             val sig = "$key|${group.id}|$bestIndex"
-            if (appliedSig[player] == sig) return
-            // ручной выбор: после нашего apply выбран другой трек того же файла —
-            // запоминаем его и больше не трогаем (скоринг учтёт память в след. раз)
             val prevSig = appliedSig[player]
+            // ручной выбор — проверяем ДО защиты от цикла: после override выбран
+            // другой трек того же файла, хотя best (sig) не изменился; запоминаем
+            // ручной выбор и больше не трогаем (скоринг учтёт память в след. раз)
             if (prevSig != null && prevSig.startsWith("$key|") && !already) {
                 var selGroup: TrackGroup? = null
                 var selIndex = -1
@@ -177,6 +178,7 @@ object DubPref {
                     }
                 }
             }
+            if (prevSig == sig) return
             val params0 = player.trackSelectionParameters
             Log.e(
                 "EngineXDub",

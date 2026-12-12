@@ -79,7 +79,19 @@
                     android:textColor="#ffffff"
                     android:textSize="14sp" />
 
-                <View
+\n                <Button
+                    android:id="@+id/btn_vaudio_np"
+                    android:layout_width="wrap_content"
+                    android:layout_height="48dp"
+                    android:layout_marginStart="8dp"
+                    android:background="@drawable/bg_circle_dark"
+                    android:minWidth="0dp"
+                    android:paddingLeft="14dp"
+                    android:paddingRight="14dp"
+                    android:text="Аудио"
+                    android:textColor="#ffffff"
+                    android:textSize="14sp" />
+\n                <View
                     android:layout_width="0dp"
                     android:layout_height="1dp"
                     android:layout_weight="1" />

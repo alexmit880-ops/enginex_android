@@ -82,6 +82,7 @@ class MainActivity : Activity() {
     private lateinit var listView: ListView
     private lateinit var stationAdapter: StationAdapter
     private lateinit var spinGroup: Spinner
+    private lateinit var spinRadioGroup: Spinner
     private lateinit var featuredRow: LinearLayout
     private lateinit var tvNow: TextView
     private lateinit var ivNow: ImageView
@@ -164,6 +165,20 @@ class MainActivity : Activity() {
         status = findViewById(R.id.status)
         listView = findViewById(R.id.list_stations)
         spinGroup = findViewById(R.id.spin_group)
+        spinRadioGroup = findViewById(R.id.spin_radio_group)
+        val radioSpinAdapter = ArrayAdapter(
+            this,
+            android.R.layout.simple_spinner_item,
+            Catalog.radioGroupsAll,
+        )
+        radioSpinAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+        spinRadioGroup.adapter = radioSpinAdapter
+        spinRadioGroup.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                if (mode == Mode.RADIO) refreshList()
+            }
+            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+        }
         featuredRow = findViewById(R.id.featured_row)
         tvNow = findViewById(R.id.tv_now)
         ivNow = findViewById(R.id.iv_now)
@@ -511,6 +526,9 @@ class MainActivity : Activity() {
             localPlayer?.pause()
         }
         if (newMode == Mode.LIBRARY) ensureLibraryLoaded()
+        if (newMode == Mode.RADIO) {
+            Catalog.probeRadioAsync { if (mode == Mode.RADIO) refreshList() }
+        }
         if (newMode == Mode.WAVE && waveItems.isEmpty()) {
             Thread {
                 val q = Catalog.waveQueue()
@@ -524,6 +542,10 @@ class MainActivity : Activity() {
             if (mode == Mode.YOUTUBE || mode == Mode.RUTUBE) View.VISIBLE else View.GONE
         findViewById<View>(R.id.row_iptv).visibility =
             if (mode == Mode.IPTV) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.row_radio).visibility =
+            if (mode == Mode.RADIO) View.VISIBLE else View.GONE
+        findViewById<android.widget.EditText>(R.id.ed_yt_query).hint =
+            if (mode == Mode.RUTUBE) "Поиск на Rutube" else "Поиск на YouTube"
         findViewById<View>(R.id.row_library).visibility =
             if (mode == Mode.LIBRARY) View.VISIBLE else View.GONE
         findViewById<View>(R.id.featured_scroll).visibility =
@@ -840,7 +862,9 @@ class MainActivity : Activity() {
     private fun refreshList() {
         items = when (mode) {
             Mode.HOME -> Catalog.somaFm + Catalog.radioTop
-            Mode.RADIO -> Catalog.somaFm + Catalog.radioTop
+            Mode.RADIO -> Catalog.radioInGroup(
+                if (::spinRadioGroup.isInitialized) spinRadioGroup.selectedItem?.toString().orEmpty() else ""
+            )
             Mode.LIBRARY -> if (libraryVideo) Catalog.localVideos.filter {
                 videoFolder == null || it.folder.ifBlank { "Без папки" } == videoFolder
             } else libraryMusicItems()
@@ -983,13 +1007,6 @@ class MainActivity : Activity() {
             featuredRow.addView(box)
         }
 
-        Catalog.somaFm.firstOrNull()?.let { first ->
-            card(first.title, first.subtitle, "#7c4dff", first.artworkUrl) { playStation(first) }
-        }
-        card("Радио Live", "Топ-60 со всего мира", "#ff2d55", Catalog.radioTop.firstOrNull()?.artworkUrl) {
-            val st = Catalog.radioTop.firstOrNull()
-            if (st != null) playStation(st) else status.text = "Каталог ещё грузится…"
-        }
         val groups = Catalog.iptvGroups()
         if (groups.isEmpty()) {
             card("IPTV", "Загрузить плейлист", "#0091ea") { setMode(Mode.IPTV) }
@@ -1008,8 +1025,6 @@ class MainActivity : Activity() {
             setMode(Mode.FAVS)
         }
         card("Моя волна", "подборка по вашим вкусам", "#f43f5e") { setMode(Mode.WAVE) }
-        card("YouTube", "поиск и музыка", "#ff0000") { setMode(Mode.YOUTUBE) }
-        card("Rutube", "видео, если YouTube недоступен", "#00a1e7") { setMode(Mode.RUTUBE) }
         for ((pickTitle, pickQuery) in Catalog.youtubePicks) {
             card(pickTitle, "подборка YouTube", "#ff0000") {
                 setMode(Mode.YOUTUBE)

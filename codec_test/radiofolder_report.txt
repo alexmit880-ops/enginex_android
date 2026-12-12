@@ -1,0 +1,7 @@
+radio_tab_node=True
+genre_spinner=True {'text': 'Все жанры', 'desc': '', 'x': 477, 'y': 330, 'clickable': False}
+status_all=Станций: 72 — тап = играть, долгий тап = избранное
+tap 'Поп' -> True genre pop
+status_pop=Станций: 34 — тап = играть, долгий тап = избранное
+pop_row=True
+play_errors=0

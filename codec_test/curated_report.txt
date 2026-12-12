@@ -1,0 +1,18 @@
+OK Радио Рекорд: http://radiorecord.hostingradio.ru/rr_spb bitrate=320
+OK DFM: https://live-bauerie.sharp-stream.com/RED bitrate=128
+OK Радио Energy: https://29103.live.streamtheworld.com/RADIO_ENERGYAAC_H.aac bitrate=128
+OK Европа Плюс: http://emgregion.hostingradio.ru:8064/perm.europaplus.mp3 bitrate=256
+OK Русское Радио: https://rusradioreg.hostingradio.ru/asia.rusradio128.mp3 bitrate=128
+OK Хит FM: https://hls-01-hitfm.hostingradio.ru/hitfm/playlist.m3u8 bitrate=100
+OK Like FM: http://stream.laut.fm/radiolikefm bitrate=320
+OK Ретро FM: https://hls-01-retro.emgsound.ru/12/128/playlist.m3u8 bitrate=132
+OK Авторадио: https://playerservices.streamtheworld.com/api/livestream-redirect/AVTORADIOAAC_H.aac bitrate=128
+OK Дорожное радио: http://emgregion.hostingradio.ru:8064/vologda.dorognoe.mp3 bitrate=128
+OK Наше Радио: http://nashe1.hostingradio.ru/nashe-256 bitrate=256
+OK Радио Maximum: https://maximum-linkinpark.hostingradio.ru/linkinpark96.aacp bitrate=96
+Радио Рок: variant 'Радио Рок' -> 0 raw, 0 usable
+MISS Радио Рок (Рок)
+OK Вести FM: https://icecast-vgtrk.cdnvideo.ru/vestifm bitrate=320
+OK Маяк: https://icecast-vgtrk.cdnvideo.ru/mayakfm bitrate=320
+OK Юмор FM: http://live.humorfm.by:8000/veseloeradio bitrate=160
+OK Радио Шансон: http://93.190.204.101:8000/live_105_5.mp3 bitrate=320

@@ -1,0 +1,162 @@
+[
+ {
+  "group": "Танцевальная",
+  "label": "Радио Рекорд",
+  "name": "РАДИО РЕКОРД 256k",
+  "url": "http://radiorecord.hostingradio.ru/rr_spb",
+  "favicon": null,
+  "bitrate": 320,
+  "country": "The Russian Federation",
+  "tags": "rap"
+ },
+ {
+  "group": "Танцевальная",
+  "label": "DFM",
+  "name": "Cork's RedFM",
+  "url": "https://live-bauerie.sharp-stream.com/RED",
+  "favicon": "https://www.redfm.ie/i/android-chrome-192x192.png",
+  "bitrate": 128,
+  "country": "Ireland",
+  "tags": "pop"
+ },
+ {
+  "group": "Танцевальная",
+  "label": "Радио Energy",
+  "name": "Радио Energy Болгария Русе 100.5 FM",
+  "url": "https://29103.live.streamtheworld.com/RADIO_ENERGYAAC_H.aac",
+  "favicon": "https://top-radio.ru/assets/image/radio/180/nrj.png",
+  "bitrate": 128,
+  "country": "Bulgaria",
+  "tags": "pop"
+ },
+ {
+  "group": "Поп",
+  "label": "Европа Плюс",
+  "name": "Европа Плюс (Пермь)",
+  "url": "http://emgregion.hostingradio.ru:8064/perm.europaplus.mp3",
+  "favicon": null,
+  "bitrate": 256,
+  "country": "The Russian Federation",
+  "tags": "electronic"
+ },
+ {
+  "group": "Поп",
+  "label": "Русское Радио",
+  "name": "Русское Радио Азия",
+  "url": "https://rusradioreg.hostingradio.ru/asia.rusradio128.mp3",
+  "favicon": "https://ui-avatars.com/api/?name=%D0%A0%D1%83%D1%81%D1%81%D0%BA%D0%BE%D0%B5+%D0%A0%D0%B0%D0%B4%D0%B8%D0%BE+%D0%90%D0%B7%D0%B8%D1%8F&background=1d4f91&color=fff&size=128&format=png&rounded=true&bold=true",
+  "bitrate": 128,
+  "country": "Kazakhstan",
+  "tags": "kazakhstan,kz,rest-asia"
+ },
+ {
+  "group": "Поп",
+  "label": "Хит FM",
+  "name": "Хит FM",
+  "url": "https://hls-01-hitfm.hostingradio.ru/hitfm/playlist.m3u8",
+  "favicon": null,
+  "bitrate": 100,
+  "country": "The Russian Federation",
+  "tags": "chr,dance,hits,international hits,pop,russian hits"
+ },
+ {
+  "group": "Поп",
+  "label": "Like FM",
+  "name": "LIKE FM",
+  "url": "http://stream.laut.fm/radiolikefm",
+  "favicon": "https://www.hitradiogermany.net/wp-content/uploads/2019/02/Logo-LIKE-FM-Icon-300x300.png",
+  "bitrate": 320,
+  "country": "Germany",
+  "tags": "charts,dance,edm,electronic,techno,trance"
+ },
+ {
+  "group": "Поп",
+  "label": "Ретро FM",
+  "name": "Ретро FM Казахстан",
+  "url": "https://hls-01-retro.emgsound.ru/12/128/playlist.m3u8",
+  "favicon": "https://ui-avatars.com/api/?name=%D0%A0%D0%B5%D1%82%D1%80%D0%BE+FM+%D0%9A%D0%B0%D0%B7%D0%B0%D1%85%D1%81%D1%82%D0%B0%D0%BD&background=1d4f91&color=fff&size=128&format=png&rounded=true&bold=true",
+  "bitrate": 132,
+  "country": "Kazakhstan",
+  "tags": "kazakhstan,kz,rest-asia"
+ },
+ {
+  "group": "Поп",
+  "label": "Авторадио",
+  "name": "Авторадио (Avto Radio)",
+  "url": "https://playerservices.streamtheworld.com/api/livestream-redirect/AVTORADIOAAC_H.aac",
+  "favicon": "https://avtoradio.bg/icon.83aa3da3.png",
+  "bitrate": 128,
+  "country": "Bulgaria",
+  "tags": "hits,pop"
+ },
+ {
+  "group": "Поп",
+  "label": "Дорожное радио",
+  "name": "Дорожное радио Вологда 101.0 FM",
+  "url": "http://emgregion.hostingradio.ru:8064/vologda.dorognoe.mp3",
+  "favicon": "https://firebasestorage.googleapis.com/v0/b/radiogalaxy-580f4.appspot.com/o/images%2FIMG_20240625_151856409.jpg?alt=media&token=6fcd7f52-5dcf-4972-b62c-d355879b25bc",
+  "bitrate": 128,
+  "country": "The Russian Federation",
+  "tags": "music"
+ },
+ {
+  "group": "Рок",
+  "label": "Наше Радио",
+  "name": "НАШЕ Радио Тюмень",
+  "url": "http://nashe1.hostingradio.ru/nashe-256",
+  "favicon": "https://www.nashe.ru/favicons/apple-touch-icon.png",
+  "bitrate": 256,
+  "country": "The Russian Federation",
+  "tags": "alternative rock,classic rock,pop rock,rock"
+ },
+ {
+  "group": "Рок",
+  "label": "Радио Maximum",
+  "name": "Linkin Park - Радио Maximum",
+  "url": "https://maximum-linkinpark.hostingradio.ru/linkinpark96.aacp",
+  "favicon": "https://top-radio.ru/assets/image/radio/180/linkin-park-radio-maximum.png",
+  "bitrate": 96,
+  "country": "Indonesia",
+  "tags": "rock"
+ },
+ {
+  "group": "Разговорные",
+  "label": "Вести FM",
+  "name": "Вести FM",
+  "url": "https://icecast-vgtrk.cdnvideo.ru/vestifm",
+  "favicon": "https://cdn-st1.smotrim.ru/smotrimru/i/favicon/apple-touch-icon-120x120.png",
+  "bitrate": 320,
+  "country": "The Russian Federation",
+  "tags": ""
+ },
+ {
+  "group": "Разговорные",
+  "label": "Маяк",
+  "name": "Радио \"Маяк\"",
+  "url": "https://icecast-vgtrk.cdnvideo.ru/mayakfm",
+  "favicon": null,
+  "bitrate": 320,
+  "country": "The Russian Federation",
+  "tags": ""
+ },
+ {
+  "group": "Разговорные",
+  "label": "Юмор FM",
+  "name": "Юмор FM",
+  "url": "http://live.humorfm.by:8000/veseloeradio",
+  "favicon": "http://humorfm.by/apple-touch-icon.png",
+  "bitrate": 160,
+  "country": "Belarus",
+  "tags": "comedy,top 40"
+ },
+ {
+  "group": "Шансон",
+  "label": "Радио Шансон",
+  "name": "Радио Шансон Костомукша 105.5 FM",
+  "url": "http://93.190.204.101:8000/live_105_5.mp3",
+  "favicon": "https://firebasestorage.googleapis.com/v0/b/radiogalaxy-580f4.appspot.com/o/images%2FIMG_20240814_163804473.jpg?alt=media&token=3edd4a77-9fd5-40c8-acaa-0a201ac51def",
+  "bitrate": 320,
+  "country": "The Russian Federation",
+  "tags": "music"
+ }
+]

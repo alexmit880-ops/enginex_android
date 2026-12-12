@@ -1,0 +1,4 @@
+shell https://rusradio.hostingradio.ru/rusradio128.mp3: exit=28 ['HTTP/1.1 200 OK', 'Content-Type: audio/mpeg', 'icy-metadata:1']
+shell http://ep256.hostingradio.ru:8052/europaplus256.mp3: exit=28 ['HTTP/1.1 200 OK', 'Content-Type: audio/mpeg', 'icy-description:Europa Plus 320k']
+shell https://icecast-vgtrk.cdnvideo.ru/vestifm: exit=0 ['HTTP/1.1 404 Not Available', 'Content-Type: text/html']
+shell https://air.unmixed.ru/record320: exit=28 ['HTTP/1.1 200 OK', 'Content-Type: audio/mpeg', 'icy-br: 320']

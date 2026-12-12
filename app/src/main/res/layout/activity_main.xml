@@ -314,6 +314,19 @@
         android:visibility="gone" />
 
     <LinearLayout
+        android:id="@+id/row_radio"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:visibility="gone">
+
+        <Spinner
+            android:id="@+id/spin_radio_group"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+    </LinearLayout>
+
+    <LinearLayout
         android:id="@+id/row_youtube"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"

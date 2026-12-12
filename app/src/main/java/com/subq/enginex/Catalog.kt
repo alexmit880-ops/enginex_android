@@ -21,6 +21,7 @@ data class Station(
     val streamUrl: String,
     val artworkUrl: String?,
     val folder: String = "",
+    val group: String = "",
 ) {
     override fun toString(): String =
         if (subtitle.isEmpty()) title else "$title · $subtitle"
@@ -73,12 +74,103 @@ object Catalog {
     }
 
     val somaFm: List<Station> = listOf(
-        Station("somafm:groovesalad", "SomaFM Groove Salad", "SomaFM · электроника", "https://ice1.somafm.com/groovesalad-128-mp3", null),
-        Station("somafm:lush", "SomaFM Lush", "SomaFM · чил", "https://ice1.somafm.com/lush-128-mp3", null),
-        Station("somafm:dronezone", "SomaFM Drone Zone", "SomaFM · эмбиент", "https://ice1.somafm.com/dronezone-128-mp3", null),
-        Station("somafm:secretagent", "SomaFM Secret Agent", "SomaFM · лаунж", "https://ice1.somafm.com/secretagent-128-mp3", null),
-        Station("somafm:illstreet", "SomaFM Illinois Street Lounge", "SomaFM · лаунж", "https://ice1.somafm.com/illstreet-128-mp3", null),
+        Station("somafm:groovesalad", "SomaFM Groove Salad", "SomaFM · электроника", "https://ice1.somafm.com/groovesalad-128-mp3", null, group = "Электроника"),
+        Station("somafm:lush", "SomaFM Lush", "SomaFM · чил", "https://ice1.somafm.com/lush-128-mp3", null, group = "Электроника"),
+        Station("somafm:dronezone", "SomaFM Drone Zone", "SomaFM · эмбиент", "https://ice1.somafm.com/dronezone-128-mp3", null, group = "Электроника"),
+        Station("somafm:secretagent", "SomaFM Secret Agent", "SomaFM · лаунж", "https://ice1.somafm.com/secretagent-128-mp3", null, group = "Электроника"),
+        Station("somafm:illstreet", "SomaFM Illinois Street Lounge", "SomaFM · лаунж", "https://ice1.somafm.com/illstreet-128-mp3", null, group = "Электроника"),
     )
+
+    val curatedStations: List<Station> = listOf(
+        Station("cur:rekord", "Радио Рекорд", "Танцевальная · 320k", "https://air.unmixed.ru/record320", null, group = "Танцевальная"),
+        Station("cur:energy", "Радио Energy", "Танцевальная · AAC", "https://29103.live.streamtheworld.com/RADIO_ENERGYAAC_H.aac", null, group = "Танцевальная"),
+        Station("cur:europa", "Европа Плюс", "Поп · 256k", "http://ep256.hostingradio.ru:8052/europaplus256.mp3", null, group = "Поп"),
+        Station("cur:rusradio", "Русское Радио", "Поп · 128k", "https://rusradio.hostingradio.ru/rusradio128.mp3", null, group = "Поп"),
+        Station("cur:hitfm", "Хит FM", "Поп · HLS", "https://hls-01-hitfm.hostingradio.ru/hitfm/playlist.m3u8", null, group = "Поп"),
+        Station("cur:likefm", "Like FM", "Поп · MP3", "http://stream.laut.fm/radiolikefm", null, group = "Поп"),
+        Station("cur:retrofm", "Ретро FM", "Поп · HLS", "https://hls-01-retro.emgsound.ru/12/128/playlist.m3u8", null, group = "Поп"),
+        Station("cur:avtoradio", "Авторадио", "Поп · AAC", "https://playerservices.streamtheworld.com/api/livestream-redirect/AVTORADIOAAC_H.aac", null, group = "Поп"),
+        Station("cur:dorognoe", "Дорожное радио", "Поп · MP3", "http://emgregion.hostingradio.ru:8064/vologda.dorognoe.mp3", null, group = "Поп"),
+        Station("cur:nashe", "Наше Радио", "Рок · 256k", "http://nashe1.hostingradio.ru/nashe-256", "https://nashe.ru/favicon.ico", group = "Рок"),
+        Station("cur:maximum", "Радио Maximum", "Рок · 128k", "https://maximum.hostingradio.ru/maximum128.mp3", null, group = "Рок"),
+        Station("cur:mayak", "Маяк", "Разговорные · MP3", "https://icecast-vgtrk.cdnvideo.ru/mayakfm", null, group = "Разговорные"),
+        Station("cur:humor", "Юмор FM", "Разговорные · AAC", "http://pub0101.101.ru:8000/stream/air/aac/64/102", null, group = "Разговорные"),
+        Station("cur:shanson", "Радио Шансон", "Шансон · 256k", "http://chanson.hostingradio.ru:8041/chanson256.mp3", null, group = "Шансон"),
+    )
+
+    val radioGroupsAll: List<String> = listOf(
+        "Все жанры", "Поп", "Танцевальная", "Рок", "Разговорные", "Шансон", "Электроника",
+    )
+
+    fun radioGroupOf(st: Station): String {
+        if (st.group.isNotBlank()) return st.group
+        val t = (st.title + " " + st.subtitle).lowercase()
+        return when {
+            "шансон" in t || "chanson" in t -> "Шансон"
+            "рок" in t || "rock" in t || "metal" in t -> "Рок"
+            "talk" in t || "новост" in t || "news" in t || "информац" in t ||
+                "разговор" in t -> "Разговорные"
+            "dance" in t || "танцев" in t -> "Танцевальная"
+            "электроника" in t || "electronic" in t || "ambient" in t ||
+                "эмбиент" in t || "lounge" in t || "лаунж" in t || "chill" in t ||
+                "house" in t || "techno" in t || "trance" in t || "edm" in t -> "Электроника"
+            else -> "Поп"
+        }
+    }
+
+    @Volatile
+    var radioReachable: Set<String>? = null
+        private set
+
+    fun probeRadioAsync(onDone: () -> Unit = {}) {
+        if (radioReachable != null) return
+        Thread {
+            val pool = java.util.concurrent.Executors.newFixedThreadPool(5)
+            try {
+                val targets = (somaFm + curatedStations).map { it.id to it.streamUrl }
+                val futures = targets.map { (id, url) ->
+                    pool.submit<Pair<String, Boolean>> {
+                        val ok = try {
+                            val conn = URL(url).openConnection() as HttpURLConnection
+                            conn.connectTimeout = 6000
+                            conn.readTimeout = 6000
+                            conn.instanceFollowRedirects = true
+                            conn.setRequestProperty("User-Agent", "Lavf62.7.100")
+                            val code = conn.responseCode
+                            conn.disconnect()
+                            code in 200..399
+                        } catch (e: Exception) {
+                            false
+                        }
+                        id to ok
+                    }
+                }
+                val okIds = futures.mapNotNull { f ->
+                    try {
+                        val (id, ok) = f.get(15, java.util.concurrent.TimeUnit.SECONDS)
+                        if (ok) id else null
+                    } catch (e: Exception) {
+                        null
+                    }
+                }.toSet()
+                radioReachable = okIds
+                android.util.Log.e("EngineXRadio", "probe reachable=$okIds")
+            } finally {
+                pool.shutdown()
+            }
+            android.os.Handler(android.os.Looper.getMainLooper()).post { onDone() }
+        }.start()
+    }
+
+    fun radioInGroup(group: String): List<Station> {
+        val reachable = radioReachable
+        val local = (somaFm + curatedStations).filter {
+            reachable == null || it.id in reachable
+        }
+        val all = local + radioTop
+        if (group.isBlank() || group == "Все жанры") return all
+        return all.filter { radioGroupOf(it) == group }
+    }
 
     @Volatile
     var radioTop: List<Station> = emptyList()

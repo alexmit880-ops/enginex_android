@@ -1,0 +1,36 @@
+'EngineX' @ 492,175
+'E' @ 1032,175
+'Станций: 34 — тап = играть, долгий тап = избранное' @ 354,253
+'Поп' @ 477,330
+'Станции' @ 95,435
+'Русское Радио' @ 619,525
+'Поп · 128k' @ 619,573
+'Хит FM' @ 619,686
+'Поп · HLS' @ 619,734
+'Ретро FM' @ 619,847
+'Поп · HLS' @ 619,895
+'Авторадио' @ 619,1008
+'Поп · AAC' @ 619,1056
+'MANGORADIO' @ 619,1169
+'Germany · music,variety' @ 619,1217
+'Radio Paradise Main Mix (EU) 320k AAC' @ 619,1330
+'The United States Of America · california,eclectic,free,internet,non-commercial,paradise,radio' @ 619,1378
+'101 SMOOTH JAZZ' @ 619,1491
+'The United States Of America · easy listening,jazz,smooth jazz' @ 619,1539
+'Mosaique FM' @ 619,1652
+'Tunisia' @ 619,1700
+'parsa' @ 619,1813
+'Islamic Republic Of Iran · classical' @ 619,1861
+'Ничего не играет' @ 353,2026
+'|◀' @ 586,2027
+'▶ / ❚❚' @ 712,2027
+'▶|' @ 838,2027
+'■' @ 964,2027
+'⌂\nГЛАВНАЯ' @ 95,2227
+'◉\nРАДИО' @ 222,2227
+'♫\nМЕДИАТЕКА' @ 349,2227
+'▣\nIPTV' @ 476,2227
+'▶\nYOUTUBE' @ 603,2227
+'▷\nRUTUBE' @ 730,2227
+'≋\nВОЛНА' @ 857,2227
+'♥\nИЗБРАННОЕ' @ 984,2227

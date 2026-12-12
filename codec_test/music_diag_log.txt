@@ -1,0 +1,12 @@
+12-12 08:19:39.889 13048 13048 D AndroidRuntime: Shutting down VM
+12-12 08:19:40.940 11034 13072 E EngineXLocal: local songs: 214
+12-12 08:19:44.081 13099 13099 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-12 08:19:44.085 13099 13099 I AndroidRuntime: Using default boot image
+12-12 08:19:44.085 13099 13099 I AndroidRuntime: Leaving lock profiling enabled
+12-12 08:19:44.166 13099 13099 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-12 08:19:45.227 13099 13099 D AndroidRuntime: Shutting down VM
+12-12 08:19:51.915 13182 13182 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-12 08:19:51.919 13182 13182 I AndroidRuntime: Using default boot image
+12-12 08:19:51.919 13182 13182 I AndroidRuntime: Leaving lock profiling enabled
+12-12 08:19:52.000 13182 13182 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-12 08:19:53.052 13182 13182 D AndroidRuntime: Shutting down VM

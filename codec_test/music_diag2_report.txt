@@ -1,0 +1,2 @@
+status_nodes=['Ничего не играет']
+log_lines=0

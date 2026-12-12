@@ -36,8 +36,9 @@ class PlaybackService : MediaLibraryService() {
             .setUserAgent("Lavf62.7.100")
             .setConnectTimeoutMs(15_000)
             .setReadTimeoutMs(15_000)
+        val dataFactory = androidx.media3.datasource.DefaultDataSource.Factory(this, httpFactory)
         val player = ExoPlayer.Builder(this)
-            .setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(httpFactory))
+            .setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(dataFactory))
             .build()
         player.trackSelectionParameters = player.trackSelectionParameters
             .buildUpon()

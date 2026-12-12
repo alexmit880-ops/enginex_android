@@ -1,0 +1,4 @@
+lib_tab=True
+song='Песни' at 166,701
+nowbar=['Ничего не играет']
+log_lines=12

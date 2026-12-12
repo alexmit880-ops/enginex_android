@@ -1,0 +1,15 @@
+lib_tab=True
+song_node=True
+song_at=825,1152
+media_session:
+state=null
+metadata: null
+Media button session is com.subq.enginex/androidx.media3.session.id./269 (userId=0)
+androidx.media3.session.id. com.subq.enginex/androidx.media3.session.id./269 (userId=0)
+package=com.subq.enginex
+state=PlaybackState {state=PLAYING(3), position=2718, buffered position=50964, speed=1.0, updated=155338769, actions=7340027, custom actions=[], active item id=0, error=null}
+metadata: size=11, description=#Перетанцуйменя, null, null
+state=PlaybackState {state=PAUSED(2), position=-1, buffered position=0, speed=1.0, updated=153959047, actions=567, custom actions=[], active item id=1, error=null}
+metadata: size=16, description=Record, , null
+uid=10483 packages=com.subq.enginex
+log_lines=14

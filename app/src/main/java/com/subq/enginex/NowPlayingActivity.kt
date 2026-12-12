@@ -474,6 +474,9 @@ class NowPlayingActivity : Activity() {
             .setRenderersFactory(
                 androidx.media3.exoplayer.DefaultRenderersFactory(this).setMediaCodecSelector(selector)
             )
+            .setLoadControl(iptvLoadControl())
+            .setSeekForwardIncrementMs(30_000)
+            .setSeekBackIncrementMs(10_000)
             .build()
         p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
             .setPreferredAudioLanguages("ru", "en")
@@ -489,8 +492,16 @@ class NowPlayingActivity : Activity() {
                             tvVStatus.text = ""
                             showVideoControls()
                         }
-                        Player.STATE_ENDED ->
-                            if (videoIndex + 1 < videoItems.size) playVideoAt(videoIndex + 1)
+                        Player.STATE_ENDED -> {
+                            val cur = videoItems.getOrNull(videoIndex)
+                            val isIptv = cur?.id?.startsWith("iptv:") == true
+                            if (!isIptv && videoIndex + 1 < videoItems.size) {
+                                playVideoAt(videoIndex + 1)
+                            } else if (isIptv) {
+                                // живой канал не листаем дальше самопроизвольно
+                                tvVStatus.text = "Трансляция завершена"
+                            }
+                        }
                     }
                 }
 

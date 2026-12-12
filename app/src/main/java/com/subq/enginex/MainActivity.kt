@@ -53,6 +53,14 @@ import androidx.media3.ui.PlayerView
 import coil.load
 import com.google.common.util.concurrent.MoreExecutors
 
+/** Буферизация видео/IPTV: старт за 2.5 c, после ребуфера — 5 c (не радио-нежность). */
+fun iptvLoadControl(): androidx.media3.exoplayer.DefaultLoadControl =
+    androidx.media3.exoplayer.DefaultLoadControl.Builder()
+        .setBufferDurationsMs(30_000, 60_000, 2_500, 5_000)
+        .setPrioritizeTimeOverSizeThresholds(true)
+        .build()
+
+
 class MainActivity : Activity() {
 
     private enum class Mode { HOME, RADIO, LIBRARY, IPTV, YOUTUBE, RUTUBE, SOUNDCLOUD, AUDIUS, ARCHIVE, JAMENDO, WAVE, FAVS }
@@ -194,7 +202,9 @@ class MainActivity : Activity() {
         roundArt(ivNow)
         sectionTitle = findViewById(R.id.section_title)
         playerView = findViewById(R.id.player_view)
-        localPlayer = ExoPlayer.Builder(this).build()
+        localPlayer = ExoPlayer.Builder(this)
+            .setLoadControl(iptvLoadControl())
+            .build()
         localPlayer?.trackSelectionParameters = localPlayer!!.trackSelectionParameters
             .buildUpon()
             .setPreferredAudioLanguages("ru", "en")
@@ -336,17 +346,9 @@ class MainActivity : Activity() {
 
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
                 android.util.Log.e("EngineXVid", "local player error: ${error.message}", error)
-                errorStreak++
-                val lp = localPlayer
-                val title = lp?.currentMediaItem?.mediaMetadata?.title?.toString() ?: ""
-                if (lp != null && errorStreak <= 3 && lp.hasNextMediaItem()) {
-                    status.text = "Поток недоступен, переключаю дальше: $title"
-                    lp.seekToNextMediaItem()
-                    lp.prepare()
-                    lp.play()
-                } else {
-                    status.text = "Поток недоступен (${error.errorCodeName}): $title"
-                }
+                // без авто-перескока: транзиентная ошибка HLS ≠ мёртвый канал
+                val title = localPlayer?.currentMediaItem?.mediaMetadata?.title?.toString() ?: ""
+                status.text = "Поток недоступен (${error.errorCodeName}): $title"
             }
 
             override fun onPlaybackStateChanged(state: Int) {

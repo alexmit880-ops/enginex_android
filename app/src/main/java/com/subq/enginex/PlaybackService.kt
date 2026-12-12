@@ -58,6 +58,11 @@ class PlaybackService : MediaLibraryService() {
                 private var consecutiveErrors = 0
 
                 override fun onPlayerError(error: PlaybackException) {
+                    // IPTV не скипаем как радио: HLS даёт транзиентные ошибки,
+                    // канал надо показать ошибкой, а не перескочить на следующий
+                    if (player.currentMediaItem?.mediaId?.startsWith("iptv:") == true) {
+                        return
+                    }
                     consecutiveErrors++
                     if (consecutiveErrors <= 3 && player.hasNextMediaItem()) {
                         player.seekToNextMediaItem()

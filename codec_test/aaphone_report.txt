@@ -1,0 +1,5 @@
+gearhead_launcher=com.google.android.projection.gearhead.phonescreen/.ShortcutActivity
+scr1=['Карты и навигация', 'Книги и справочники', 'Социальные', 'Финансы', 'Покупки', 'Мультимедиа', 'почта', 'Игры', 'Интернет', 'Инструмент', 'Телефон', 'Сообщения', 'Настройки', 'DuckDuckGo', 'Камера']
+tapped ок
+scr2=['Покупки', 'Авито', 'Wildberries', 'OZON', 'AliExpress', 'Лемана ПРО', 'Циан', 'DNS']
+media_btn=None

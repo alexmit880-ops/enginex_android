@@ -1,0 +1,6 @@
+display=4619827259835644672
+aaoscar_launcher texts=['Assistant', 'Sign-in for more features', 'Get calendar, playlists & more', 'Local Media Player']
+launcher_clickables=[('', 145, 172), ('', 64, 240), ('', 145, 240), ('', 226, 240), ('', 145, 413), ('', 145, 461), ('', 145, 461)]
+drawer_btn=None
+enginex_icon=None
+session=[]

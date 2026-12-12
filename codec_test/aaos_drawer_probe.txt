@@ -1,0 +1,13 @@
+base=['Assistant', 'Play radio', 'Local Media Player']
+x=90 len=17779 texts=['Assistant', 'Play radio', 'Local Media Player']
+x=180 len=17779 texts=['Assistant', 'Play radio', 'Local Media Player']
+x=270 len=17779 texts=['Assistant', 'Play radio', 'Local Media Player']
+x=360 len=17779 texts=['Assistant', 'Play radio', 'Local Media Player']
+x=450 len=17779 texts=['Assistant', 'Play radio', 'Local Media Player']
+x=540 len=15373 texts=['64°', 'OFF', 'MAX', '63°']
+x=630 len=17779 texts=['Assistant', 'Play radio', 'Local Media Player']
+x=720 len=17779 texts=['Assistant', 'Play radio', 'Local Media Player']
+x=810 len=17779 texts=['Assistant', 'Play radio', 'Local Media Player']
+x=900 len=17779 texts=['Assistant', 'Play radio', 'Local Media Player']
+x=990 len=17779 texts=['Assistant', 'Play radio', 'Local Media Player']
+drawer_x=None

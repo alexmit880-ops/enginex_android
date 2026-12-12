@@ -1,0 +1,295 @@
+package com.subq.enginex
+
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.util.Log
+import androidx.car.app.CarAppService
+import androidx.car.app.CarContext
+import androidx.car.app.Screen
+import androidx.car.app.Session
+import androidx.car.app.model.Action
+import androidx.car.app.model.ActionStrip
+import androidx.car.app.model.ItemList
+import androidx.car.app.model.ListTemplate
+import androidx.car.app.model.Pane
+import androidx.car.app.model.PaneTemplate
+import androidx.car.app.model.Row
+import androidx.car.app.model.Template
+import androidx.car.app.validation.HostValidator
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import com.google.common.util.concurrent.FutureCallback
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
+import com.google.common.util.concurrent.MoreExecutors
+import java.util.concurrent.TimeUnit
+
+/**
+ * Автомобильное приложение (Android Auto / AAOS): отдельный значок
+ * в лаунчере авто, списки категорий и станций, воспроизведение
+ * через общий PlaybackService (MediaController).
+ */
+class EngineXCarAppService : CarAppService() {
+
+    override fun onCreate() {
+        super.onCreate()
+        Catalog.init(applicationContext)
+        Catalog.prewarmAutoBrowse()
+    }
+
+    override fun createHostValidator(): HostValidator =
+        HostValidator.ALLOW_ALL_HOSTS_VALIDATOR
+
+    override fun onCreateSession(): Session = EngineXCarSession()
+
+    companion object {
+        @Volatile
+        var mediaController: MediaController? = null
+            private set
+
+        @Volatile
+        private var controllerFuture: ListenableFuture<MediaController>? = null
+
+        fun controller(context: Context): ListenableFuture<MediaController> {
+            controllerFuture?.let { return it }
+            synchronized(this) {
+                controllerFuture?.let { return it }
+                val token = SessionToken(
+                    context.applicationContext,
+                    ComponentName(context.applicationContext, PlaybackService::class.java),
+                )
+                val future = MediaController.Builder(context.applicationContext, token).buildAsync()
+                Futures.addCallback(
+                    future,
+                    object : FutureCallback<MediaController> {
+                        override fun onSuccess(result: MediaController) {
+                            mediaController = result
+                        }
+
+                        override fun onFailure(t: Throwable) {
+                            Log.e("EngineXCar", "controller connect failed: ${t.message}")
+                        }
+                    },
+                    MoreExecutors.directExecutor(),
+                )
+                controllerFuture = future
+                return future
+            }
+        }
+
+        fun playList(context: Context, items: List<Station>, index: Int) {
+            Thread {
+                try {
+                    val c = controller(context).get(10, TimeUnit.SECONDS)
+                    c.setMediaItems(items.map { it.toMediaItem() }, index, 0)
+                    c.prepare()
+                    c.play()
+                } catch (e: Exception) {
+                    Log.e("EngineXCar", "play failed: ${e.message}")
+                }
+            }.start()
+        }
+
+        fun toggle(context: Context) {
+            Thread {
+                try {
+                    val c = controller(context).get(5, TimeUnit.SECONDS)
+                    if (c.isPlaying) c.pause() else c.play()
+                } catch (e: Exception) {
+                    Log.e("EngineXCar", "toggle failed: ${e.message}")
+                }
+            }.start()
+        }
+
+        fun seekNext(context: Context) {
+            Thread {
+                try {
+                    controller(context).get(5, TimeUnit.SECONDS).seekToNextMediaItem()
+                } catch (e: Exception) {
+                    Log.e("EngineXCar", "next failed: ${e.message}")
+                }
+            }.start()
+        }
+
+        fun seekPrev(context: Context) {
+            Thread {
+                try {
+                    controller(context).get(5, TimeUnit.SECONDS).seekToPreviousMediaItem()
+                } catch (e: Exception) {
+                    Log.e("EngineXCar", "prev failed: ${e.message}")
+                }
+            }.start()
+        }
+    }
+}
+
+class EngineXCarSession : Session() {
+    override fun onCreateScreen(intent: Intent): Screen = CategoryScreen(carContext)
+}
+
+private fun categoryTitle(id: String): String = when (id) {
+    Catalog.CAT_WAVE -> "Моя волна"
+    Catalog.CAT_YTM -> "YouTube Music"
+    Catalog.CAT_CHART -> "Чарты"
+    Catalog.CAT_RADIO -> "Радио Live (топ-60)"
+    Catalog.CAT_SOMA -> "SomaFM"
+    Catalog.CAT_IPTV -> "IPTV"
+    Catalog.CAT_FAVS -> "Избранное"
+    else -> id.removePrefix(Catalog.IPTV_GROUP_PREFIX).ifEmpty { "Без жанра" }
+}
+
+class CategoryScreen(carContext: CarContext) : Screen(carContext) {
+
+    override fun onGetTemplate(): Template {
+        val list = ItemList.Builder()
+        fun row(id: String) {
+            list.addItem(
+                Row.Builder()
+                    .setTitle(categoryTitle(id))
+                    .setOnClickListener { screenManager.push(FolderScreen(carContext, id)) }
+                    .build()
+            )
+        }
+        row(Catalog.CAT_WAVE)
+        row(Catalog.CAT_YTM)
+        row(Catalog.CAT_CHART)
+        row(Catalog.CAT_RADIO)
+        row(Catalog.CAT_SOMA)
+        if (Catalog.iptvChannels.isNotEmpty()) row(Catalog.CAT_IPTV)
+        if (Catalog.favorites().isNotEmpty()) row(Catalog.CAT_FAVS)
+        return ListTemplate.Builder()
+            .setTitle("EngineX Radio")
+            .setSingleList(list.build())
+            .build()
+    }
+}
+
+class FolderScreen(carContext: CarContext, private val categoryId: String) : Screen(carContext) {
+
+    private var stations: List<Station> = emptyList()
+    private var groups: List<String> = emptyList()
+    private var loaded = false
+    private var started = false
+
+    private fun startLoad() {
+        if (started) return
+        started = true
+        Thread {
+            try {
+                Catalog.ensureLoaded()
+            } catch (e: Exception) {
+                Log.e("EngineXCar", "ensureLoaded failed: ${e.message}")
+            }
+            stations = when (categoryId) {
+                Catalog.CAT_WAVE -> Catalog.waveQueueCached()
+                Catalog.CAT_YTM -> Catalog.youtubeMusicTop()
+                Catalog.CAT_CHART -> Catalog.youtubeChartsTop()
+                Catalog.CAT_RADIO -> Catalog.radioTop
+                Catalog.CAT_SOMA -> Catalog.somaFm
+                Catalog.CAT_FAVS -> Catalog.favoriteStations()
+                Catalog.CAT_IPTV -> emptyList()
+                else -> if (categoryId.startsWith(Catalog.IPTV_GROUP_PREFIX)) {
+                    Catalog.iptvInGroup(categoryId.removePrefix(Catalog.IPTV_GROUP_PREFIX))
+                } else {
+                    emptyList()
+                }
+            }
+            if (categoryId == Catalog.CAT_IPTV) {
+                groups = Catalog.iptvGroups()
+            }
+            loaded = true
+            invalidate()
+        }.start()
+    }
+
+    override fun onGetTemplate(): Template {
+        startLoad()
+        if (!loaded) {
+            return ListTemplate.Builder()
+                .setTitle(categoryTitle(categoryId))
+                .setHeaderAction(Action.BACK)
+                .setLoading(true)
+                .build()
+        }
+        val list = ItemList.Builder()
+        if (categoryId == Catalog.CAT_IPTV) {
+            for (g in groups) {
+                val gid = Catalog.IPTV_GROUP_PREFIX + g
+                list.addItem(
+                    Row.Builder()
+                        .setTitle(g.ifEmpty { "Без жанра" })
+                        .setOnClickListener { screenManager.push(FolderScreen(carContext, gid)) }
+                        .build()
+                )
+            }
+        } else {
+            stations.forEachIndexed { index, st ->
+                list.addItem(
+                    Row.Builder()
+                        .setTitle(st.title)
+                        .addText(st.subtitle)
+                        .setOnClickListener {
+                            EngineXCarAppService.playList(carContext, stations, index)
+                            screenManager.push(NowPlayingCarScreen(carContext, st))
+                        }
+                        .build()
+                )
+            }
+        }
+        return ListTemplate.Builder()
+            .setTitle(categoryTitle(categoryId))
+            .setHeaderAction(Action.BACK)
+            .setSingleList(list.build())
+            .build()
+    }
+}
+
+class NowPlayingCarScreen(carContext: CarContext, private val station: Station) : Screen(carContext) {
+
+    override fun onGetTemplate(): Template {
+        val playing = EngineXCarAppService.mediaController?.isPlaying == true
+        val strip = ActionStrip.Builder()
+            .addAction(
+                Action.Builder()
+                    .setTitle("⏮")
+                    .setOnClickListener {
+                        EngineXCarAppService.seekPrev(carContext)
+                        invalidate()
+                    }
+                    .build()
+            )
+            .addAction(
+                Action.Builder()
+                    .setTitle(if (playing) "❚❚" else "▶")
+                    .setOnClickListener {
+                        EngineXCarAppService.toggle(carContext)
+                        invalidate()
+                    }
+                    .build()
+            )
+            .addAction(
+                Action.Builder()
+                    .setTitle("⏭")
+                    .setOnClickListener {
+                        EngineXCarAppService.seekNext(carContext)
+                        invalidate()
+                    }
+                    .build()
+            )
+            .build()
+        val pane = Pane.Builder()
+            .addRow(
+                Row.Builder()
+                    .setTitle(station.title)
+                    .addText(station.subtitle)
+                    .build()
+            )
+            .build()
+        return PaneTemplate.Builder(pane)
+            .setTitle(station.title)
+            .setHeaderAction(Action.BACK)
+            .setActionStrip(strip)
+            .build()
+    }
+}

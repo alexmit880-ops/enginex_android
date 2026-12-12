@@ -78,7 +78,10 @@ class NowPlayingActivity : Activity() {
     private var lastVlcVideoH = 0
     private var lastVlcSar = 1f
     private val videoHideRunnable = Runnable {
-        if (videoMode) videoOverlay.visibility = View.GONE
+        if (videoMode) {
+            videoOverlay.visibility = View.GONE
+            hideSystemBars()
+        }
     }
     private val videoTicker = object : Runnable {
         override fun run() {
@@ -292,11 +295,36 @@ class NowPlayingActivity : Activity() {
     private fun showVideoControls() {
         if (!videoMode) return
         videoOverlay.visibility = View.VISIBLE
+        hideSystemBars()
         armVideoHide()
+    }
+
+    private fun hideSystemBars() {
+        try {
+            val controller = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
+            controller.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+            controller.systemBarsBehavior =
+                androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        } catch (e: Exception) {
+            android.util.Log.e("EngineXNPVid", "hideSystemBars failed: ${e.message}")
+        }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && videoMode) hideSystemBars()
     }
 
     private fun setupVideoMode() {
         videoMode = true
+        val root = findViewById<View>(R.id.np_root)
+        root.setPadding(0, 0, 0, 0)
+        root.fitsSystemWindows = false
+        window.attributes = window.attributes.apply {
+            layoutInDisplayCutoutMode =
+                android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        }
+        hideSystemBars()
         videoItems = Catalog.npVideoItems
         videoIndex = Catalog.npVideoIndex.coerceIn(0, maxOf(0, videoItems.size - 1))
         videoRoot = findViewById(R.id.video_root_np)

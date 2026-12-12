@@ -125,11 +125,17 @@ class PlaybackService : MediaLibraryService() {
             params: LibraryParams?,
         ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> {
             val task = Callable {
-                if (parentId == Catalog.CAT_RADIO) Catalog.ensureLoaded()
-                LibraryResult.ofItemList(
-                    pageSlice(Catalog.childrenOf(parentId), page, pageSize),
-                    params,
-                )
+                try {
+                    if (parentId.startsWith("cat:radio")) Catalog.ensureLoaded()
+                    LibraryResult.ofItemList(
+                        pageSlice(Catalog.childrenOf(parentId), page, pageSize),
+                        params,
+                    )
+                } catch (e: Exception) {
+                    // голова должна получить пустой список, а не ошибку/вечную загрузку
+                    android.util.Log.w("EngineXBrowse", "children($parentId) failed: ${e.message}", e)
+                    LibraryResult.ofItemList(ImmutableList.of(), params)
+                }
             }
             return Futures.submit(task, executor)
         }
@@ -140,8 +146,13 @@ class PlaybackService : MediaLibraryService() {
             mediaId: String,
         ): ListenableFuture<LibraryResult<MediaItem>> {
             val task = Callable {
-                if (mediaId.startsWith("radio:")) Catalog.ensureLoaded()
-                LibraryResult.ofItem(Catalog.itemById(mediaId) ?: Catalog.rootItem(), null)
+                try {
+                    if (mediaId.startsWith("radio:")) Catalog.ensureLoaded()
+                    LibraryResult.ofItem(Catalog.itemById(mediaId) ?: Catalog.rootItem(), null)
+                } catch (e: Exception) {
+                    android.util.Log.w("EngineXBrowse", "item($mediaId) failed: ${e.message}", e)
+                    LibraryResult.ofItem(Catalog.rootItem(), null)
+                }
             }
             return Futures.submit(task, executor)
         }
@@ -196,8 +207,13 @@ class PlaybackService : MediaLibraryService() {
             params: LibraryParams?,
         ): ListenableFuture<LibraryResult<Void>> {
             val task = Callable {
-                Catalog.ensureLoaded()
-                lastSearchResults = Catalog.search(query)
+                try {
+                    Catalog.ensureLoaded()
+                    lastSearchResults = Catalog.search(query)
+                } catch (e: Exception) {
+                    android.util.Log.w("EngineXBrowse", "search($query) failed: ${e.message}", e)
+                    lastSearchResults = emptyList()
+                }
                 LibraryResult.ofVoid()
             }
             return Futures.submit(task, executor)

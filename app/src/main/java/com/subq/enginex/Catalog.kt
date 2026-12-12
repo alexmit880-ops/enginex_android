@@ -977,13 +977,13 @@ object Catalog {
             val plUri = MediaStore.Audio.Playlists.EXTERNAL_CONTENT_URI
             appContext.contentResolver.query(
                 plUri,
-                arrayOf(MediaStore.Audio.Playlists._ID, MediaStore.Audio.Playlists.NAME),
+                arrayOf(MediaStore.Audio.Playlists._ID, "name"),
                 null,
                 null,
-                MediaStore.Audio.Playlists.NAME + " ASC",
+                "name" + " ASC",
             )?.use { c ->
                 val idIdx = c.getColumnIndexOrThrow(MediaStore.Audio.Playlists._ID)
-                val nameIdx = c.getColumnIndexOrThrow(MediaStore.Audio.Playlists.NAME)
+                val nameIdx = c.getColumnIndexOrThrow("name")
                 while (c.moveToNext()) {
                     val pid = c.getLong(idIdx)
                     val name = c.getString(nameIdx)?.trim().orEmpty().ifBlank { "Плейлист" }

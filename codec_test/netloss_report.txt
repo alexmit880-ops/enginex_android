@@ -1,0 +1,9 @@
+radio_tab=True
+station='SomaFM Groove Salad'
+before_kill=state=PlaybackState {state=BUFFERING(6), position=0, buffered position=0, speed=0.0, updated=66656028, actions=7339699, custom actions=[], active item id=0, error=null} | metadata: size=5, description=SomaFM Groove Salad, null, null
+airplane_on_rc_out=''
+after_kill_+=state=PlaybackState {state=BUFFERING(6), position=-1, buffered position=-1, speed=0.0, updated=66667469, actions=7339683, custom actions=[], active item id=0, error=null} | metadata: size=5, description=SomaFM Groove Salad, null, null
+after_kill_+=state=PlaybackState {state=BUFFERING(6), position=-1, buffered position=-1, speed=0.0, updated=66683690, actions=7339683, custom actions=[], active item id=0, error=null} | metadata: size=5, description=SomaFM Groove Salad, null, null
+after_kill_+=state=PlaybackState {state=BUFFERING(6), position=-1, buffered position=-1, speed=0.0, updated=66702935, actions=7339683, custom actions=[], active item id=0, error=null} | metadata: size=5, description=SomaFM Groove Salad, null, null
+airplane_off=''
+after_restore=state=PlaybackState {state=BUFFERING(6), position=-1, buffered position=-1, speed=0.0, updated=66709060, actions=7339683, custom actions=[], active item id=0, error=null} | metadata: size=5, description=SomaFM Groove Salad, null, null

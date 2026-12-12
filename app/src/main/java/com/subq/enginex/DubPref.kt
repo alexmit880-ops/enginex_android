@@ -86,7 +86,10 @@ object DubPref {
             null
         }
         if (uri == null) return "stream"
-        val s = uri.toString()
+        return seriesKeyForUri(uri.toString())
+    }
+
+    private fun seriesKeyForUri(s: String): String {
         return if (s.startsWith("content://") || s.startsWith("file://")) {
             // полный URI с id файла: ключ по папке (без id) был один на все локальные видео
             s.takeLast(90)
@@ -96,6 +99,49 @@ object DubPref {
             } catch (e: Exception) {
                 s.take(60)
             }
+        }
+    }
+
+
+    /** Бейдж русской озвучки по лучшей дорожке: 'RU · Дубляж · 5.1' или ''. */
+    fun buildBadge(format: Format): String {
+        val label = format.label.orEmpty().lowercase(Locale.ROOT)
+        val isRu = normalizeLang(format.language) == "ru" ||
+            label.contains("русск") || label.contains("russian")
+        if (!isRu) return ""
+        val kind = when {
+            "дубляж" in label || "dub" in label || "лицензи" in label -> "Дубляж"
+            "многоголос" in label -> "многоголосый"
+            "одноголос" in label -> "одноголосый"
+            else -> ""
+        }
+        val ch = format.channelCount
+        val chLabel = when (ch) {
+            6 -> "5.1"
+            8 -> "7.1"
+            else -> if (ch > 2) "$ch кан." else ""
+        }
+        return listOf("RU", kind, chLabel).filter { it.isNotEmpty() }.joinToString(" · ")
+    }
+
+    /** Сохранённый бейдж для URI (пишется при воспроизведении, когда дорожки известны). */
+    fun badgeFor(context: Context, uriString: String): String =
+        try {
+            context.getSharedPreferences("enginex", Context.MODE_PRIVATE)
+                .getString("dub_badge::" + seriesKeyForUri(uriString), "") ?: ""
+        } catch (e: Exception) {
+            ""
+        }
+
+    private fun saveBadge(context: Context, key: String, badge: String) {
+        try {
+            val prefs = context.getSharedPreferences("enginex", Context.MODE_PRIVATE)
+            if (prefs.getString("dub_badge::$key", "") != badge) {
+                prefs.edit().putString("dub_badge::$key", badge).apply()
+                Log.e("EngineXDub", "badge $badge key=$key")
+            }
+        } catch (e: Exception) {
+            // бейдж — необязательная подсказка
         }
     }
 
@@ -130,6 +176,8 @@ object DubPref {
             var bestIndex = -1
             var bestScore = Int.MIN_VALUE
             var bestFormat: Format? = null
+            var bestRuScore = Int.MIN_VALUE
+            var bestRuFormat: Format? = null
             for (gi in tracks.groups.indices) {
                 val g = tracks.groups[gi]
                 if (g.type != C.TRACK_TYPE_AUDIO) continue
@@ -142,10 +190,23 @@ object DubPref {
                         bestIndex = ti
                         bestFormat = f
                     }
+                    // бейдж — лучшая RU-дорожка без учёта памяти (как на десктопе)
+                    val fLabel = f.label.orEmpty().lowercase(Locale.ROOT)
+                    val isRuCand = normalizeLang(f.language) == "ru" ||
+                        fLabel.contains("русск") || fLabel.contains("russian")
+                    if (isRuCand) {
+                        val scRu = scoreAudio(f, "", "")
+                        if (scRu > bestRuScore) {
+                            bestRuScore = scRu
+                            bestRuFormat = f
+                        }
+                    }
                 }
             }
             val group = bestGroup ?: return
             val fmt = bestFormat ?: return
+            bestRuFormat?.let { buildBadge(it) }?.takeIf { it.isNotEmpty() }
+                ?.let { saveBadge(context, key, it) }
             val already = tracks.groups.firstOrNull { it.mediaTrackGroup.id == group.id }
                 ?.isTrackSelected(bestIndex) == true
             val sig = "$key|${group.id}|$bestIndex"

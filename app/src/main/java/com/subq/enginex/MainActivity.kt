@@ -61,6 +61,7 @@ class MainActivity : Activity() {
     private var mode = Mode.HOME
     private var libraryVideo = false
     private var videoFolder: String? = null // null = все папки (сегмент Видео)
+    private var videoOnlyRu = false // только видео с русской озвучкой (бейдж из DubPref)
     private var libTab = 0 // 0 песни, 1 артисты, 2 папки, 3 плейлисты, 4 загруженные, 5 подборки
     private var libSort = 0 // 0 название, 1 артист, 2 альбом, 3 папка
     private var libGroupKind = 0 // 0 нет, 1 артист, 2 папка, 3 плейлист, 4 подборка
@@ -699,6 +700,10 @@ class MainActivity : Activity() {
                 setOnClickListener { onClick() }
             })
         }
+        chip("Только с RU-озвучкой", videoOnlyRu) {
+            videoOnlyRu = !videoOnlyRu
+            refreshList()
+        }
         chip("Все папки (${Catalog.localVideos.size})", videoFolder == null) {
             videoFolder = null
             refreshList()
@@ -916,9 +921,16 @@ class MainActivity : Activity() {
             Mode.RADIO -> Catalog.radioInGroup(
                 if (::spinRadioGroup.isInitialized) spinRadioGroup.selectedItem?.toString().orEmpty() else ""
             )
-            Mode.LIBRARY -> if (libraryVideo) Catalog.localVideos.filter {
-                videoFolder == null || it.folder.ifBlank { "Без папки" } == videoFolder
-            } else libraryMusicItems()
+            Mode.LIBRARY -> if (libraryVideo) Catalog.localVideos
+                .filter { videoFolder == null || it.folder.ifBlank { "Без папки" } == videoFolder }
+                .map { st ->
+                    val badge = DubPref.badgeFor(this, st.streamUrl)
+                    if (badge.isNotEmpty() && !st.subtitle.contains(badge)) {
+                        st.copy(subtitle = listOf(st.subtitle, badge).filter { it.isNotEmpty() }.joinToString(" · "))
+                    } else st
+                }
+                .filter { !videoOnlyRu || DubPref.badgeFor(this, it.streamUrl).isNotEmpty() }
+            else libraryMusicItems()
             Mode.IPTV -> {
                 val plNames = Catalog.iptvPlaylistNames
                 val plAdapter = ArrayAdapter(

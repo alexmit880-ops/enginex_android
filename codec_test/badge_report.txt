@@ -1,0 +1,6 @@
+lib_tab=True
+row_found=True
+ru_texts_after_play=['Только с RU-озвучкой', '▷\nRUTUBE']
+chip='Только с RU-озвучкой' at=318,701
+filtered_rows=['IPTV · ', 'каналов: 4969', 'Избранное', 'станций: 1', 'Моя волна', 'подборка по вашим вкусам', 'Медиатека', '000Dubsubs', '0:30 · Movies · RU · Дубляж', 'Ничего не играет']
+badge_logs=['12-12 15:50:37.284 21974 21974 E EngineXDub: badge RU · Дубляж key=content://media/external/video/media/1000009256']

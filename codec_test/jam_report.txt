@@ -1,0 +1,7 @@
+jamendo_tab=True
+field='Поиск на Jamendo'
+find_btn=True
+license_node='I.D. · 3:33 · CC BY-NC-ND'
+title_node='Jamendo'
+session=['state=PlaybackState {state=PAUSED(2), position=-1, buffered position=0, speed=1.0, updated=169923448, actions=567, custom actions=[], active item id=1, error=null}', 'metadata: size=16, description=Record, , null', 'state=PlaybackState {state=NONE(0), position=0, buffered position=0, speed=1.0, updated=173783115, actions=2477828, custom actions=[], active item id=-1, error=null}', 'state=PlaybackState {state=NONE(0), position=0, buffered position=0, speed=1.0, updated=173783219, actions=8192, custom actions=[], active item id=-1, error=null}']
+log=[]

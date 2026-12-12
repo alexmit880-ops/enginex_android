@@ -1701,6 +1701,46 @@ object Catalog {
         return out
     }
 
+    private const val JAMENDO_CLIENT_ID = "22806f8e"
+
+    fun searchJamendo(query: String): List<Station> {
+        val enc = URLEncoder.encode(query, "UTF-8")
+        val text = httpGet(
+            "https://api.jamendo.com/v3.0/tracks/?client_id=$JAMENDO_CLIENT_ID" +
+                "&format=json&search=$enc&limit=30&order=relevance"
+        )
+        val arr = JSONObject(text).optJSONArray("results") ?: JSONArray()
+        val out = mutableListOf<Station>()
+        for (i in 0 until arr.length()) {
+            val t = arr.optJSONObject(i) ?: continue
+            val tid = t.optLong("id", 0)
+            val title = t.optString("name")
+            val audio = t.optString("audio")
+            if (tid == 0L || title.isEmpty() || audio.isEmpty()) continue
+            val artist = t.optString("artist_name")
+            val durSec = t.optInt("duration", 0)
+            val dur = if (durSec > 0) {
+                "${durSec / 60}:${(durSec % 60).toString().padStart(2, '0')}"
+            } else {
+                ""
+            }
+            val licRaw = t.optString("license_ccurl")
+            val lic = licRaw.substringAfter("/licenses/", "").substringBefore("/").uppercase()
+            val licLabel = if (lic.isNotEmpty()) "CC $lic" else ""
+            out.add(
+                Station(
+                    id = "jamendo:$tid",
+                    title = title,
+                    subtitle = listOf(artist, dur, licLabel).filter { it.isNotEmpty() }.joinToString(" · "),
+                    streamUrl = audio,
+                    artworkUrl = t.optString("image").ifEmpty { null },
+                )
+            )
+        }
+        android.util.Log.e("EngineXJamendo", "search '$query': ${out.size} items")
+        return out
+    }
+
     fun searchYouTube(query: String): List<Station> {
         val viaInnertube = try {
             searchInnertube(query)

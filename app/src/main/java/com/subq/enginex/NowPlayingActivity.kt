@@ -65,6 +65,8 @@ class NowPlayingActivity : Activity() {
     private lateinit var tvVTitle: TextView
     private lateinit var tvVStatus: TextView
     private lateinit var btnVPlay: Button
+    private lateinit var btnVScale: Button
+    private var scaleMode: Int = 0
     private lateinit var btnVChannels: Button
     private lateinit var playerViewNp: androidx.media3.ui.PlayerView
     private lateinit var surfaceVlc: android.view.SurfaceView
@@ -315,6 +317,23 @@ class NowPlayingActivity : Activity() {
         if (hasFocus && videoMode) hideSystemBars()
     }
 
+    private fun applyScaleMode(save: Boolean = false) {
+        val modes = intArrayOf(
+            androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT,
+            androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM,
+            androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FILL,
+        )
+        val names = arrayOf("Вписать", "Заполнить", "Растянуть")
+        if (::playerViewNp.isInitialized) {
+            playerViewNp.resizeMode = modes[scaleMode.coerceIn(0, 2)]
+        }
+        if (::btnVScale.isInitialized) btnVScale.text = names[scaleMode.coerceIn(0, 2)]
+        if (save) {
+            getSharedPreferences("enginex", android.content.Context.MODE_PRIVATE)
+                .edit().putInt("np_scale_mode", scaleMode).apply()
+        }
+    }
+
     private fun setupVideoMode() {
         videoMode = true
         val root = findViewById<View>(R.id.np_root)
@@ -337,6 +356,15 @@ class NowPlayingActivity : Activity() {
         tvVStatus = findViewById(R.id.tv_vstatus_np)
         btnVPlay = findViewById(R.id.btn_vplay_np)
         btnVChannels = findViewById(R.id.btn_vchannels_np)
+        btnVScale = findViewById(R.id.btn_vscale_np)
+        scaleMode = getSharedPreferences("enginex", android.content.Context.MODE_PRIVATE)
+            .getInt("np_scale_mode", 1)
+        btnVScale.setOnClickListener {
+            scaleMode = (scaleMode + 1) % 3
+            applyScaleMode(save = true)
+            armVideoHide()
+        }
+        applyScaleMode()
         surfaceVlc = findViewById(R.id.surface_vlc_np)
         val hideIds = listOf(
             R.id.btn_np_close, R.id.iv_np_art, R.id.tv_np_title, R.id.tv_np_artist,
@@ -493,11 +521,13 @@ class NowPlayingActivity : Activity() {
             playerViewNp.visibility = View.GONE
             surfaceVlc.visibility = View.VISIBLE
             usingVlc = true
+            if (::btnVScale.isInitialized) btnVScale.visibility = View.GONE
             pendingVlcStartPosMs = startPosMs
             if (vlcSurfaceReady) startVlc(aviPath, startPosMs) else pendingVlcPath = aviPath
             return
         }
         usingVlc = false
+        if (::btnVScale.isInitialized) btnVScale.visibility = View.VISIBLE
         if (vlcPlayer != null) {
             vlcPlayer?.stop()
             playerViewNp.visibility = View.VISIBLE

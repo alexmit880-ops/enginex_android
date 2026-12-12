@@ -1,0 +1,4 @@
+lib_tab=True
+row='0:00'
+Вписать_btn=True
+Заполнить_btn=False

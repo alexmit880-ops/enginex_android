@@ -1,0 +1,5 @@
+http server on 8765
+iptv_tab=True
+status_initial=каналов: 3
+url_btn=False
+spinner_shows_test999=False

@@ -1,0 +1,4 @@
+emulator-5554: [('Мои IPTV', 3)]
+emulator-5554 active_pref: ''
+aff312be: parse_fail len=0 head='' err=Expecting value: line 1 column 1 (char 0)
+aff312be active_pref: ''

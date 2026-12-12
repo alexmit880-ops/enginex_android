@@ -82,6 +82,7 @@ class MainActivity : Activity() {
     private lateinit var listView: ListView
     private lateinit var stationAdapter: StationAdapter
     private lateinit var spinGroup: Spinner
+    private lateinit var spinPlaylist: Spinner
     private lateinit var spinRadioGroup: Spinner
     private lateinit var featuredRow: LinearLayout
     private lateinit var tvNow: TextView
@@ -165,6 +166,7 @@ class MainActivity : Activity() {
         status = findViewById(R.id.status)
         listView = findViewById(R.id.list_stations)
         spinGroup = findViewById(R.id.spin_group)
+        spinPlaylist = findViewById(R.id.spin_playlist)
         spinRadioGroup = findViewById(R.id.spin_radio_group)
         val radioSpinAdapter = ArrayAdapter(
             this,
@@ -417,6 +419,17 @@ class MainActivity : Activity() {
 
         findViewById<Button>(R.id.btn_iptv_url).setOnClickListener { askIptvUrl() }
         findViewById<Button>(R.id.btn_iptv_file).setOnClickListener { pickIptvFile() }
+        spinPlaylist.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                val name = Catalog.iptvPlaylistNames.getOrNull(position) ?: return
+                if (name != Catalog.activeIptvPlaylist) {
+                    Catalog.setActiveIptvPlaylist(name)
+                    if (mode == Mode.IPTV) refreshList()
+                }
+            }
+            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+        }
+        findViewById<Button>(R.id.btn_iptv_del).setOnClickListener { confirmDeleteIptvPlaylist() }
         spinGroup.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
                 if (mode == Mode.IPTV) refreshList()
@@ -869,6 +882,16 @@ class MainActivity : Activity() {
                 videoFolder == null || it.folder.ifBlank { "Без папки" } == videoFolder
             } else libraryMusicItems()
             Mode.IPTV -> {
+                val plNames = Catalog.iptvPlaylistNames
+                val plAdapter = ArrayAdapter(
+                    this,
+                    android.R.layout.simple_spinner_item,
+                    plNames.ifEmpty { listOf("— нет плейлистов —") },
+                )
+                plAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+                spinPlaylist.adapter = plAdapter
+                val plIdx = plNames.indexOf(Catalog.activeIptvPlaylist)
+                if (plIdx >= 0) spinPlaylist.setSelection(plIdx)
                 val groups = Catalog.iptvGroups()
                 val spinAdapter = ArrayAdapter(
                     this,
@@ -910,7 +933,8 @@ class MainActivity : Activity() {
                     "${libStatusLabel()}: ${items.size}"
                 }
             }
-            Mode.IPTV -> if (items.isEmpty()) "IPTV пуст: загрузите плейлист (URL или файл)" else "Каналов: ${items.size}"
+            Mode.IPTV -> if (items.isEmpty()) "IPTV пуст: загрузите плейлист (URL или файл)"
+                else "Каналов: ${items.size} · ${Catalog.activeIptvPlaylist}"
             Mode.YOUTUBE -> if (items.isEmpty()) "Поиск на YouTube" else "Найдено: ${items.size}"
             Mode.RUTUBE -> if (items.isEmpty()) "Поиск на Rutube" else "Найдено: ${items.size}"
             Mode.WAVE -> if (items.isEmpty()) "Собираю волну по вашим вкусам…"
@@ -1197,15 +1221,45 @@ class MainActivity : Activity() {
 
     // ---------------- IPTV ----------------
 
-    private fun askIptvUrl() {
-        val edit = EditText(this)
-        edit.hint = "https://…/playlist.m3u"
+    private fun confirmDeleteIptvPlaylist() {
+        val name = Catalog.activeIptvPlaylist
+        if (name.isEmpty()) {
+            status.text = "Нет плейлиста для удаления"
+            return
+        }
         AlertDialog.Builder(this)
-            .setTitle("URL плейлиста IPTV")
-            .setView(edit)
+            .setTitle("Удалить плейлист?")
+            .setMessage("«$name» будет удалён полностью.")
+            .setPositiveButton("Удалить") { _, _ ->
+                Catalog.deleteIptvPlaylist(name)
+                refreshList()
+                status.text = "Плейлист удалён: $name"
+            }
+            .setNegativeButton("Отмена", null)
+            .show()
+    }
+
+    private fun askIptvUrl() {
+        val nameEdit = EditText(this)
+        nameEdit.hint = "Название плейлиста"
+        val urlEdit = EditText(this)
+        urlEdit.hint = "https://…/playlist.m3u"
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            val d = resources.displayMetrics.density
+            setPadding((24 * d).toInt(), (8 * d).toInt(), (24 * d).toInt(), 0)
+            addView(nameEdit)
+            addView(urlEdit)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Новый плейлист IPTV")
+            .setView(box)
             .setPositiveButton("Загрузить") { _, _ ->
-                val url = edit.text.toString().trim()
-                if (url.isNotEmpty()) loadIptvAsync { Catalog.loadIptvFromUrl(url) }
+                val url = urlEdit.text.toString().trim()
+                if (url.isNotEmpty()) {
+                    val name = nameEdit.text.toString().trim().ifEmpty { "Плейлист" }
+                    loadIptvAsync { Catalog.addIptvPlaylistFromUrl(name, url) }
+                }
             }
             .setNegativeButton("Отмена", null)
             .show()
@@ -1225,11 +1279,21 @@ class MainActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode != REQ_PICK_IPTV || resultCode != RESULT_OK) return
         val uri: Uri = data?.data ?: return
-        loadIptvAsync {
-            val text = contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-                ?: throw IllegalStateException("не читается файл")
-            Catalog.loadIptvFromText(text)
-        }
+        val nameEdit = EditText(this)
+        nameEdit.hint = "Название плейлиста"
+        AlertDialog.Builder(this)
+            .setTitle("Новый плейлист IPTV")
+            .setView(nameEdit)
+            .setPositiveButton("Загрузить") { _, _ ->
+                val name = nameEdit.text.toString().trim().ifEmpty { "Плейлист" }
+                loadIptvAsync {
+                    val text = contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                        ?: throw IllegalStateException("не читается файл")
+                    Catalog.addIptvPlaylistFromText(name, text)
+                }
+            }
+            .setNegativeButton("Отмена", null)
+            .show()
     }
 
     private fun loadIptvAsync(loader: () -> Int) {
@@ -1240,7 +1304,7 @@ class MainActivity : Activity() {
                 result.fold(
                     onSuccess = { added ->
                         refreshList()
-                        status.text = "IPTV: +$added новых (всего ${Catalog.iptvChannels.size})"
+                        status.text = "IPTV: ${Catalog.activeIptvPlaylist} — каналов: ${Catalog.iptvChannels.size}"
                     },
                     onFailure = { e ->
                         status.text = "Ошибка загрузки IPTV: ${e.message}"

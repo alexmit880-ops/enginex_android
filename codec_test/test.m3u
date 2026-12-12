@@ -1,0 +1,7 @@
+#EXTM3U
+#EXTINF:-1 group-title="Новости" tvg-logo="",Тест Один
+http://10.0.2.2:8765/stream1.mp3
+#EXTINF:-1 group-title="Спорт" tvg-logo="",Тест Два
+http://10.0.2.2:8765/stream2.mp3
+#EXTINF:-1 group-title="Новости" tvg-logo="",Тест Три
+http://10.0.2.2:8765/stream3.mp3

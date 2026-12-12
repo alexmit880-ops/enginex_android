@@ -284,29 +284,102 @@ object Catalog {
     var iptvChannels: List<Station> = emptyList()
         private set
 
+    private val iptvPlaylistsMap = LinkedHashMap<String, List<Station>>()
+
+    @Volatile
+    var activeIptvPlaylist: String = ""
+        private set
+
+    val iptvPlaylistNames: List<String>
+        get() = iptvPlaylistsMap.keys.toList()
+
     private fun iptvFile(): File = File(appContext.filesDir, "iptv_channels.json")
 
+    private fun iptvPlaylistsFile(): File = File(appContext.filesDir, "iptv_playlists.json")
+
+    private fun stationFromJson(o: JSONObject?): Station? {
+        val obj = o ?: return null
+        val url = obj.optString("url")
+        if (url.isEmpty()) return null
+        return Station(
+            id = "iptv:$url",
+            title = obj.optString("name").ifEmpty { "Канал" },
+            subtitle = obj.optString("group"),
+            streamUrl = url,
+            artworkUrl = obj.optString("logo").ifEmpty { null },
+        )
+    }
+
+    private fun saveIptvPlaylists() {
+        try {
+            val arr = JSONArray()
+            for ((name, channels) in iptvPlaylistsMap) {
+                val chArr = JSONArray()
+                for (c in channels) {
+                    chArr.put(
+                        JSONObject()
+                            .put("name", c.title)
+                            .put("group", c.subtitle)
+                            .put("url", c.streamUrl)
+                            .put("logo", c.artworkUrl ?: "")
+                    )
+                }
+                arr.put(JSONObject().put("name", name).put("channels", chArr))
+            }
+            iptvPlaylistsFile().writeText(arr.toString())
+            prefs.edit().putString("iptv_active_pl", activeIptvPlaylist).apply()
+        } catch (e: Exception) {
+            // не критично
+        }
+    }
+
     fun loadIptvCache() {
+        try {
+            val plFile = iptvPlaylistsFile()
+            if (plFile.exists()) {
+                val arr = JSONArray(plFile.readText())
+                iptvPlaylistsMap.clear()
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val name = o.optString("name").trim().ifEmpty { "Плейлист" }
+                    val chArr = o.optJSONArray("channels") ?: JSONArray()
+                    val list = mutableListOf<Station>()
+                    for (j in 0 until chArr.length()) {
+                        stationFromJson(chArr.optJSONObject(j))?.let { list.add(it) }
+                    }
+                    iptvPlaylistsMap[name] = list
+                }
+                val savedActive = prefs.getString("iptv_active_pl", "") ?: ""
+                activeIptvPlaylist = if (iptvPlaylistsMap.containsKey(savedActive)) {
+                    savedActive
+                } else {
+                    iptvPlaylistsMap.keys.firstOrNull().orEmpty()
+                }
+                iptvChannels = iptvPlaylistsMap[activeIptvPlaylist] ?: emptyList()
+                android.util.Log.e(
+                    "EngineXIptv",
+                    "playlists loaded: ${iptvPlaylistsMap.size}, active=$activeIptvPlaylist channels=${iptvChannels.size}",
+                )
+                return
+            }
+        } catch (e: Exception) {
+            android.util.Log.e("EngineXIptv", "playlists load failed: ${e.message}")
+            iptvPlaylistsMap.clear()
+        }
         try {
             val file = iptvFile()
             if (!file.exists()) return
             val arr = JSONArray(file.readText())
             val list = mutableListOf<Station>()
             for (i in 0 until arr.length()) {
-                val o = arr.optJSONObject(i) ?: continue
-                val url = o.optString("url")
-                if (url.isEmpty()) continue
-                list.add(
-                    Station(
-                        id = "iptv:$url",
-                        title = o.optString("name").ifEmpty { "Канал" },
-                        subtitle = o.optString("group"),
-                        streamUrl = url,
-                        artworkUrl = o.optString("logo").ifEmpty { null },
-                    )
-                )
+                stationFromJson(arr.optJSONObject(i))?.let { list.add(it) }
             }
             iptvChannels = list
+            if (list.isNotEmpty()) {
+                iptvPlaylistsMap["Мои IPTV"] = list
+                activeIptvPlaylist = "Мои IPTV"
+                saveIptvPlaylists()
+            }
             android.util.Log.e("EngineXIptv", "cache loaded: ${list.size} channels")
         } catch (e: Exception) {
             android.util.Log.e("EngineXIptv", "cache load failed: ${e.message}")
@@ -381,6 +454,10 @@ object Catalog {
             }
         }
         iptvChannels = merged
+        if (activeIptvPlaylist.isNotEmpty()) {
+            iptvPlaylistsMap[activeIptvPlaylist] = merged
+            saveIptvPlaylists()
+        }
         saveIptvCache()
         return added
     }
@@ -389,6 +466,52 @@ object Catalog {
         val added = loadIptvFromText(httpGet(url, 20_000))
         prefs.edit().putString("iptv_source", url).apply()
         return added
+    }
+
+    fun addIptvPlaylist(nameRaw: String, channels: List<Station>): Int {
+        val seen = mutableSetOf<String>()
+        val deduped = channels.filter { seen.add(it.streamUrl) }
+        var name = nameRaw.trim().ifEmpty { "Плейлист" }
+        if (iptvPlaylistsMap.containsKey(name)) {
+            var n = 2
+            while (iptvPlaylistsMap.containsKey("$name $n")) n++
+            name = "$name $n"
+        }
+        iptvPlaylistsMap[name] = deduped
+        activeIptvPlaylist = name
+        iptvChannels = deduped
+        saveIptvPlaylists()
+        saveIptvCache()
+        return deduped.size
+    }
+
+    fun addIptvPlaylistFromText(name: String, text: String): Int =
+        addIptvPlaylist(name, parseM3u(text))
+
+    fun addIptvPlaylistFromUrl(name: String, url: String): Int {
+        val text = httpGet(url, 20_000)
+        prefs.edit().putString("iptv_source", url).apply()
+        return addIptvPlaylistFromText(name, text)
+    }
+
+    fun setActiveIptvPlaylist(name: String) {
+        if (!iptvPlaylistsMap.containsKey(name)) return
+        activeIptvPlaylist = name
+        iptvChannels = iptvPlaylistsMap[name] ?: emptyList()
+        saveIptvPlaylists()
+        saveIptvCache()
+    }
+
+    fun deleteIptvPlaylist(name: String) {
+        if (!iptvPlaylistsMap.containsKey(name)) return
+        val wasActive = activeIptvPlaylist == name
+        iptvPlaylistsMap.remove(name)
+        if (wasActive) {
+            activeIptvPlaylist = iptvPlaylistsMap.keys.firstOrNull().orEmpty()
+            iptvChannels = iptvPlaylistsMap[activeIptvPlaylist] ?: emptyList()
+        }
+        saveIptvPlaylists()
+        saveIptvCache()
     }
 
     fun iptvGroups(): List<String> =

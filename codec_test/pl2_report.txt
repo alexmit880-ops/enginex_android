@@ -1,0 +1,8 @@
+tap 'iptv' -> True
+name_field=True
+url_field=True {'text': 'https://…/playlist.m3u', 'desc': '', 'x': 540, 'y': 869, 'clickable': True}
+load_btn=True
+spinner_shows_test999=True
+dropdown_moi=False
+del_confirm=True
+after_delete=«Мои IPTV» будет удалён полностью.

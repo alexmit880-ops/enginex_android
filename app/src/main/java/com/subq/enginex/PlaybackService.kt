@@ -43,6 +43,8 @@ class PlaybackService : MediaLibraryService() {
         player.trackSelectionParameters = player.trackSelectionParameters
             .buildUpon()
             .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_VIDEO, true)
+            .setPreferredAudioLanguages("ru", "en")
+            .setPreferredTextLanguages("ru", "en")
             .build()
         player.addListener(
             object : Player.Listener {
@@ -55,6 +57,10 @@ class PlaybackService : MediaLibraryService() {
                         player.prepare()
                         player.play()
                     }
+                }
+
+                override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
+                    DubPref.applyToPlayer(player, this@PlaybackService)
                 }
 
                 override fun onPlaybackStateChanged(state: Int) {

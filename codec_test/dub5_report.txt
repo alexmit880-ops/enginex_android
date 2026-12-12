@@ -1,0 +1,3 @@
+coll_rename_rc=0 out='' err='Error while accessing provider:media\r\njava.lang.SecurityException: Permission Denial: Do not have permission in call getContentProviderExternal() from pid=15400, uid=10483 requires android.permission.'
+lib_tab=True
+swipes=46 row=None

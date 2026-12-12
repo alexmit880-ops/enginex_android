@@ -1,0 +1,8 @@
+ls rc=1  ls: /sdcard/Movies/dubtest.mkv: No such file or directory
+insert rc=0 out='' err=''
+query rc=0 out='' err='Error while accessing provider:media\r\njava.lang.IllegalArgumentException: Invalid token Dubtest\r\n\tat android.database.Da'
+lib_tab=True
+video_seg=True
+row='000Dubtest'
+session=['state=PlaybackState {state=PAUSED(2), position=-1, buffered position=0, speed=1.0, updated=169923448, actions=567, custom actions=[], active item id=1, error=null}', 'metadata: size=16, description=Record, , null', 'state=PlaybackState {state=NONE(0), position=0, buffered position=0, speed=1.0, updated=173783115, actions=2477828, custom actions=[], active item id=-1, error=null}', 'state=PlaybackState {state=NONE(0), position=0, buffered position=0, speed=1.0, updated=173783219, actions=8192, custom actions=[], active item id=-1, error=null}']
+dub_log=[]

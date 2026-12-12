@@ -393,6 +393,10 @@ class NowPlayingActivity : Activity() {
                 androidx.media3.exoplayer.DefaultRenderersFactory(this).setMediaCodecSelector(selector)
             )
             .build()
+        p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
+            .setPreferredAudioLanguages("ru", "en")
+            .setPreferredTextLanguages("ru", "en")
+            .build()
         videoPlayer = p
         playerViewNp.player = p
         p.addListener(
@@ -406,6 +410,10 @@ class NowPlayingActivity : Activity() {
                         Player.STATE_ENDED ->
                             if (videoIndex + 1 < videoItems.size) playVideoAt(videoIndex + 1)
                     }
+                }
+
+                override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
+                    DubPref.applyToPlayer(p, this@NowPlayingActivity)
                 }
 
                 override fun onIsPlayingChanged(isPlaying: Boolean) {

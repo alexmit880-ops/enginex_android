@@ -194,6 +194,11 @@ class MainActivity : Activity() {
         sectionTitle = findViewById(R.id.section_title)
         playerView = findViewById(R.id.player_view)
         localPlayer = ExoPlayer.Builder(this).build()
+        localPlayer?.trackSelectionParameters = localPlayer!!.trackSelectionParameters
+            .buildUpon()
+            .setPreferredAudioLanguages("ru", "en")
+            .setPreferredTextLanguages("ru", "en")
+            .build()
         playerView.player = localPlayer
         videoContainer = findViewById(R.id.video_container)
         controlsOverlay = findViewById(R.id.video_controls_overlay)
@@ -314,6 +319,10 @@ class MainActivity : Activity() {
             override fun onMediaMetadataChanged(mediaMetadata: androidx.media3.common.MediaMetadata) {
                 val t = mediaMetadata.title?.toString()
                 if (!t.isNullOrBlank()) tvNow.text = t
+            }
+
+            override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
+                localPlayer?.let { DubPref.applyToPlayer(it, this@MainActivity) }
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {

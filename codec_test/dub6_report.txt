@@ -1,0 +1,4 @@
+insert rc=0 out='' err='Error while accessing provider:media\r\njava.lang.SecurityException: Permission Denial: Do not have permission in call getContentProviderExternal() from pid=18366, uid=10483 requires android.permission.'
+lib_tab=True
+video_seg=True
+row=None

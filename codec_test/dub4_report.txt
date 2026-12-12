@@ -1,0 +1,5 @@
+rename_rc=0 out='' err='Error while accessing provider:media\r\njava.lang.SecurityException: Permission Denial: Do not have permission in call getContentProviderExternal() from pid=14471'
+plain_rename_rc=0 out='' err='Error while accessing provider:media\r\njava.lang.IllegalStateException: java.io.FileNotFoundException: No item at content://media/external/video/media/1000009251'
+query='' err='Error while accessing provider:media\r\njava.lang.SecurityException: Permission Denial: Do not have permission in call get'
+lib_tab=True
+row=None

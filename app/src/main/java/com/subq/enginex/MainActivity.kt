@@ -347,6 +347,7 @@ class MainActivity : Activity() {
                         finalizePrev()
                     }
                 }
+                applyLandscapeLayout()
             }
         })
         stationAdapter = StationAdapter()
@@ -474,6 +475,7 @@ class MainActivity : Activity() {
             videoContainer.visibility = View.GONE
             controller?.stop()
             tvNow.text = "Остановлено"
+            applyLandscapeLayout()
         }
         findViewById<View>(R.id.row_nowplay).setOnClickListener {
             if (videoContainer.visibility != View.VISIBLE) {
@@ -513,6 +515,7 @@ class MainActivity : Activity() {
                                 ivNow.setBackgroundColor(Color.parseColor(paletteColor(title)))
                             }
                         }
+                        applyLandscapeLayout()
                     }
                 })
                 refreshList() // статус по режиму, а не служебное сообщение
@@ -1073,6 +1076,7 @@ class MainActivity : Activity() {
             ivNow.setImageDrawable(null)
             ivNow.setBackgroundColor(Color.parseColor(paletteColor(st.title)))
         }
+        applyLandscapeLayout()
     }
 
     private fun paletteColor(seed: String): String =
@@ -1564,6 +1568,15 @@ class MainActivity : Activity() {
             if (landscape) View.GONE else View.VISIBLE
         findViewById<View>(R.id.status).visibility =
             if (landscape && mode == Mode.LIBRARY) View.GONE else View.VISIBLE
+        // пустой now-play в ландшафте прячем - списку нужнее место
+        val cState = controller?.playbackState
+        val idleNow = ((::tvNow.isInitialized &&
+            (tvNow.text?.toString() == "Ничего не играет" || tvNow.text?.toString() == "Остановлено")) ||
+            cState == androidx.media3.common.Player.STATE_IDLE ||
+            cState == androidx.media3.common.Player.STATE_ENDED) &&
+            localPlayer?.isPlaying != true
+        findViewById<View>(R.id.row_nowplay).visibility =
+            if (landscape && idleNow) View.GONE else View.VISIBLE
         // в альбомной медиатеке строки чипов/поиска съедают всю высоту - список важнее
         val libTabsView = findViewById<View>(R.id.row_lib_tabs)
         val libSearchView = findViewById<View>(R.id.ed_lib_search)

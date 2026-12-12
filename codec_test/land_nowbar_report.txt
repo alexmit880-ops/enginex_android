@@ -1,0 +1,5 @@
+lib_tab=True
+idle_nowbar_shown=False
+song=True
+playing_nowbar_shown=True
+after_stop_idle_shown=False stopped_shown=False

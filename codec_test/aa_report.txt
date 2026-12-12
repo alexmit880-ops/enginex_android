@@ -1,0 +1,12 @@
+audius tab=True
+audius field=True 'Поиск на Audius'
+audius find_btn=True
+audius row='Daft Punk - One More Time (Sury Have Dubz Remix)' status='Найдено: 30'
+audius_log=[]
+audius_session=['state=PlaybackState {state=PLAYING(3), position=0, buffered position=4176, speed=1.0, updated=173921577, actions=7340027, custom actions=[], active item id=0, error=null}', 'metadata: size=10, description=Daft Punk - One More Time (Sury Have Dubz Remix), null, null', 'state=PlaybackState {state=PAUSED(2), position=-1, buffered position=0, speed=1.0, updated=169923448, actions=567, custom actions=[], active item id=1, error=null}', 'metadata: size=16, description=Record, , null']
+archive tab=True
+archive field=True 'Поиск в Internet Archive'
+archive find_btn=True
+archive row='Ищу в Internet Archive: daft punk…' status=None
+archive_log=["12-12 13:33:20.698 19790 28160 E EngineXArchive: search 'daft punk': 20 items"]
+archive_session=['state=PlaybackState {state=PLAYING(3), position=34752, buffered position=104856, speed=1.0, updated=173956547, actions=7340027, custom actions=[], active item id=0, error=null}', 'metadata: size=10, description=Daft Punk - One More Time (Sury Have Dubz Remix), null, null', 'state=PlaybackState {state=PAUSED(2), position=-1, buffered position=0, speed=1.0, updated=169923448, actions=567, custom actions=[], active item id=1, error=null}', 'metadata: size=16, description=Record, , null']

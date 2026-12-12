@@ -1,0 +1,18 @@
+audius discovery status=200 hosts=['https://api.audius.co']
+audius search status=200
+AUDIUS 'Daft Punk - One More Time (Sury Have Dubz Rem' user='Sury Have Dubz' dur=332 id=bVrd2zW streamable=True art='https://audius.rickyrombo.com/content/01JX3JV9C26ZRD7NF4YTQ6RKE6/150x150.jpg' keys_has_stream=True
+AUDIUS 'Daft Punk - Make Love (camoufly Remix)' user='camoufly' dur=154 id=XVkWM0b streamable=True art='https://audius-content-7.figment.io/content/QmWEBLqY9Yrx7MYReyGwSpVMxRj3YmXX3PQK' keys_has_stream=True
+AUDIUS 'Daft Punk - PrimeTIme Disco (Jayceeoh & B-Sid' user='JAYCEEOH' dur=228 id=V622p29 streamable=True art='https://val016.open-audio-validator.com/content/01HQ6BPZGDJX1F1F99TJ6SPP47/150x1' keys_has_stream=True
+audius stream status=200 final=https://validator.eeba4a6ca56a0d87af802270217c2a51.r2.cloudflarestorage.com/fmyca/baeaaaiqsecpvznwi7quxvkd33s3egpa3svzfq7r6f6cpfhr ctype=audio/mpeg
+archive search status=200 docs=5
+ARCH daft-punk-around-the-worldslowed-reverb-160k :: 'Daft Punk Around The World(slowed + Reverb) 160k' :: 'None'
+ARCH jamendo-329758 :: 'I.D. - Daft punk' :: 'I.D.'
+ARCH 1997-radio-nova-gilles-peterson-worldwide-words-music-daft-punk :: '1997 Radio Nova - Gilles Peterson Worldwide: Words' :: 'Radio Nova'
+ARCH 2007.11.19-france-inter-daft-punk-interview-avec-france-inter-en-2007 :: '2007.11.19 France Inter - Daft Punk interview avec' :: 'France Inter'
+ARCH 20210320_20210320_1445 :: 'Daft Punk - Get Lucky' :: 'Daft Punk'
+archive files for daft-punk-around-the-worldslowed-reverb-160k: total=8 audio=0
+deezer status=200 items=3
+DEEZER 'Veridis Quo' artist='Daft Punk' dur=345 preview='https://cdnt-preview.dzcdn.net/api/1/1/6/4/5/0/6456b666c0b1d4537e34d71'
+DEEZER 'Starboy' artist='The Weeknd' dur=230 preview='https://cdnt-preview.dzcdn.net/api/1/1/3/c/1/0/3c19a82aeffd2f6f6adb63c'
+DEEZER 'Around the World' artist='Daft Punk' dur=429 preview='https://cdnt-preview.dzcdn.net/api/1/1/a/4/7/0/a47dbed01e6d9b0ac4e39a1'
+deezer chart status=200 items=0 first=[]

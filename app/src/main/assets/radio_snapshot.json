@@ -1,0 +1,242 @@
+{
+ "stations": [
+  {
+   "id": "radio:snap-groovesalad",
+   "title": "SomaFM Groove Salad",
+   "subtitle": "United States · ambient,chillout",
+   "url": "https://ice1.somafm.com/groovesalad-128-mp3",
+   "art": "https://somafm.com/img3/groovesalad-400.jpg"
+  },
+  {
+   "id": "radio:snap-lush",
+   "title": "SomaFM Lush",
+   "subtitle": "United States · chillout,lounge",
+   "url": "https://ice1.somafm.com/lush-128-mp3",
+   "art": "https://somafm.com/img3/lush-400.jpg"
+  },
+  {
+   "id": "radio:snap-dronezone",
+   "title": "SomaFM Drone Zone",
+   "subtitle": "United States · ambient,drone",
+   "url": "https://ice1.somafm.com/dronezone-128-mp3",
+   "art": "https://somafm.com/img3/dronezone-400.jpg"
+  },
+  {
+   "id": "radio:snap-deepspaceone",
+   "title": "SomaFM Deep Space One",
+   "subtitle": "United States · ambient,space",
+   "url": "https://ice1.somafm.com/deepspaceone-128-mp3",
+   "art": "https://somafm.com/img3/deepspaceone-400.jpg"
+  },
+  {
+   "id": "radio:snap-secretagent",
+   "title": "SomaFM Secret Agent",
+   "subtitle": "United States · lounge,jazz",
+   "url": "https://ice1.somafm.com/secretagent-128-mp3",
+   "art": "https://somafm.com/img3/secretagent-400.jpg"
+  },
+  {
+   "id": "radio:snap-indiepop",
+   "title": "SomaFM Indie Pop",
+   "subtitle": "United States · indie,pop",
+   "url": "https://ice1.somafm.com/indiepop-128-mp3",
+   "art": "https://somafm.com/img3/indiepop-400.jpg"
+  },
+  {
+   "id": "radio:snap-nts1",
+   "title": "NTS Radio 1",
+   "subtitle": "United Kingdom · eclectic",
+   "url": "https://stream-relay-geo.ntslive.net/stream",
+   "art": "https://www.nts.live/favicon.ico"
+  },
+  {
+   "id": "radio:snap-nts2",
+   "title": "NTS Radio 2",
+   "subtitle": "United Kingdom · eclectic",
+   "url": "https://stream-relay-geo.ntslive.net/stream2",
+   "art": "https://www.nts.live/favicon.ico"
+  },
+  {
+   "id": "radio:snap-mango",
+   "title": "Mango Radio",
+   "subtitle": "Germany · pop",
+   "url": "https://mangoradio.stream.laut.fm/mangoradio",
+   "art": ""
+  },
+  {
+   "id": "radio:snap-dancewave",
+   "title": "Dance Wave!",
+   "subtitle": "Hungary · dance",
+   "url": "https://dancewave.online/dance.mp3",
+   "art": ""
+  },
+  {
+   "id": "radio:snap-dancewaveretro",
+   "title": "Dance Wave Retro!",
+   "subtitle": "Hungary · dance",
+   "url": "https://dancewave.online/retrodance.mp3",
+   "art": ""
+  },
+  {
+   "id": "radio:snap-energy",
+   "title": "Радио Energy",
+   "subtitle": "Russia · dance",
+   "url": "https://29103.live.streamtheworld.com/RADIO_ENERGYAAC_H.aac",
+   "art": ""
+  },
+  {
+   "id": "radio:snap-avtoradio",
+   "title": "Авторадио",
+   "subtitle": "Russia · pop",
+   "url": "https://playerservices.streamtheworld.com/api/livestream-redirect/AVTORADIOAAC_H.aac",
+   "art": ""
+  },
+  {
+   "id": "radio:snap-likefm",
+   "title": "Like FM",
+   "subtitle": "Germany · pop",
+   "url": "http://stream.laut.fm/radiolikefm",
+   "art": ""
+  },
+  {
+   "id": "radio:snap-humor",
+   "title": "Юмор FM",
+   "subtitle": "Russia · talk",
+   "url": "https://stream.radiohumorfm.com/stream",
+   "art": ""
+  },
+  {
+   "id": "radio:snap-hitfmua",
+   "title": "Hit FM UA",
+   "subtitle": "Ukraine · pop",
+   "url": "https://radio3.dixi.md/listen/hit_fm_russkoe_hitovoe/hitfm_ruhit128.aac",
+   "art": ""
+  },
+  {
+   "id": "radio:snap-retrolv",
+   "title": "Retro FM (LV)",
+   "subtitle": "Latvia · retro",
+   "url": "https://live.retrofm.lv/retrofmlatvia",
+   "art": ""
+  },
+  {
+   "id": "radio:snap-recordmd",
+   "title": "Радио Рекорд (MD)",
+   "subtitle": "Moldova · dance",
+   "url": "http://212.56.220.74:8000/RecordMD",
+   "art": ""
+  },
+  {
+   "id": "radio:snap-shansonua",
+   "title": "Радио Шансон (UA)",
+   "subtitle": "Ukraine · chanson",
+   "url": "https://cast.brg.ua/newshanson_main_public_mp3_hq",
+   "art": ""
+  },
+  {
+   "id": "radio:snap-montecarlo",
+   "title": "Radio Monte Carlo",
+   "subtitle": "Italy · dance",
+   "url": "http://icecast.unitedradio.it/RMC.mp3",
+   "art": ""
+  },
+  {
+   "id": "radio:snap-paradise",
+   "title": "Radio Paradise Main Mix",
+   "subtitle": "United States · rock,pop",
+   "url": "http://stream-uk1.radioparadise.com/aac-320",
+   "art": ""
+  },
+  {
+   "id": "radio:snap-rfe",
+   "title": "RFE/RL Radio Farda",
+   "subtitle": "United States · talk",
+   "url": "http://rfe21.akacast.akamaistream.net/7/751/437779/v1/ibb.akacast.akamaistream.net/rfe21",
+   "art": ""
+  },
+  {
+   "id": "radio:snap-smoothjazz",
+   "title": "101 Smooth Jazz",
+   "subtitle": "United States · jazz",
+   "url": "http://jking.cdnstream1.com/b22139_128mp3",
+   "art": ""
+  },
+  {
+   "id": "radio:snap-franceinfo",
+   "title": "France Info",
+   "subtitle": "France · news",
+   "url": "http://icecast.radiofrance.fr/franceinfo-hifi.aac",
+   "art": ""
+  },
+  {
+   "id": "radio:snap-franceculture",
+   "title": "France Culture",
+   "subtitle": "France · talk",
+   "url": "http://icecast.radiofrance.fr/franceculture-hifi.aac",
+   "art": ""
+  },
+  {
+   "id": "radio:snap-relax",
+   "title": "Your Classical Relax",
+   "subtitle": "United States · classical",
+   "url": "http://relax.stream.publicradio.org/relax.mp3",
+   "art": ""
+  },
+  {
+   "id": "radio:snap-977country",
+   "title": ".977 Country",
+   "subtitle": "United States · country",
+   "url": "http://24293.live.streamtheworld.com/977_COUNTRY_SC",
+   "art": ""
+  },
+  {
+   "id": "radio:snap-97780s",
+   "title": ".977 80s",
+   "subtitle": "United States · 80s",
+   "url": "http://17573.live.streamtheworld.com:3690/977_80_SC",
+   "art": ""
+  },
+  {
+   "id": "radio:snap-977hits",
+   "title": ".977 Hitz",
+   "subtitle": "United States · hits",
+   "url": "http://18853.live.streamtheworld.com:3690/977_HITS_SC",
+   "art": ""
+  },
+  {
+   "id": "radio:snap-frisky",
+   "title": "Frisky",
+   "subtitle": "United States · electronic",
+   "url": "http://stream2.friskyradio.com/frisky_mp3_hi",
+   "art": ""
+  },
+  {
+   "id": "radio:snap-ambient",
+   "title": "Ambient Sleeping Pill",
+   "subtitle": "United States · ambient",
+   "url": "http://radio.stereoscenic.com/asp-h",
+   "art": ""
+  },
+  {
+   "id": "radio:snap-talk702",
+   "title": "Talk Radio 702",
+   "subtitle": "South Africa · talk",
+   "url": "https://playerservices.streamtheworld.com/api/livestream-redirect/FM702_192AAC.aac",
+   "art": ""
+  },
+  {
+   "id": "radio:snap-francechanson",
+   "title": "France Chanson",
+   "subtitle": "France · chanson",
+   "url": "https://icecast.radiofrance.fr/fbchansonfrancaise-hifi.aac",
+   "art": ""
+  },
+  {
+   "id": "radio:snap-xmas",
+   "title": "Christmas FM",
+   "subtitle": "Ireland · christmas",
+   "url": "https://xmas-node1.zip.wf/live.aac",
+   "art": ""
+  }
+ ]
+}

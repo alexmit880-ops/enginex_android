@@ -1,0 +1,7 @@
+radio_tab=True
+fresh_count='Станций: 5 — тап = играть, долгий тап = избранное' after=5s
+first_station='каналов: 4969'
+play_session=['state=PlaybackState {state=PAUSED(2), position=-1, buffered position=0, speed=1.0, updated=169923448, actions=567, custom actions=[], active item id=1, error=null}', 'metadata: size=16, description=Record, , null', 'state=PlaybackState {state=NONE(0), position=0, buffered position=0, speed=0.0, updated=173729332, actions=7339653, custom actions=[], active item id=0, error=null}']
+radio_tab=True
+airplane_count='Станций: 51 — тап = играть, долгий тап = избранное'
+catalog_log=[]

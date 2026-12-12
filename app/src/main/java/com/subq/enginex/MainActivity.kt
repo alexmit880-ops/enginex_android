@@ -55,7 +55,7 @@ import com.google.common.util.concurrent.MoreExecutors
 
 class MainActivity : Activity() {
 
-    private enum class Mode { HOME, RADIO, LIBRARY, IPTV, YOUTUBE, RUTUBE, SOUNDCLOUD, WAVE, FAVS }
+    private enum class Mode { HOME, RADIO, LIBRARY, IPTV, YOUTUBE, RUTUBE, SOUNDCLOUD, AUDIUS, ARCHIVE, WAVE, FAVS }
 
     private var controller: MediaController? = null
     private var mode = Mode.HOME
@@ -74,6 +74,8 @@ class MainActivity : Activity() {
     private var ytResults: List<Station> = emptyList()
     private var rutubeResults: List<Station> = emptyList()
     private var scResults: List<Station> = emptyList()
+    private var audiusResults: List<Station> = emptyList()
+    private var archiveResults: List<Station> = emptyList()
     private var waveItems: List<Station> = emptyList()
     private var prevStation: Station? = null
     private var prevStartedAtMs = 0L
@@ -362,6 +364,8 @@ class MainActivity : Activity() {
         findViewById<Button>(R.id.btn_tab_wave).setOnClickListener { setMode(Mode.WAVE) }
         findViewById<Button>(R.id.btn_tab_rutube).setOnClickListener { setMode(Mode.RUTUBE) }
         findViewById<Button>(R.id.btn_tab_soundcloud).setOnClickListener { setMode(Mode.SOUNDCLOUD) }
+        findViewById<Button>(R.id.btn_tab_audius).setOnClickListener { setMode(Mode.AUDIUS) }
+        findViewById<Button>(R.id.btn_tab_archive).setOnClickListener { setMode(Mode.ARCHIVE) }
         findViewById<Button>(R.id.btn_tab_favs).setOnClickListener { setMode(Mode.FAVS) }
         findViewById<Button>(R.id.btn_lib_music).setOnClickListener {
             libraryVideo = false
@@ -559,7 +563,7 @@ class MainActivity : Activity() {
             }.start()
         }
         findViewById<View>(R.id.row_youtube).visibility =
-            if (mode == Mode.YOUTUBE || mode == Mode.RUTUBE || mode == Mode.SOUNDCLOUD) View.VISIBLE else View.GONE
+            if (mode == Mode.YOUTUBE || mode == Mode.RUTUBE || mode == Mode.SOUNDCLOUD || mode == Mode.AUDIUS || mode == Mode.ARCHIVE) View.VISIBLE else View.GONE
         findViewById<View>(R.id.row_iptv).visibility =
             if (mode == Mode.IPTV) View.VISIBLE else View.GONE
         findViewById<View>(R.id.row_radio).visibility =
@@ -567,6 +571,8 @@ class MainActivity : Activity() {
         findViewById<android.widget.EditText>(R.id.ed_yt_query).hint = when (mode) {
             Mode.RUTUBE -> "Поиск на Rutube"
             Mode.SOUNDCLOUD -> "Поиск на SoundCloud"
+            Mode.AUDIUS -> "Поиск на Audius"
+            Mode.ARCHIVE -> "Поиск в Internet Archive"
             else -> "Поиск на YouTube"
         }
         findViewById<View>(R.id.row_library).visibility =
@@ -583,6 +589,8 @@ class MainActivity : Activity() {
             Mode.YOUTUBE -> "Результаты"
             Mode.RUTUBE -> "Rutube"
             Mode.SOUNDCLOUD -> "SoundCloud"
+            Mode.AUDIUS -> "Audius"
+            Mode.ARCHIVE -> "Internet Archive"
             Mode.WAVE -> "Моя волна"
             Mode.FAVS -> "Избранное"
         }
@@ -595,6 +603,8 @@ class MainActivity : Activity() {
             R.id.btn_tab_wave to Mode.WAVE,
             R.id.btn_tab_rutube to Mode.RUTUBE,
             R.id.btn_tab_soundcloud to Mode.SOUNDCLOUD,
+            R.id.btn_tab_audius to Mode.AUDIUS,
+            R.id.btn_tab_archive to Mode.ARCHIVE,
             R.id.btn_tab_favs to Mode.FAVS,
         )
         for ((id, m) in tabs) {
@@ -922,6 +932,8 @@ class MainActivity : Activity() {
             Mode.YOUTUBE -> ytResults
             Mode.RUTUBE -> rutubeResults
             Mode.SOUNDCLOUD -> scResults
+            Mode.AUDIUS -> audiusResults
+            Mode.ARCHIVE -> archiveResults
             Mode.WAVE -> waveItems
             Mode.FAVS -> Catalog.favoriteStations()
         }
@@ -953,6 +965,8 @@ class MainActivity : Activity() {
             Mode.YOUTUBE -> if (items.isEmpty()) "Поиск на YouTube" else "Найдено: ${items.size}"
             Mode.RUTUBE -> if (items.isEmpty()) "Поиск на Rutube" else "Найдено: ${items.size}"
             Mode.SOUNDCLOUD -> if (items.isEmpty()) "Поиск на SoundCloud" else "Найдено: ${items.size}"
+            Mode.AUDIUS -> if (items.isEmpty()) "Поиск на Audius" else "Найдено: ${items.size}"
+            Mode.ARCHIVE -> if (items.isEmpty()) "Поиск в Internet Archive" else "Найдено: ${items.size}"
             Mode.WAVE -> if (items.isEmpty()) "Собираю волну по вашим вкусам…"
                 else "Моя волна: ${items.size} треков — тап = играть, долгий тап = лайк"
             Mode.FAVS -> if (items.isEmpty()) "Избранное пусто: долгий тап по станции" else "В избранном: ${items.size}"
@@ -1119,6 +1133,8 @@ class MainActivity : Activity() {
             Mode.YOUTUBE -> "search"
             Mode.RUTUBE -> "rutube"
             Mode.SOUNDCLOUD -> "soundcloud"
+            Mode.AUDIUS -> "audius"
+            Mode.ARCHIVE -> "archive"
             Mode.HOME -> "home"
             Mode.RADIO -> "radio"
             Mode.LIBRARY -> "library"
@@ -1126,6 +1142,7 @@ class MainActivity : Activity() {
             Mode.FAVS -> "fav"
         }
         Catalog.recordEvent(st, "play", 0, prevVia)
+        if (st.id.startsWith("radio:")) Catalog.reportRadioClick(st)
     }
 
     private fun playWithVideo(st: Station, playlist: List<Station>, index: Int) {
@@ -1218,9 +1235,13 @@ class MainActivity : Activity() {
         if (query.isEmpty()) return
         val rutube = mode == Mode.RUTUBE
         val soundcloud = mode == Mode.SOUNDCLOUD
+        val audius = mode == Mode.AUDIUS
+        val archive = mode == Mode.ARCHIVE
         status.text = when {
             rutube -> "Ищу на Rutube: $query…"
             soundcloud -> "Ищу на SoundCloud: $query…"
+            audius -> "Ищу на Audius: $query…"
+            archive -> "Ищу в Internet Archive: $query…"
             else -> "Ищу на YouTube: $query…"
         }
         Thread {
@@ -1228,6 +1249,8 @@ class MainActivity : Activity() {
                 when {
                     rutube -> Catalog.searchRutube(query)
                     soundcloud -> Catalog.searchSoundCloud(query)
+                    audius -> Catalog.searchAudius(query)
+                    archive -> Catalog.searchArchive(query)
                     else -> Catalog.searchYouTube(query)
                 }
             } catch (e: Exception) {
@@ -1238,15 +1261,21 @@ class MainActivity : Activity() {
                 rutubeResults = results
             } else if (soundcloud) {
                 scResults = results
+            } else if (audius) {
+                audiusResults = results
+            } else if (archive) {
+                archiveResults = results
             } else {
                 ytResults = results
             }
             runOnUiThread {
-                if (mode == Mode.YOUTUBE || mode == Mode.RUTUBE || mode == Mode.SOUNDCLOUD) refreshList()
+                if (mode == Mode.YOUTUBE || mode == Mode.RUTUBE || mode == Mode.SOUNDCLOUD || mode == Mode.AUDIUS || mode == Mode.ARCHIVE) refreshList()
                 status.text = if (results.isEmpty()) {
                     when {
                         rutube -> "Ничего не нашлось на Rutube"
                         soundcloud -> "Ничего не нашлось на SoundCloud"
+                        audius -> "Ничего не нашлось на Audius"
+                        archive -> "Ничего не нашлось в Internet Archive"
                         else -> "Ничего не нашлось (YouTube недоступен?)"
                     }
                 } else {

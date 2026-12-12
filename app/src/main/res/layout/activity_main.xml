@@ -765,7 +765,7 @@
             android:textColor="#9aa0a6"
             android:maxLines="2"
             android:ellipsize="end"
-            android:textSize="9sp" />
+            android:textSize="7sp" />
 
         <Button
             android:id="@+id/btn_tab_radio"
@@ -777,7 +777,7 @@
             android:textColor="#9aa0a6"
             android:maxLines="2"
             android:ellipsize="end"
-            android:textSize="9sp" />
+            android:textSize="7sp" />
 
         <Button
             android:id="@+id/btn_tab_library"
@@ -789,7 +789,7 @@
             android:textColor="#9aa0a6"
             android:maxLines="2"
             android:ellipsize="end"
-            android:textSize="9sp" />
+            android:textSize="7sp" />
 
         <Button
             android:id="@+id/btn_tab_iptv"
@@ -801,7 +801,7 @@
             android:textColor="#9aa0a6"
             android:maxLines="2"
             android:ellipsize="end"
-            android:textSize="9sp" />
+            android:textSize="7sp" />
 
         <Button
             android:id="@+id/btn_tab_youtube"
@@ -813,7 +813,7 @@
             android:textColor="#9aa0a6"
             android:maxLines="2"
             android:ellipsize="end"
-            android:textSize="9sp" />
+            android:textSize="7sp" />
 
         <Button
             android:id="@+id/btn_tab_rutube"
@@ -825,7 +825,7 @@
             android:textColor="#9aa0a6"
             android:maxLines="2"
             android:ellipsize="end"
-            android:textSize="9sp" />
+            android:textSize="7sp" />
 
         <Button
             android:id="@+id/btn_tab_soundcloud"
@@ -837,8 +837,32 @@
             android:textColor="#9aa0a6"
             android:maxLines="2"
             android:ellipsize="end"
-            android:textSize="9sp" />
+            android:textSize="7sp" />
 
+
+        <Button
+            android:id="@+id/btn_tab_audius"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:background="@null"
+            android:text="♪\nAudius"
+            android:textColor="#9aa0a6"
+            android:maxLines="2"
+            android:ellipsize="end"
+            android:textSize="7sp" />
+
+        <Button
+            android:id="@+id/btn_tab_archive"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:background="@null"
+            android:text="▤\nArchive"
+            android:textColor="#9aa0a6"
+            android:maxLines="2"
+            android:ellipsize="end"
+            android:textSize="7sp" />
 
         <Button
             android:id="@+id/btn_tab_wave"
@@ -850,7 +874,7 @@
             android:textColor="#9aa0a6"
             android:maxLines="2"
             android:ellipsize="end"
-            android:textSize="9sp" />
+            android:textSize="7sp" />
 
         <Button
             android:id="@+id/btn_tab_favs"
@@ -862,7 +886,7 @@
             android:textColor="#9aa0a6"
             android:maxLines="2"
             android:ellipsize="end"
-            android:textSize="9sp" />
+            android:textSize="7sp" />
     </LinearLayout>
 
 </LinearLayout>

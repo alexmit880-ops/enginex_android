@@ -162,6 +162,9 @@ object Catalog {
 
     @Volatile
     var radioTop: List<Station> = emptyList()
+
+    @Volatile
+    private var radioMirror: String = ""
         private set
 
     @Volatile
@@ -171,13 +174,103 @@ object Catalog {
         if (loaded) return
         synchronized(this) {
             if (loaded) return
+            val cached = loadRadioCache()
+            if (cached != null && cached.isNotEmpty()) {
+                radioTop = cached
+                loaded = true
+                return
+            }
             val fetched = fetchRadioBrowserTop()
             if (fetched.isNotEmpty()) {
                 radioTop = fetched
                 loaded = true
+                saveRadioCache(fetched)
+            } else {
+                val snap = loadRadioSnapshot()
+                if (snap.isNotEmpty()) radioTop = snap // loaded не помечаем: следующая попытка снова в сеть
             }
             // пустой результат не фиксируем: следующая попытка - при следующем входе в Радио/Главную
         }
+    }
+
+    private fun radioCacheFile(): File = File(appContext.filesDir, "radio_catalog.json")
+
+    private fun parseStationArray(arr: JSONArray): List<Station> {
+        val out = mutableListOf<Station>()
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val url = o.optString("url")
+            val title = o.optString("title")
+            if (url.isEmpty() || title.isEmpty()) continue
+            out.add(
+                Station(
+                    id = o.optString("id").ifEmpty { "radio:snap$i" },
+                    title = title,
+                    subtitle = o.optString("subtitle"),
+                    streamUrl = url,
+                    artworkUrl = o.optString("art").ifEmpty { null },
+                )
+            )
+        }
+        return out
+    }
+
+    private fun loadRadioCache(): List<Station>? {
+        try {
+            val f = radioCacheFile()
+            if (!f.exists()) return null
+            val root = JSONObject(f.readText())
+            val ts = root.optLong("ts", 0)
+            if (System.currentTimeMillis() - ts > 24L * 3600 * 1000) return null
+            return parseStationArray(root.optJSONArray("stations") ?: JSONArray())
+        } catch (e: Exception) {
+            return null
+        }
+    }
+
+    private fun saveRadioCache(stations: List<Station>) {
+        try {
+            val arr = JSONArray()
+            for (st in stations) {
+                arr.put(
+                    JSONObject()
+                        .put("id", st.id)
+                        .put("title", st.title)
+                        .put("subtitle", st.subtitle)
+                        .put("url", st.streamUrl)
+                        .put("art", st.artworkUrl ?: "")
+                )
+            }
+            radioCacheFile().writeText(
+                JSONObject().put("ts", System.currentTimeMillis()).put("stations", arr).toString()
+            )
+        } catch (e: Exception) {
+            // не критично
+        }
+    }
+
+    private fun loadRadioSnapshot(): List<Station> {
+        try {
+            val text = appContext.assets.open("radio_snapshot.json").bufferedReader().use { it.readText() }
+            val root = JSONObject(text)
+            return parseStationArray(root.optJSONArray("stations") ?: JSONArray())
+        } catch (e: Exception) {
+            return emptyList()
+        }
+    }
+
+    fun reportRadioClick(st: Station) {
+        if (!st.id.startsWith("radio:")) return
+        val uuid = st.id.removePrefix("radio:")
+        if (uuid.isBlank() || uuid.startsWith("snap")) return
+        val base = radioMirror.ifEmpty { "https://de1.api.radio-browser.info" }
+        Thread {
+            try {
+                httpGet("$base/json/url/$uuid", timeoutMs = 8_000)
+            } catch (e: Exception) {
+                // best effort
+            }
+        }.start()
     }
 
     private fun httpGet(url: String, timeoutMs: Int = 15_000): String {
@@ -221,45 +314,91 @@ object Catalog {
         return raw.bufferedReader().use { it.readText() }
     }
 
-    private fun fetchRadioStations(limit: Int, country: String): List<Station> {
-        val mirrors = listOf(
+    private fun dedupStationKey(name: String, stream: String): String {
+        val norm = name.lowercase().trim()
+            .replace(Regex("\\s+"), " ")
+            .replace(Regex("(?i)[\\s\\-]*\\d{2,3}\\s*k(ibps|kbps|bps)?$"), "")
+            .replace(Regex("(?i)[\\s\\-]*hd$"), "")
+            .trim()
+        val host = try {
+            URL(stream).host
+        } catch (e: Exception) {
+            ""
+        }
+        return "$norm|$host"
+    }
+
+    private fun radioMirrors(): List<String> {
+        val fallback = listOf(
             "https://de1.api.radio-browser.info",
             "https://de2.api.radio-browser.info",
         )
+        try {
+            val cached = prefs.getString("rb_server", "") ?: ""
+            if (cached.isNotEmpty()) return listOf(cached) + fallback.filter { it != cached }
+            val text = httpGet("https://all.api.radio-browser.info/json/servers", timeoutMs = 10_000)
+            val arr = JSONArray(text)
+            val names = mutableListOf<String>()
+            for (i in 0 until arr.length()) {
+                val n = arr.optJSONObject(i)?.optString("name").orEmpty()
+                if (n.contains(".api.radio-browser.info")) names.add("https://$n")
+            }
+            if (names.isNotEmpty()) {
+                names.shuffle()
+                prefs.edit().putString("rb_server", names.first()).apply()
+                return (names.take(4) + fallback).distinct()
+            }
+        } catch (e: Exception) {
+            android.util.Log.e("EngineXCatalog", "rb servers discovery failed: ${e.message}")
+        }
+        return fallback
+    }
+
+    private fun fetchRadioStations(limit: Int, country: String): List<Station> {
         val path = if (country.isNotEmpty()) {
-            "/json/stations/bycountry/" + URLEncoder.encode(country, "UTF-8") +
+            "/json/stations/bycountrycodeexact/" + URLEncoder.encode(country, "UTF-8") +
                 "?limit=$limit&order=clickcount&reverse=true&hidebroken=true"
         } else {
-            "/json/stations/topclick/$limit?hidebroken=true"
+            "/json/stations/search?order=clickcount&reverse=true&limit=$limit&hidebroken=true"
         }
-        for (mirror in mirrors) {
+        val allowedCodecs = setOf("", "mp3", "aac", "aac+", "aacp", "ogg", "opus", "mp4", "hls")
+        for (mirror in radioMirrors()) {
             try {
                 val text = httpGet(mirror + path, timeoutMs = 30_000)
                 val arr = JSONArray(text)
-                val out = mutableListOf<Station>()
+                val best = linkedMapOf<String, Pair<Station, Int>>()
                 for (i in 0 until arr.length()) {
                     val obj = arr.optJSONObject(i) ?: continue
                     val stream = obj.optString("url_resolved").ifEmpty { obj.optString("url") }
                     val name = obj.optString("name").trim()
                     if (stream.isEmpty() || name.isEmpty()) continue
-                    val lowered = stream.lowercase()
-                    if (lowered.substringBefore('?').endsWith(".pls")) continue
-                    if (lowered.contains(".m3u8") || lowered.contains("hls")) continue
+                    val lowered = stream.lowercase().substringBefore('?')
+                    if (lowered.endsWith(".pls") || lowered.endsWith(".m3u") || lowered.endsWith(".asx")) continue
+                    val bitrate = obj.optInt("bitrate", 0)
+                    if (bitrate in 1..63) continue
+                    val codec = obj.optString("codec").lowercase()
+                    if (codec.isNotEmpty() && codec !in allowedCodecs) continue
                     val countryName = obj.optString("country").trim()
                     val tags = obj.optString("tags").trim()
                     val sub = listOf(countryName, tags).filter { it.isNotEmpty() }.joinToString(" · ")
                     val favicon = obj.optString("favicon").trim().ifEmpty { null }
-                    out.add(
-                        Station(
-                            id = "radio:" + obj.optString("stationuuid", i.toString()),
-                            title = name,
-                            subtitle = sub,
-                            streamUrl = stream,
-                            artworkUrl = favicon,
-                        )
+                    val st = Station(
+                        id = "radio:" + obj.optString("stationuuid", i.toString()),
+                        title = name,
+                        subtitle = sub,
+                        streamUrl = stream,
+                        artworkUrl = favicon,
                     )
+                    val key = dedupStationKey(name, stream)
+                    val prev = best[key]
+                    if (prev == null || bitrate > prev.second) best[key] = st to bitrate
                 }
-                if (out.isNotEmpty()) return out
+                val out = best.values.map { it.first }
+                if (out.isNotEmpty()) {
+                    radioMirror = mirror
+                    android.util.Log.e("EngineXCatalog", "radio-browser: ${out.size} stations from $mirror")
+                    return out
+                }
             } catch (e: Exception) {
                 android.util.Log.e("EngineXCatalog", "radio-browser mirror failed: $mirror", e)
             }
@@ -294,32 +433,46 @@ object Catalog {
         }
     }
 
-    private fun fetchRadioBrowserTop(): List<Station> {
-        // как на десктопе (fetch_station_catalog): топ-40 мира + топ-40 России, только живые
-        val merged = mutableListOf<Station>()
-        val seen = mutableSetOf<String>()
-        for (group in listOf(fetchRadioStations(40, ""), fetchRadioStations(40, "Russia"))) {
-            for (st in group) {
-                if (seen.add(st.streamUrl)) merged.add(st)
-            }
-        }
-        if (merged.isEmpty()) return emptyList()
+    private fun probeUntilAlive(ordered: List<Station>, target: Int): List<Station> {
+        val alive = mutableListOf<Station>()
         val pool = java.util.concurrent.Executors.newFixedThreadPool(12)
         try {
-            val futures = merged.map { st -> pool.submit<Pair<Station, Boolean>> { st to probeAliveStation(st.streamUrl) } }
-            val alive = futures.mapNotNull { f ->
-                try {
-                    val (st, ok) = f.get(40, java.util.concurrent.TimeUnit.SECONDS)
-                    if (ok) st else null
-                } catch (e: Exception) {
-                    null
+            var idx = 0
+            while (alive.size < target && idx < ordered.size) {
+                val chunk = ordered.subList(idx, minOf(ordered.size, idx + 48))
+                idx += chunk.size
+                val futures = chunk.map { st ->
+                    pool.submit<Pair<Station, Boolean>> { st to probeAliveStation(st.streamUrl) }
+                }
+                for (f in futures) {
+                    if (alive.size >= target) break
+                    try {
+                        val (st, ok) = f.get(30, java.util.concurrent.TimeUnit.SECONDS)
+                        if (ok) alive.add(st)
+                    } catch (e: Exception) {
+                        // пропускаем станцию
+                    }
                 }
             }
-            android.util.Log.e("EngineXCatalog", "station catalog: ${alive.size}/${merged.size} alive")
-            return alive
         } finally {
             pool.shutdown()
         }
+        return alive
+    }
+
+    private fun fetchRadioBrowserTop(): List<Station> {
+        // по спецификации radio-browser: запас 150+150, отбор 40+40 живых без дублей
+        val result = mutableListOf<Station>()
+        val seenUrls = mutableSetOf<String>()
+        val seenKeys = mutableSetOf<String>()
+        for (group in listOf(fetchRadioStations(150, ""), fetchRadioStations(150, "RU"))) {
+            val fresh = group.filter {
+                seenUrls.add(it.streamUrl) && seenKeys.add(dedupStationKey(it.title, it.streamUrl))
+            }
+            result.addAll(probeUntilAlive(fresh, 40))
+        }
+        android.util.Log.e("EngineXCatalog", "station catalog: ${result.size} alive")
+        return result
     }
 
     // ---------------- IPTV ----------------
@@ -1428,6 +1581,126 @@ object Catalog {
         return out
     }
 
+    fun audiusHost(): String {
+        val cached = prefs.getString("audius_host", "") ?: ""
+        if (cached.isNotEmpty()) return cached
+        return try {
+            val text = httpGetBrowser("https://api.audius.co")
+            val arr = JSONObject(text).optJSONArray("data") ?: JSONArray()
+            val host = if (arr.length() > 0) arr.optString(0).trimEnd('/') else ""
+            if (host.isNotEmpty()) prefs.edit().putString("audius_host", host).apply()
+            host
+        } catch (e: Exception) {
+            android.util.Log.e("EngineXAudius", "discovery failed: ${e.message}")
+            ""
+        }
+    }
+
+    fun searchAudius(query: String): List<Station> {
+        val host = audiusHost()
+        if (host.isEmpty()) return emptyList()
+        val enc = URLEncoder.encode(query, "UTF-8")
+        val text = httpGetBrowser("$host/v1/tracks/search?query=$enc&app_name=EngineXRadio&limit=30")
+        val arr = JSONObject(text).optJSONArray("data") ?: JSONArray()
+        val out = mutableListOf<Station>()
+        for (i in 0 until arr.length()) {
+            val t = arr.optJSONObject(i) ?: continue
+            val id = t.optString("id")
+            val title = t.optString("title")
+            if (id.isEmpty() || title.isEmpty()) continue
+            if (t.has("is_streamable") && !t.optBoolean("is_streamable", true)) continue
+            val user = t.optJSONObject("user")?.optString("name").orEmpty()
+            val sec = t.optInt("duration", 0)
+            val dur = if (sec > 0) "${sec / 60}:${(sec % 60).toString().padStart(2, '0')}" else ""
+            val art = t.optJSONObject("artwork")?.optString("150x150").orEmpty()
+            out.add(
+                Station(
+                    id = "audius:$id",
+                    title = title,
+                    subtitle = listOf(user, dur).filter { it.isNotEmpty() }.joinToString(" · "),
+                    streamUrl = "$host/v1/tracks/$id/stream?app_name=EngineXRadio",
+                    artworkUrl = art.ifEmpty { null },
+                )
+            )
+        }
+        android.util.Log.e("EngineXAudius", "search '$query': ${out.size} items")
+        return out
+    }
+
+    fun searchArchive(query: String): List<Station> {
+        val safe = query.replace("(", " ").replace(")", " ").replace("\"", "").trim()
+        if (safe.isEmpty()) return emptyList()
+        val enc = URLEncoder.encode("title:($safe) AND mediatype:(audio)", "UTF-8")
+        val text = httpGetBrowser(
+            "https://archive.org/advancedsearch.php?q=$enc" +
+                "&fl%5B%5D=identifier&fl%5B%5D=title&fl%5B%5D=creator" +
+                "&sort%5B%5D=downloads+desc&rows=25&output=json"
+        )
+        val docs = (JSONObject(text).optJSONObject("response")?.optJSONArray("docs")) ?: JSONArray()
+        val items = mutableListOf<Triple<String, String, String>>()
+        for (i in 0 until docs.length()) {
+            val d = docs.optJSONObject(i) ?: continue
+            val ident = d.optString("identifier")
+            val title = d.optString("title")
+            if (ident.isEmpty() || title.isEmpty()) continue
+            items.add(Triple(ident, title, d.optString("creator")))
+        }
+        val out = java.util.Collections.synchronizedList(mutableListOf<Station>())
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(8)
+        try {
+            val futures = items.map { (ident, title, creator) ->
+                pool.submit<Station?> {
+                    try {
+                        val meta = JSONObject(httpGetBrowser("https://archive.org/metadata/$ident"))
+                        val files = meta.optJSONArray("files") ?: JSONArray()
+                        var best: Pair<String, Int>? = null
+                        for (j in 0 until files.length()) {
+                            val f = files.optJSONObject(j) ?: continue
+                            val name = f.optString("name")
+                            val lower = name.lowercase()
+                            val score = when {
+                                lower.endsWith(".mp3") && "128" in lower -> 0
+                                lower.endsWith(".mp3") -> 1
+                                lower.endsWith(".ogg") || lower.endsWith(".oga") -> 2
+                                lower.endsWith(".m4a") -> 3
+                                lower.endsWith(".flac") -> 4
+                                else -> continue
+                            }
+                            if (best == null || score < best!!.second) best = name to score
+                        }
+                        val fname = best?.first ?: return@submit null
+                        val encName = fname.split("/").joinToString("/") {
+                            URLEncoder.encode(it, "UTF-8").replace("+", "%20")
+                        }
+                        Station(
+                            id = "archive:$ident",
+                            title = title,
+                            subtitle = creator,
+                            streamUrl = "https://archive.org/download/$ident/$encName",
+                            artworkUrl = "https://archive.org/services/img/$ident",
+                        )
+                    } catch (e: Exception) {
+                        android.util.Log.e("EngineXArchive", "metadata failed $ident: ${e.message}")
+                        null
+                    }
+                }
+            }
+            for ((idx, f) in futures.withIndex()) {
+                val st = try {
+                    f.get(30, java.util.concurrent.TimeUnit.SECONDS)
+                } catch (e: Exception) {
+                    null
+                }
+                if (st != null) out.add(st)
+                if (out.size >= 20) break
+            }
+        } finally {
+            pool.shutdown()
+        }
+        android.util.Log.e("EngineXArchive", "search '$query': ${out.size} items")
+        return out
+    }
+
     fun searchYouTube(query: String): List<Station> {
         val viaInnertube = try {
             searchInnertube(query)
@@ -1983,7 +2256,7 @@ object Catalog {
             categoryItem(CAT_WAVE, "Моя волна"),
             categoryItem(CAT_YTM, "YouTube Music"),
             categoryItem(CAT_CHART, "Чарты"),
-            categoryItem(CAT_RADIO, "Радио Live (топ-60)"),
+            categoryItem(CAT_RADIO, "Радио Live (топ-40)"),
             categoryItem(CAT_SOMA, "SomaFM"),
         )
         if (iptvChannels.isNotEmpty()) out.add(categoryItem(CAT_IPTV, "IPTV"))
@@ -1996,7 +2269,7 @@ object Catalog {
         CAT_WAVE -> waveQueueCached().map { it.toMetadataItem() }
         CAT_YTM -> youtubeMusicTop().map { it.toMetadataItem() }
         CAT_CHART -> youtubeChartsTop().map { it.toMetadataItem() }
-        CAT_RADIO -> radioTop.map { it.toMediaItem() }
+        CAT_RADIO -> radioTop.take(40).map { it.toMediaItem() }
         CAT_SOMA -> somaFm.map { it.toMediaItem() }
         CAT_IPTV -> iptvGroups().map { g ->
             categoryItem(

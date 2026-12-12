@@ -43,3 +43,5 @@ _np_test.py
 *.keystore
 keystore.properties
 *.aab
+
+codec_test/*.m3u

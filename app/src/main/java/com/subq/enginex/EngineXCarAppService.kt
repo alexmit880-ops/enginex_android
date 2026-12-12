@@ -17,6 +17,9 @@ import androidx.car.app.model.PaneTemplate
 import androidx.car.app.model.Row
 import androidx.car.app.model.Template
 import androidx.car.app.validation.HostValidator
+import androidx.lifecycle.Lifecycle
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.FutureCallback
@@ -132,7 +135,7 @@ private fun categoryTitle(id: String): String = when (id) {
     Catalog.CAT_WAVE -> "Моя волна"
     Catalog.CAT_YTM -> "YouTube Music"
     Catalog.CAT_CHART -> "Чарты"
-    Catalog.CAT_RADIO -> "Радио Live (топ-60)"
+    Catalog.CAT_RADIO -> "Радио Live"
     Catalog.CAT_SOMA -> "SomaFM"
     Catalog.CAT_IPTV -> "IPTV"
     Catalog.CAT_FAVS -> "Избранное"
@@ -247,8 +250,44 @@ class FolderScreen(carContext: CarContext, private val categoryId: String) : Scr
 
 class NowPlayingCarScreen(carContext: CarContext, private val station: Station) : Screen(carContext) {
 
+    private var controllerListener: Player.Listener? = null
+
+    init {
+        lifecycle.addObserver(androidx.lifecycle.LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> {
+                    val listener = object : Player.Listener {
+                        override fun onIsPlayingChanged(isPlaying: Boolean) { invalidate() }
+                        override fun onPlaybackStateChanged(state: Int) { invalidate() }
+                        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) { invalidate() }
+                    }
+                    controllerListener = listener
+                    Thread {
+                        try {
+                            EngineXCarAppService.controller(carContext).get(5, TimeUnit.SECONDS)
+                                .addListener(listener)
+                        } catch (e: Exception) {
+                            Log.e("EngineXCar", "np listener attach failed: ${e.message}")
+                        }
+                    }.start()
+                }
+                Lifecycle.Event.ON_STOP -> {
+                    controllerListener?.let { EngineXCarAppService.mediaController?.removeListener(it) }
+                    controllerListener = null
+                }
+                else -> Unit
+            }
+        })
+    }
+
     override fun onGetTemplate(): Template {
-        val playing = EngineXCarAppService.mediaController?.isPlaying == true
+        val controller = EngineXCarAppService.mediaController
+        val playing = controller?.isPlaying == true
+        val meta = controller?.currentMediaItem?.mediaMetadata
+        val title = meta?.displayTitle?.toString()?.takeIf { it.isNotBlank() }
+            ?: meta?.title?.toString()?.takeIf { it.isNotBlank() }
+            ?: station.title
+        val subtitle = meta?.artist?.toString()?.takeIf { it.isNotBlank() } ?: station.subtitle
         val strip = ActionStrip.Builder()
             .addAction(
                 Action.Builder()
@@ -281,13 +320,13 @@ class NowPlayingCarScreen(carContext: CarContext, private val station: Station) 
         val pane = Pane.Builder()
             .addRow(
                 Row.Builder()
-                    .setTitle(station.title)
-                    .addText(station.subtitle)
+                    .setTitle(title)
+                    .addText(subtitle)
                     .build()
             )
             .build()
         return PaneTemplate.Builder(pane)
-            .setTitle(station.title)
+            .setTitle(title)
             .setHeaderAction(Action.BACK)
             .setActionStrip(strip)
             .build()

@@ -65,6 +65,9 @@ object Catalog {
     const val CAT_YTM = "cat:ytmusic"
     const val CAT_CHART = "cat:charts"
     const val IPTV_GROUP_PREFIX = "iptvgrp:"
+    const val CAT_RADIO_ALL = "cat:radio_all"
+    const val CAT_RADIO_RU = "cat:radio_ru"
+    const val RADIO_GENRE_PREFIX = "radiogenre:"
 
     private lateinit var appContext: Context
     private lateinit var prefs: SharedPreferences
@@ -2300,7 +2303,7 @@ object Catalog {
             categoryItem(CAT_WAVE, "Моя волна"),
             categoryItem(CAT_YTM, "YouTube Music"),
             categoryItem(CAT_CHART, "Чарты"),
-            categoryItem(CAT_RADIO, "Радио Live (топ-40)"),
+            categoryItem(CAT_RADIO, "Радио Live"),
             categoryItem(CAT_SOMA, "SomaFM"),
         )
         if (iptvChannels.isNotEmpty()) out.add(categoryItem(CAT_IPTV, "IPTV"))
@@ -2313,7 +2316,15 @@ object Catalog {
         CAT_WAVE -> waveQueueCached().map { it.toMetadataItem() }
         CAT_YTM -> youtubeMusicTop().map { it.toMetadataItem() }
         CAT_CHART -> youtubeChartsTop().map { it.toMetadataItem() }
-        CAT_RADIO -> radioTop.take(40).map { it.toMediaItem() }
+        CAT_RADIO -> listOf(
+            categoryItem(CAT_RADIO_ALL, "Все станции"),
+            categoryItem(CAT_RADIO_RU, "Русские станции"),
+        ) + radioGroupsAll.drop(1)
+            .filter { g -> radioTop.any { radioGroupOf(it) == g } }
+            .map { categoryItem(RADIO_GENRE_PREFIX + it, it) }
+        CAT_RADIO_ALL -> radioTop.map { it.toMediaItem() }
+        CAT_RADIO_RU -> radioTop.filter { "Russian Federation" in it.subtitle }
+            .map { it.toMediaItem() }
         CAT_SOMA -> somaFm.map { it.toMediaItem() }
         CAT_IPTV -> iptvGroups().map { g ->
             categoryItem(
@@ -2325,7 +2336,10 @@ object Catalog {
             if (isRemoteId(st.id)) st.toMetadataItem() else st.toMediaItem()
         }
         else -> {
-            if (mediaId.startsWith(IPTV_GROUP_PREFIX)) {
+            if (mediaId.startsWith(RADIO_GENRE_PREFIX)) {
+                val g = mediaId.removePrefix(RADIO_GENRE_PREFIX)
+                radioTop.filter { radioGroupOf(it) == g }.map { it.toMediaItem() }
+            } else if (mediaId.startsWith(IPTV_GROUP_PREFIX)) {
                 iptvInGroup(mediaId.removePrefix(IPTV_GROUP_PREFIX)).map { it.toMediaItem() }
             } else {
                 emptyList()
@@ -2337,8 +2351,12 @@ object Catalog {
         ROOT_ID -> rootItem()
         CAT_RADIO, CAT_SOMA, CAT_IPTV, CAT_FAVS, CAT_WAVE, CAT_YTM, CAT_CHART ->
             rootChildren().firstOrNull { it.mediaId == mediaId }
+        CAT_RADIO_ALL -> categoryItem(CAT_RADIO_ALL, "Все станции")
+        CAT_RADIO_RU -> categoryItem(CAT_RADIO_RU, "Русские станции")
         else -> {
-            if (mediaId.startsWith(IPTV_GROUP_PREFIX)) {
+            if (mediaId.startsWith(RADIO_GENRE_PREFIX)) {
+                categoryItem(mediaId, mediaId.removePrefix(RADIO_GENRE_PREFIX))
+            } else if (mediaId.startsWith(IPTV_GROUP_PREFIX)) {
                 val g = mediaId.removePrefix(IPTV_GROUP_PREFIX)
                 categoryItem(mediaId, g.ifEmpty { "Без жанра" })
             } else {

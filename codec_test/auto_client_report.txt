@@ -1,0 +1,11 @@
+aff312be carapp_service=True
+aff312be mediabrowser=True
+emulator-5556 carapp_service=True
+emulator-5556 mediabrowser=True
+radio_tab=True
+first_station='SomaFM Groove Salad'
+session_play=[{'header': 'Media button session is com.subq.enginex/androidx.media3.session.id./376 (userId=0)', 'state': 'state=PlaybackState {state=PLAYING(3), position=-1, buffered position=-1, speed=0.0, updated=183974614, actions=7339683, custom actions=[], active item id=0, error=null}', 'meta': 'metadata: size=5, description=SomaFM Groove Salad, null, null'}]
+session_pause=[{'header': 'Media button session is com.subq.enginex/androidx.media3.session.id./376 (userId=0)', 'state': 'state=PlaybackState {state=PAUSED(2), position=-1, buffered position=-1, speed=0.0, updated=183976878, actions=7339685, custom actions=[], active item id=0, error=null}', 'meta': 'metadata: size=5, description=SomaFM Groove Salad, null, null'}]
+session_next=[{'header': 'Media button session is com.subq.enginex/androidx.media3.session.id./376 (userId=0)', 'state': 'state=PlaybackState {state=PLAYING(3), position=-1, buffered position=-1, speed=0.0, updated=183984972, actions=7339699, custom actions=[], active item id=1, error=null}', 'meta': 'metadata: size=5, description=SomaFM Lush, null, null'}]
+session_prev=[{'header': 'Media button session is com.subq.enginex/androidx.media3.session.id./376 (userId=0)', 'state': 'state=PlaybackState {state=PLAYING(3), position=-1, buffered position=-1, speed=0.0, updated=183990326, actions=7339683, custom actions=[], active item id=0, error=null}', 'meta': 'metadata: size=5, description=SomaFM Groove Salad, null, null'}]
+errors=[]

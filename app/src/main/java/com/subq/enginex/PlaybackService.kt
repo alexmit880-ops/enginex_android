@@ -39,6 +39,13 @@ class PlaybackService : MediaLibraryService() {
         val dataFactory = androidx.media3.datasource.DefaultDataSource.Factory(this, httpFactory)
         val player = ExoPlayer.Builder(this)
             .setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(dataFactory))
+            .setAudioAttributes(
+                androidx.media3.common.AudioAttributes.Builder()
+                    .setUsage(androidx.media3.common.C.AUDIO_CONTENT_TYPE_MUSIC)
+                    .setContentType(androidx.media3.common.C.AUDIO_CONTENT_TYPE_MUSIC)
+                    .build(),
+                true, // handleAudioFocus: пауза при звонке/навигации, resume после
+            )
             .build()
         player.trackSelectionParameters = player.trackSelectionParameters
             .buildUpon()

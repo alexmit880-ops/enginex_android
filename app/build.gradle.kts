@@ -21,10 +21,14 @@ android {
         applicationId = "com.subq.enginex"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
+        versionCode = 45
         versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
+
+    // инструментальные тесты гоняем на release-подписи, чтобы ставить только
+    // тестовый APK поверх уже установленного приложения без переустановки
+    testBuildType = "release"
 
     signingConfigs {
         create("release") {
@@ -52,10 +56,13 @@ android {
 }
 
 dependencies {
+    implementation(files("libs/aauto.aar"))
     implementation(libs.androidx.core.ktx)
     implementation("org.jetbrains.kotlin:kotlin-stdlib:2.5.0")
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.exoplayer.hls)
+    implementation("androidx.media3:media3-exoplayer-dash:1.11.1")
+    implementation("androidx.media3:media3-datasource-okhttp:1.11.1")
     implementation(libs.media3.ui)
     implementation(libs.media3.session)
     implementation(libs.media3.common)

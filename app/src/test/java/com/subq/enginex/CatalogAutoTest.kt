@@ -107,4 +107,32 @@ class CatalogAutoTest {
         assertEquals(20, Catalog.recentIds().size)
         assertTrue(Catalog.recentStations().isEmpty() || Catalog.recentStations().first().id.startsWith("radio:"))
     }
+
+    // --- IPTV: дедуп по имени и отсев каналов другого часового пояса ---
+    @Test
+    fun sanitizeIptv_dedupAndTimezone() {
+        val list = listOf(
+            st("iptv:1", "Первый канал", "Новости"),
+            st("iptv:2", "Первый канал HD", "Новости"),
+            st("iptv:3", "Первый канал +2", "Новости"),
+            st("iptv:4", "Россия 1", "Кино"),
+            st("iptv:5", "Россия 1", "Кино"),
+            st("iptv:6", "ТНТ4", "Юмор"),
+        )
+        val out = Catalog.sanitizeIptv(list)
+        assertEquals(listOf("Первый канал", "Россия 1", "ТНТ4"), out.map { it.title })
+    }
+
+    // --- Дедуп списков: имя+поток, а не только имя ---
+    @Test
+    fun dedupStations_sameNameDifferentPath_kept() {
+        val list = listOf(
+            st("v:1", "movie.mkv", "Film (2001)", "content://media/1"),
+            st("v:2", "movie.mkv", "Film (2001) CD2", "content://media/2"),
+            st("v:3", "movie.mkv", "Film (2001)", "content://media/1"),
+            st("v:4", "Movie.mkv", "Другая папка", "content://media/3"),
+        )
+        val out = Catalog.dedupStations(list)
+        assertEquals(listOf("v:1", "v:2", "v:4"), out.map { it.id })
+    }
 }

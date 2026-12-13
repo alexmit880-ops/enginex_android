@@ -4,6 +4,7 @@ import android.app.Activity
 import android.graphics.Color
 import android.os.Bundle
 import android.view.Gravity
+import android.view.SurfaceView
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ArrayAdapter
@@ -16,6 +17,9 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
+import org.videolan.libvlc.LibVLC
+import org.videolan.libvlc.Media
+import org.videolan.libvlc.MediaPlayer
 
 /**
  * Парковочное видео для Android Automotive OS: список локального видео
@@ -32,17 +36,33 @@ class CarVideoActivity : Activity() {
     private lateinit var btnPlay: Button
     private lateinit var listView: ListView
     private lateinit var listPanel: LinearLayout
+    private lateinit var root: FrameLayout
 
     private var player: ExoPlayer? = null
     private var restrictions: CarRestrictions? = null
     private var items: List<Station> = emptyList()
     private var index = -1
+    private var vlcSurface: SurfaceView? = null
+    private var libVlc: LibVLC? = null
+    private var vlcPlayer: MediaPlayer? = null
+    private var vlcFd: android.os.ParcelFileDescriptor? = null
+    private var usingVlc = false
+    private var fallbackDone = false
+    private var vlcGotVout = false
+    private val ui = android.os.Handler(android.os.Looper.getMainLooper())
+
+    /** VLC не шлёт EncounteredError на обрезанных файлах: watchdog первого кадра. */
+    private val vlcWatchdog = Runnable {
+        if (!usingVlc || vlcGotVout) return@Runnable
+        status.text = "Ошибка потока (VLC): нет кадров"
+        android.util.Log.e("EngineXCarVideo", "engine=vlc error=NO_FRAME_TIMEOUT attempts=2")
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Catalog.init(this)
 
-        val root = FrameLayout(this).apply {
+        root = FrameLayout(this).apply {
             setBackgroundColor(Color.BLACK)
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
@@ -112,12 +132,30 @@ class CarVideoActivity : Activity() {
                 setOnClickListener { onClick() }
             }
         btnPlay = barButton("▶") {
-            val p = player ?: return@barButton
-            if (p.isPlaying) p.pause() else p.play()
+            if (usingVlc) {
+                val mp = vlcPlayer
+                if (mp != null) {
+                    if (mp.isPlaying) mp.pause() else mp.play()
+                }
+            } else {
+                val p = player
+                if (p != null) {
+                    if (p.isPlaying) p.pause() else p.play()
+                }
+            }
         }
         bar.addView(barButton("⏮") { step(-1) })
         bar.addView(btnPlay)
         bar.addView(barButton("⏭") { step(1) })
+        bar.addView(barButton("⇄") {
+            // ручной выбор движка: артефакты не ловятся как ошибка
+            if (usingVlc) {
+                stopVlc()
+                playAt(index)
+            } else {
+                playVlcCurrent()
+            }
+        })
         bar.addView(TextView(this).apply {
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             setTextColor(Color.WHITE)
@@ -129,7 +167,10 @@ class CarVideoActivity : Activity() {
         }.apply {
             layoutParams = (layoutParams as LinearLayout.LayoutParams).apply { width = dp(104) }
         })
-        bar.addView(barButton("✕") { finish() })
+        bar.addView(barButton("✕") {
+            stopVlc()
+            finish()
+        })
         root.addView(bar)
 
         setContentView(root)
@@ -180,8 +221,21 @@ class CarVideoActivity : Activity() {
             .build()
         p.addListener(object : Player.Listener {
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
-                // без авто-скипа: понятная ошибка на экране, не перескок канала
-                status.text = "Ошибка потока: ${error.errorCodeName}"
+                android.util.Log.e(
+                    "EngineXCarVideo",
+                    "exo error ${error.errorCodeName} on '${items.getOrNull(index)?.title}': ${error.cause?.javaClass?.simpleName}:${error.cause?.message}",
+                )
+                // fallback per-file: ExoPlayer не осилил кодек/контейнер -> VLC.
+                // Только одна попытка на файл: после ошибки VLC - финальная ошибка,
+                // без цикла Exo -> VLC -> Exo.
+                if (!usingVlc && !fallbackDone) {
+                    fallbackDone = true
+                    status.text = "Ошибка ${error.errorCodeName} · запускаю VLC"
+                    playVlcCurrent()
+                } else {
+                    // без авто-скипа: понятная ошибка на экране, не перескок канала
+                    status.text = "Ошибка потока: ${error.errorCodeName}"
+                }
             }
 
             override fun onPlaybackStateChanged(state: Int) {
@@ -216,10 +270,124 @@ class CarVideoActivity : Activity() {
             status.text = "Нет адреса потока: ${st.title}"
             return
         }
+        stopVlc()
+        fallbackDone = false
+        android.util.Log.i("EngineXCarVideo", "play: ${st.title} $url")
         val p = ensurePlayer()
         p.setMediaItem(MediaItem.fromUri(url))
         p.prepare()
         p.play()
+    }
+
+    private fun ensureVlcUi(): SurfaceView {
+        vlcSurface?.let { return it }
+        val sv = SurfaceView(this).apply {
+            // выше поверхности PlayerView, но под UI-слоем окна (панель кнопок)
+            setZOrderMediaOverlay(true)
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+            )
+            visibility = View.GONE
+        }
+        // index 1: сразу над PlayerView и ПОД панелью управления,
+        // иначе слой VLC перехватывает тапы по кнопкам
+        root.addView(sv, 1)
+        vlcSurface = sv
+        return sv
+    }
+
+    /** VLC для файлов, которые ExoPlayer не осилил (XviD/DivX, WMV, DTS и т.п.).
+     *  Рецепт из рабочей сборки: софтовый avcodec + setVideoView(SurfaceView). */
+    private fun playVlcCurrent() {
+        val st = items.getOrNull(index) ?: return
+        val url = st.streamUrl
+        if (url.isEmpty()) return
+        try {
+            player?.pause()
+            usingVlc = true
+            val sv = ensureVlcUi()
+            sv.visibility = View.VISIBLE
+            val vlc = libVlc ?: LibVLC(
+                this,
+                arrayListOf("--codec=avcodec", "--avcodec-hw=none", "--aout=opensles"),
+            ).also { libVlc = it }
+            val mp = vlcPlayer ?: MediaPlayer(vlc).also { vlcPlayer = it }
+            mp.setEventListener { e ->
+                when (e.type) {
+                    MediaPlayer.Event.Vout -> {
+                        vlcGotVout = true
+                        ui.removeCallbacks(vlcWatchdog)
+                    }
+                    MediaPlayer.Event.EndReached -> {
+                        ui.removeCallbacks(vlcWatchdog)
+                        if (!vlcGotVout) {
+                            runOnUiThread { status.text = "Ошибка потока (VLC): не удалось воспроизвести файл" }
+                        } else {
+                            runOnUiThread {
+                                if (items.getOrNull(index)?.id?.startsWith("localvideo:") == true) step(1)
+                            }
+                        }
+                    }
+                    MediaPlayer.Event.EncounteredError -> {
+                        ui.removeCallbacks(vlcWatchdog)
+                        runOnUiThread {
+                            status.text = "Ошибка потока (VLC): не удалось воспроизвести файл"
+                        }
+                    }
+                    else -> Unit
+                }
+            }
+            mp.vlcVout.setVideoView(sv)
+            mp.vlcVout.setWindowSize(sv.width.coerceAtLeast(1), sv.height.coerceAtLeast(1))
+            if (!mp.vlcVout.areViewsAttached()) mp.vlcVout.attachViews()
+            val media = if (url.startsWith("content://")) {
+                val pfd = contentResolver.openFileDescriptor(android.net.Uri.parse(url), "r")
+                vlcFd = pfd
+                if (pfd != null) {
+                    Media(
+                        vlc,
+                        android.content.res.AssetFileDescriptor(
+                            pfd, 0, android.content.res.AssetFileDescriptor.UNKNOWN_LENGTH
+                        ),
+                    )
+                } else {
+                    Media(vlc, url)
+                }
+            } else {
+                Media(vlc, url)
+            }
+            media.addOption(":codec=avcodec")
+            media.addOption(":avcodec-hw=none")
+            mp.media = media
+            media.release()
+            mp.play()
+            vlcGotVout = false
+            ui.postDelayed(vlcWatchdog, 8_000)
+            android.util.Log.i("EngineXCarVideo", "vlc fallback: ${st.title}")
+        } catch (e: Exception) {
+            status.text = "VLC: ${e.message}"
+            android.util.Log.e("EngineXCarVideo", "vlc failed", e)
+        }
+    }
+
+    private fun stopVlc() {
+        if (!usingVlc) return
+        ui.removeCallbacks(vlcWatchdog)
+        vlcGotVout = true
+        usingVlc = false
+        try {
+            vlcPlayer?.stop()
+            vlcPlayer?.vlcVout?.detachViews()
+        } catch (e: Exception) {
+            android.util.Log.w("EngineXCarVideo", "vlc stop: ${e.message}")
+        }
+        try {
+            vlcFd?.close()
+        } catch (e: Exception) {
+            android.util.Log.w("EngineXCarVideo", "fd close: ${e.message}")
+        }
+        vlcFd = null
+        vlcSurface?.visibility = View.GONE
     }
 
     private fun step(delta: Int) {
@@ -250,6 +418,7 @@ class CarVideoActivity : Activity() {
         // DD-2: при ограничениях система ставит активити на паузу —
         // видео и звук обязаны встать здесь.
         player?.pause()
+        vlcPlayer?.pause()
         super.onPause()
     }
 
@@ -262,6 +431,16 @@ class CarVideoActivity : Activity() {
     override fun onDestroy() {
         player?.release()
         player = null
+        vlcPlayer?.release()
+        vlcPlayer = null
+        libVlc?.release()
+        libVlc = null
+        try {
+            vlcFd?.close()
+        } catch (e: Exception) {
+            android.util.Log.w("EngineXCarVideo", "fd close: ${e.message}")
+        }
+        vlcFd = null
         super.onDestroy()
     }
 }

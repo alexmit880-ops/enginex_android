@@ -222,6 +222,19 @@ object Catalog {
 
     private fun radioCacheFile(): File = File(appContext.filesDir, "radio_catalog.json")
 
+    /** Сброс кешей каталога (debug-хук: после тестов в кеше могли остаться фейковые станции). */
+    fun resetCaches() {
+        android.util.Log.i("EngineXCache", "reset caches")
+        try {
+            radioCacheFile().delete()
+        } catch (e: Exception) {
+            android.util.Log.w("EngineXCache", "radio cache delete: ${e.message}")
+        }
+        radioTop = emptyList()
+        localVideos = emptyList()
+        localSongs = emptyList()
+    }
+
     private fun parseStationArray(arr: JSONArray): List<Station> {
         val out = mutableListOf<Station>()
         for (i in 0 until arr.length()) {
@@ -487,16 +500,27 @@ object Catalog {
         return alive
     }
 
+    private fun isMusicStation(st: Station): Boolean {
+        val tags = (st.subtitle + " " + st.title).lowercase()
+        val nonMusic = listOf(
+            "news", "talk", "спорт", "sport", "политик", "politics", "разговор",
+            "weather", "business", "новости",
+        )
+        return nonMusic.none { it in tags }
+    }
+
     private fun fetchRadioBrowserTop(): List<Station> {
-        // по спецификации radio-browser: запас 150+150, отбор 40+40 живых без дублей
+        // запас 300+150, отбор 40 мировых МУЗЫКАЛЬНЫХ + 50 российских живых без дублей
         val result = mutableListOf<Station>()
         val seenUrls = mutableSetOf<String>()
         val seenKeys = mutableSetOf<String>()
-        for (group in listOf(fetchRadioStations(150, ""), fetchRadioStations(150, "RU"))) {
+        val world = fetchRadioStations(300, "").filter { isMusicStation(it) }
+        val plan = listOf(world to 40, fetchRadioStations(150, "RU") to 50)
+        for ((group, target) in plan) {
             val fresh = group.filter {
                 seenUrls.add(it.streamUrl) && seenKeys.add(dedupStationKey(it.title, it.streamUrl))
             }
-            result.addAll(probeUntilAlive(fresh, 40))
+            result.addAll(probeUntilAlive(fresh, target))
         }
         android.util.Log.e("EngineXCatalog", "station catalog: ${result.size} alive")
         return result
@@ -571,7 +595,7 @@ object Catalog {
                     for (j in 0 until chArr.length()) {
                         stationFromJson(chArr.optJSONObject(j))?.let { list.add(it) }
                     }
-                    iptvPlaylistsMap[name] = list
+                    iptvPlaylistsMap[name] = sanitizeIptv(list)
                 }
                 val savedActive = prefs.getString("iptv_active_pl", "") ?: ""
                 activeIptvPlaylist = if (iptvPlaylistsMap.containsKey(savedActive)) {
@@ -661,6 +685,36 @@ object Catalog {
                     pendingLogo = null
                 }
             }
+        }
+        return sanitizeIptv(out)
+    }
+
+    /** Дубли в списках: одинаковое имя + тот же поток. Одноимённые файлы из разных папок остаются. */
+    fun dedupStations(list: List<Station>): List<Station> =
+        list.distinctBy { it.title.trim().lowercase() + "|" + it.streamUrl }
+
+    private val tzSuffix = Regex("""[\s\(\[]*[+\-\u2212]\d{1,2}[\s\)\]]*$""")
+    private val qualitySuffix = Regex(
+        """[\s\(\[]*(HD|FHD|UHD|4K|SD|HEVC|H\.?265|H\.?264)[\s\)\]]*$""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    private fun channelKey(name: String): String {
+        var s = name.trim()
+        s = tzSuffix.replace(s, "")
+        s = qualitySuffix.replace(s, "")
+        return s.lowercase().replace('ё', 'е').replace(Regex("""\s+"""), " ").trim()
+    }
+
+    /** Дубли по названию и каналы с другим часовым поясом («+2», «-1») убираются. */
+    fun sanitizeIptv(list: List<Station>): List<Station> {
+        val seen = HashSet<String>()
+        val out = ArrayList<Station>(list.size)
+        for (st in list) {
+            if (tzSuffix.containsMatchIn(st.title.trim())) continue
+            val key = channelKey(st.title)
+            if (key.isEmpty()) continue
+            if (seen.add(key)) out.add(st)
         }
         return out
     }
@@ -1947,26 +2001,25 @@ object Catalog {
 
     fun resolveYouTubeAudio(videoId: String): String? {
         resolvedAudioCache[videoId]?.let { return it }
-        val result = java.util.concurrent.atomic.AtomicReference<String?>()
+        val np = java.util.concurrent.atomic.AtomicReference<String?>()
+        val inv = java.util.concurrent.atomic.AtomicReference<String?>()
         val latch = java.util.concurrent.CountDownLatch(2)
-        fun offer(url: String?) {
-            if (url != null) result.compareAndSet(null, url)
-            latch.countDown()
-        }
         Thread {
             try {
-                offer(YoutubeResolver.resolveAudio(videoId))
+                np.set(YoutubeResolver.resolveAudio(videoId))
             } catch (e: Exception) {
                 android.util.Log.e("EngineXYT", "newpipe resolve failed", e)
-                offer(null)
+            } finally {
+                latch.countDown()
             }
         }.start()
         Thread {
             try {
-                offer(resolveInvidiousAudio(videoId))
+                inv.set(resolveInvidiousAudio(videoId))
             } catch (e: Exception) {
                 android.util.Log.e("EngineXYT", "invidious resolve failed", e)
-                offer(null)
+            } finally {
+                latch.countDown()
             }
         }.start()
         try {
@@ -1974,11 +2027,32 @@ object Catalog {
         } catch (e: InterruptedException) {
             android.util.Log.e("EngineXYT", "resolve race interrupted")
         }
-        val url = result.get()
+        // проксированный через Invidious URL надёжнее прямого googlevideo:
+        // в этой сети пряые CDN-адреса отдают 403
+        val url = inv.get() ?: np.get()
         if (url != null) resolvedAudioCache[videoId] = url
-        android.util.Log.e("EngineXYT", "resolve $videoId -> ${if (url != null) "OK" else "FAIL"}")
+        val host = url?.let { android.net.Uri.parse(it).host } ?: "-"
+        android.util.Log.e(
+            "EngineXYT",
+            "resolve $videoId -> ${if (url != null) "OK" else "FAIL"} host=$host",
+        )
         return url
     }
+
+    /** Превью YouTube через Invidious-инстанс: i.ytimg.com в этой сети недоступен. */
+    fun ytThumbUrl(videoId: String): String? {
+        val host = invidiousGood ?: invidiousLastHost ?: return null
+        val h = android.net.Uri.parse(host).host ?: return null
+        return "https://$h/vi/$videoId/mqdefault.jpg"
+    }
+
+    /** Обложка/постер станции с учётом сети. */
+    fun posterUrl(st: Station): String? =
+        if (st.id.startsWith("yt:")) {
+            ytThumbUrl(st.id.removePrefix("yt:")) ?: st.artworkUrl
+        } else {
+            st.artworkUrl
+        }
 
     private fun resolveInvidiousAudio(videoId: String): String? {
         val text = invidiousGetText("videos/$videoId", "local=true") ?: return null
@@ -1988,7 +2062,8 @@ object Catalog {
         var bestBitrate = -1
         for (i in 0 until formats.length()) {
             val f = formats.optJSONObject(i) ?: continue
-            val mime = f.optString("mimeType")
+            // разные версии Invidious: старые отдают mimeType, новые - type
+            val mime = f.optString("mimeType").ifEmpty { f.optString("type") }
             if (!mime.startsWith("audio/")) continue
             val bitrate = f.optInt("bitrate", 0)
             val url = f.optString("url")
@@ -2006,7 +2081,8 @@ object Catalog {
         resolvedVideoCache[videoId]?.let { return it }
         val url = resolveInvidiousVideo(videoId)
         if (url != null) resolvedVideoCache[videoId] = url
-        android.util.Log.e("EngineXYT", "video resolve $videoId -> ${if (url != null) "OK" else "FAIL"}")
+        val host = url?.let { android.net.Uri.parse(it).host } ?: "-"
+        android.util.Log.e("EngineXYT", "video resolve $videoId -> ${if (url != null) "OK host=$host" else "FAIL"}")
         return url
     }
 
@@ -2020,7 +2096,9 @@ object Catalog {
         var fallbackHeight = Int.MAX_VALUE
         for (i in 0 until formats.length()) {
             val f = formats.optJSONObject(i) ?: continue
-            val mimeFull = f.optString("mimeType") + " " + f.optString("codecs")
+            // разные версии Invidious: старые отдают mimeType, новые - type
+            val mime = f.optString("mimeType").ifEmpty { f.optString("type") }
+            val mimeFull = mime + " " + f.optString("codecs")
             if (!mimeFull.startsWith("video/mp4")) continue
             // muxed: в одной строке кодеки видео (avc) и аудио (mp4a)
             if (!(mimeFull.contains("avc") && mimeFull.contains("mp4a"))) continue

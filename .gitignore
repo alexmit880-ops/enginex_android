@@ -45,3 +45,7 @@ keystore.properties
 *.aab
 
 codec_test/*.m3u
+
+TEST_MEDIA/
+test-run/
+

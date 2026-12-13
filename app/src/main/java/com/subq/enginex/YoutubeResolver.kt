@@ -22,9 +22,17 @@ import java.util.concurrent.TimeUnit
  * DNS через DoH (dns.google): мобильные/провайдерские DNS в этой сети
  * youtube.com не резолвят вовсе, а системный ДэНС-фильтр / троттлинг
  * ломает запросы. Если DoH недоступен — откат на системный DNS.
+ * Для не-YouTube хостов сразу используется системный DNS (латентность
+ * на каждый сегмент потока не нужна), ответы кэшируются.
  */
-private class DohDns : Dns {
+internal class DohDns : Dns {
+    private val cache = java.util.concurrent.ConcurrentHashMap<String, List<InetAddress>>()
+
     override fun lookup(hostname: String): List<InetAddress> {
+        cache[hostname]?.let { return it }
+        val needsDoh = hostname.contains("googlevideo") || hostname.contains("youtube") ||
+            hostname.contains("ytimg") || hostname.contains("ggpht") || hostname.contains("google")
+        if (!needsDoh) return Dns.SYSTEM.lookup(hostname)
         try {
             val url = URL("https://dns.google/resolve?name=$hostname&type=A")
             val conn = url.openConnection() as java.net.HttpURLConnection
@@ -35,21 +43,25 @@ private class DohDns : Dns {
             val out = mutableListOf<InetAddress>()
             for (i in 0 until answer.length()) {
                 val data = answer.optJSONObject(i)?.optString("data").orEmpty()
-                if (data.isNotEmpty()) {
-                    out.add(InetAddress.getByAddress(hostname, parseIpv4(data)))
-                }
+                val ip = parseIpv4(data) ?: continue
+                out.add(InetAddress.getByAddress(hostname, ip))
             }
-            if (out.isNotEmpty()) return out
+            if (out.isNotEmpty()) {
+                cache[hostname] = out
+                return out
+            }
         } catch (e: Exception) {
             Log.e("EngineXYT", "DoH lookup $hostname failed: ${e.message}")
         }
         return Dns.SYSTEM.lookup(hostname)
     }
 
-    private fun parseIpv4(text: String): ByteArray {
+    private fun parseIpv4(text: String): ByteArray? {
         val parts = text.trim().split(".")
-        require(parts.size == 4)
-        return ByteArray(4) { parts[it].toInt().toByte() }
+        if (parts.size != 4) return null
+        val nums = parts.map { it.toIntOrNull() ?: return null }
+        if (nums.any { it !in 0..255 }) return null
+        return ByteArray(4) { nums[it].toByte() }
     }
 }
 
@@ -65,7 +77,8 @@ private class OkHttpDownloader : Downloader() {
         .build()
 
     override fun execute(request: Request): Response {
-        Log.e("EngineXYT", "REQ ${request.httpMethod()} ${request.url().take(110)}")
+        // без query-строки: в ней бывают подписи и токены
+        Log.e("EngineXYT", "REQ ${request.httpMethod()} ${request.url().substringBefore('?').take(110)}")
         val urlStr = request.url()
         val isDomainCheck = request.httpMethod() == "GET" && (
             urlStr == "https://www.youtube.com" || urlStr == "https://www.youtube.com/" ||
@@ -121,7 +134,7 @@ private class OkHttpDownloader : Downloader() {
             val resp = client.newCall(builder.build()).execute()
             val text = resp.body?.string() ?: ""
             val headers = resp.headers.toMultimap()
-            Log.e("EngineXYT", "RESP ${resp.code} len=${text.length} url=${resp.request.url.toString().take(80)}")
+            Log.e("EngineXYT", "RESP ${resp.code} len=${text.length} host=${resp.request.url.host}")
             return Response(resp.code, resp.message, headers, text, resp.request.url.toString())
         } catch (e: Exception) {
             Log.e("EngineXYT", "EXEC FAIL ${e.javaClass.simpleName}: ${e.message} cause=${e.cause}")

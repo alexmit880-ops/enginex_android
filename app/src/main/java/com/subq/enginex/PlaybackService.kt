@@ -28,14 +28,20 @@ class PlaybackService : MediaLibraryService() {
     private val executor = Executors.newSingleThreadExecutor()
     @Volatile private var lastSearchResults: List<MediaItem> = emptyList()
 
+    companion object {
+        /** Единая медиа-сессия приложения: видео играет через тот же плеер. */
+        @Volatile var playerRef: ExoPlayer? = null
+            private set
+    }
+
     override fun onCreate() {
         super.onCreate()
         Catalog.init(this)
-        // UA как у ffmpeg/mpv: часть стримов (SomaFM) режет запросы с чужими UA (403)
-        val httpFactory = androidx.media3.datasource.DefaultHttpDataSource.Factory()
+        // UA как у ffmpeg/mpv: часть стримов (SomaFM) режет запросы с чужими UA (403).
+        // DNS через DoH: в этой сети системный DNS не резолвит youtube/googlevideo.
+        val okClient = okhttp3.OkHttpClient.Builder().dns(DohDns()).build()
+        val httpFactory = androidx.media3.datasource.okhttp.OkHttpDataSource.Factory(okClient)
             .setUserAgent("Lavf62.7.100")
-            .setConnectTimeoutMs(15_000)
-            .setReadTimeoutMs(15_000)
         val dataFactory = androidx.media3.datasource.DefaultDataSource.Factory(this, httpFactory)
         val player = ExoPlayer.Builder(this)
             .setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(dataFactory))
@@ -60,6 +66,12 @@ class PlaybackService : MediaLibraryService() {
                 private var consecutiveErrors = 0
 
                 override fun onPlayerError(error: PlaybackException) {
+                    val item = player.currentMediaItem
+                    android.util.Log.e(
+                        "EngineXPlay",
+                        "error id=${item?.mediaId} uri=${item?.localConfiguration?.uri} " +
+                            "code=${error.errorCodeName} cause=${error.cause?.javaClass?.simpleName}:${error.cause?.message?.take(160)}",
+                    )
                     // IPTV не скипаем как радио: HLS даёт транзиентные ошибки,
                     // канал надо показать ошибкой, а не перескочить на следующий
                     if (player.currentMediaItem?.mediaId?.startsWith("iptv:") == true) {
@@ -93,6 +105,7 @@ class PlaybackService : MediaLibraryService() {
             }
         )
         session = MediaLibrarySession.Builder(this, player, LibraryCallback()).build()
+        playerRef = player
         Catalog.onFavoritesChanged = {
             session?.notifyChildrenChanged(Catalog.ROOT_ID, 0, null)
             session?.notifyChildrenChanged(Catalog.CAT_FAVS, 0, null)
@@ -105,6 +118,7 @@ class PlaybackService : MediaLibraryService() {
 
     override fun onDestroy() {
         Catalog.onFavoritesChanged = null
+        if (playerRef === session?.player) playerRef = null
         session?.let {
             it.player.release()
             it.release()
@@ -217,7 +231,16 @@ class PlaybackService : MediaLibraryService() {
             val task = Callable {
                 try {
                     Catalog.ensureLoaded()
-                    lastSearchResults = Catalog.search(query)
+                    val local = Catalog.search(query)
+                    // живой поиск по YouTube: AA-шная лупа должна находить и ютуб,
+                    // а не только уже закэшированные станции
+                    val yt = try {
+                        YoutubeResolver.search(query).take(10).map { it.toMediaItem() }
+                    } catch (e: Exception) {
+                        android.util.Log.w("EngineXBrowse", "youtube search failed: ${e.message}")
+                        emptyList()
+                    }
+                    lastSearchResults = (local + yt).distinctBy { it.mediaId }
                 } catch (e: Exception) {
                     android.util.Log.w("EngineXBrowse", "search($query) failed: ${e.message}", e)
                     lastSearchResults = emptyList()

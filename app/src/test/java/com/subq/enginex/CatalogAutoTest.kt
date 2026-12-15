@@ -123,8 +123,28 @@ class CatalogAutoTest {
         assertEquals(listOf("Первый канал", "Россия 1", "ТНТ4"), out.map { it.title })
     }
 
-    // --- Дедуп списков: имя+поток, а не только имя ---
+    // --- IPTV: варианты одного канала (+0 (город), orig, HD 50) схлопываются ---
     @Test
+    fun sanitizeIptv_variants() {
+        val list = listOf(
+            st("a:1", "Первый канал", ""),
+            st("a:2", "Первый канал +0 (Липецк)", ""),
+            st("a:3", "Первый канал orig", ""),
+            st("a:4", "Россия 1", ""),
+            st("a:5", "Россия 1 HD 50", ""),
+            st("a:6", "Россия 1 HD orig", ""),
+            st("a:7", "Первый Канал Европа", ""),
+            st("a:8", "2x2", ""),
+            st("a:9", "ТНТ4 HD", ""),
+        )
+        val out = Catalog.sanitizeIptv(list)
+        assertEquals(
+            listOf("Первый канал", "Россия 1", "Первый Канал Европа", "2x2", "ТНТ4 HD"),
+            out.map { it.title },
+        )
+    }
+
+    // --- Дедуп списков: имя+поток, а не только имя ---    @Test
     fun dedupStations_sameNameDifferentPath_kept() {
         val list = listOf(
             st("v:1", "movie.mkv", "Film (2001)", "content://media/1"),

@@ -9,6 +9,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
+import androidx.media3.session.SessionError
 import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
@@ -32,6 +33,43 @@ class PlaybackService : MediaLibraryService() {
         /** Единая медиа-сессия приложения: видео играет через тот же плеер. */
         @Volatile var playerRef: ExoPlayer? = null
             private set
+
+        private const val PROGRESS_PREFS = "enginex_progress"
+
+        /** Кому разрешено читать каталог через MediaBrowser: AA, Assistant, SystemUI, Bluetooth. */
+        private val TRUSTED_BROWSERS = setOf(
+            "com.google.android.projection.gearhead",
+            "com.google.android.googlequicksearchbox",
+            "com.android.systemui",
+            "com.android.bluetooth",
+        )
+    }
+
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val progressSaver = object : Runnable {
+        override fun run() {
+            saveProgress()
+            handler.postDelayed(this, 10_000)
+        }
+    }
+
+    private fun savedPosition(mediaId: String): Long =
+        getSharedPreferences(PROGRESS_PREFS, MODE_PRIVATE).getLong("pos:$mediaId", 0L)
+
+    /** Позиция аудиокниг/песен: сохраняем для local:*, сбрасываем в конце файла. */
+    private fun saveProgress() {
+        val p = playerRef ?: return
+        val id = p.currentMediaItem?.mediaId ?: return
+        if (!id.startsWith("local:") && !id.startsWith("bookfile:")) return
+        val pos = p.currentPosition
+        val dur = p.duration
+        if (id.startsWith("bookfile:")) BookMemory.updatePosition(this, id, pos)
+        val prefs = getSharedPreferences(PROGRESS_PREFS, MODE_PRIVATE)
+        if (dur > 0 && pos >= dur - 5_000) {
+            prefs.edit().remove("pos:$id").apply()
+        } else if (pos > 5_000) {
+            prefs.edit().putLong("pos:$id", pos).apply()
+        }
     }
 
     override fun onCreate() {
@@ -44,12 +82,17 @@ class PlaybackService : MediaLibraryService() {
             .setUserAgent("Lavf62.7.100")
         val dataFactory = androidx.media3.datasource.DefaultDataSource.Factory(this, httpFactory)
         val player = ExoPlayer.Builder(this)
+            .setLoadControl(
+                androidx.media3.exoplayer.DefaultLoadControl.Builder()
+                    .setBufferDurationsMs(15_000, 120_000, 2_500, 5_000)
+                    .build()
+            )
             .setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(dataFactory))
             .setAudioAttributes(
                 androidx.media3.common.AudioAttributes.Builder()
                     // USAGE_MEDIA обязателен: C.AUDIO_CONTENT_TYPE_MUSIC (=2) как usage —
                     // это USAGE_VOICE_COMMUNICATION, звук уходил в телефонный тракт
-                    .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                    .setUsage(androidx.media3.common.C.USAGE_MEDIA)
                     .setContentType(androidx.media3.common.C.AUDIO_CONTENT_TYPE_MUSIC)
                     .build(),
                 true, // handleAudioFocus: пауза при звонке/навигация, resume после
@@ -106,18 +149,47 @@ class PlaybackService : MediaLibraryService() {
         )
         session = MediaLibrarySession.Builder(this, player, LibraryCallback()).build()
         playerRef = player
+        AudioFx.load(this)
+        AudioFx.attach(player)
         Catalog.onFavoritesChanged = {
             session?.notifyChildrenChanged(Catalog.ROOT_ID, 0, null)
             session?.notifyChildrenChanged(Catalog.CAT_FAVS, 0, null)
         }
         Catalog.prewarmAutoBrowse()
+        handler.postDelayed(progressSaver, 10_000)
     }
 
-    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? =
-        session
+    private fun isTrustedBrowser(controllerInfo: MediaSession.ControllerInfo): Boolean {
+        // Легаси-контроллер без RemoteUserInfo (uid неизвестен): идентифицировать нельзя,
+        // пропускаем ради совместимости с AA/OEM-плеерами на старых версиях Android.
+        if (controllerInfo.uid < 0) return true
+        if (controllerInfo.uid == android.os.Process.myUid()) return true
+        if (controllerInfo.isTrusted) return true
+        if (controllerInfo.packageName in TRUSTED_BROWSERS) return true
+        // приложения, подписанные нашим ключом (например, тестовый APK)
+        return try {
+            packageManager.getPackagesForUid(controllerInfo.uid)?.any { pkg ->
+                packageManager.checkSignatures(packageName, pkg) ==
+                    android.content.pm.PackageManager.SIGNATURE_MATCH
+            } == true
+        } catch (e: Exception) {
+            android.util.Log.w("EngineXBrowse", "signature check failed: ${e.message}")
+            false
+        }
+    }
+
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? {
+        if (!isTrustedBrowser(controllerInfo)) {
+            android.util.Log.w("EngineXBrowse", "session denied for ${controllerInfo.packageName}")
+            return null
+        }
+        return session
+    }
 
     override fun onDestroy() {
         Catalog.onFavoritesChanged = null
+        handler.removeCallbacks(progressSaver)
+        saveProgress()
         if (playerRef === session?.player) playerRef = null
         session?.let {
             it.player.release()
@@ -135,7 +207,11 @@ class PlaybackService : MediaLibraryService() {
             browser: MediaSession.ControllerInfo,
             params: LibraryParams?,
         ): ListenableFuture<LibraryResult<MediaItem>> =
-            Futures.immediateFuture(LibraryResult.ofItem(Catalog.rootItem(), params))
+            if (!isTrustedBrowser(browser)) {
+                Futures.immediateFuture(LibraryResult.ofError(SessionError.ERROR_PERMISSION_DENIED))
+            } else {
+                Futures.immediateFuture(LibraryResult.ofItem(Catalog.rootItem(), params))
+            }
 
         override fun onGetChildren(
             session: MediaLibrarySession,
@@ -188,7 +264,16 @@ class PlaybackService : MediaLibraryService() {
         ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
             val hasRemote = mediaItems.any { Catalog.isRemoteId(it.mediaId) }
             if (!hasRemote) {
-                return super.onSetMediaItems(session, controller, mediaItems, startIndex, startPositionMs)
+                // резюме аудиокниг: продолжаем с сохранённой позиции
+                val id = mediaItems.getOrNull(startIndex)?.mediaId
+                val saved = if (id != null) savedPosition(id) else 0L
+                val pos = if (startPositionMs > 0) startPositionMs else saved
+                if (saved > 5_000) {
+                    android.util.Log.i("EngineXBook", "resume $id at ${saved / 1000}s")
+                }
+                return Futures.immediateFuture(
+                    MediaSession.MediaItemsWithStartPosition(mediaItems, startIndex, pos)
+                )
             }
             val task = Callable {
                 val pool = Executors.newFixedThreadPool(4)

@@ -526,7 +526,88 @@ object Catalog {
         return result
     }
 
-    // ---------------- IPTV ----------------
+    // ---------------- Аудиокниги archive.org ----------------
+
+    /** Поиск русских аудиокниг; обложка - /services/img/<identifier>. */
+    fun archiveAudioSearch(query: String): List<Station> {
+        val queryText = query.trim()
+        val q = if (queryText.isEmpty()) {
+            "mediatype:audio AND (language:rus OR language:Russian OR language:russian)"
+        } else {
+            "($queryText) AND mediatype:audio AND (language:rus OR language:Russian OR language:russian)"
+        }
+        val url = "https://archive.org/advancedsearch.php?q=" +
+            java.net.URLEncoder.encode(q, "UTF-8") +
+            "&fl[]=identifier&fl[]=title&fl[]=creator&fl[]=downloads" +
+            "&rows=30&page=1&output=json&sort[]=downloads+desc"
+        val text = httpGet(url)
+        val docs = JSONObject(text).getJSONObject("response").getJSONArray("docs")
+        val out = mutableListOf<Station>()
+        for (i in 0 until docs.length()) {
+            val o = docs.optJSONObject(i) ?: continue
+            val id = o.optString("identifier").trim()
+            if (id.isEmpty()) continue
+            val title = o.optString("title").trim().ifEmpty { id }
+            val creator = o.optString("creator").trim()
+            out.add(
+                Station(
+                    id = "book:$id",
+                    title = title,
+                    subtitle = creator,
+                    streamUrl = "",
+                    artworkUrl = "https://archive.org/services/img/$id",
+                )
+            )
+        }
+        android.util.Log.e("EngineXBooks", "archive search '$query': ${out.size}")
+        return out
+    }
+
+    private fun stripHtml(s: String): String =
+        s.replace(Regex("<[^>]+>"), " ").replace(Regex("\\s+"), " ").trim()
+
+    /** Описание книги из метаданных. */
+    fun archiveDescription(identifier: String): String {
+        return try {
+            val root = JSONObject(httpGet("https://archive.org/metadata/$identifier"))
+            val meta = root.optJSONObject("metadata") ?: return ""
+            val desc = meta.optString("description").ifEmpty { meta.optString("title") }
+            stripHtml(desc).take(400)
+        } catch (e: Exception) {
+            ""
+        }
+    }
+
+    /** Главы книги: mp3-файлы раздачи, упорядоченные по track. */
+    fun archiveChapters(identifier: String): List<Station> {
+        val root = JSONObject(httpGet("https://archive.org/metadata/$identifier"))
+        val meta = root.optJSONObject("metadata")
+        val bookTitle = meta?.optString("title").orEmpty().ifEmpty { identifier }
+        val files = root.optJSONArray("files") ?: return emptyList()
+        val out = mutableListOf<Pair<Int, Station>>()
+        for (i in 0 until files.length()) {
+            val f = files.optJSONObject(i) ?: continue
+            val name = f.optString("name")
+            if (!name.endsWith(".mp3", true)) continue
+            val track = f.optString("track").substringBefore('/').trim().toIntOrNull()
+                ?: (f.optString("title").takeIf { it.isNotEmpty() }?.let { Int.MAX_VALUE } ?: (i + 1))
+            val title = f.optString("title").trim().ifEmpty {
+                name.substringBeforeLast('.').replace('_', ' ')
+            }
+            val encoded = java.net.URLEncoder.encode(name, "UTF-8").replace("+", "%20")
+            out.add(
+                track to Station(
+                    id = "bookfile:$identifier/$name",
+                    title = title,
+                    subtitle = bookTitle,
+                    streamUrl = "https://archive.org/download/$identifier/$encoded",
+                    artworkUrl = "https://archive.org/services/img/$identifier",
+                )
+            )
+        }
+        return out.sortedBy { it.first }.map { it.second }
+    }
+
 
     @Volatile
     var iptvChannels: List<Station> = emptyList()
@@ -693,30 +774,42 @@ object Catalog {
     fun dedupStations(list: List<Station>): List<Station> =
         list.distinctBy { it.title.trim().lowercase() + "|" + it.streamUrl }
 
-    private val tzSuffix = Regex("""[\s\(\[]*[+\-\u2212]\d{1,2}[\s\)\]]*$""")
-    private val qualitySuffix = Regex(
-        """[\s\(\[]*(HD|FHD|UHD|4K|SD|HEVC|H\.?265|H\.?264)[\s\)\]]*$""",
+    private val tzToken = Regex("""[+\-\u2212]\d{1,2}""")
+    private val qualityToken = Regex(
+        """\b(HD|FHD|UHD|4K|SD|HEVC|H\.?265|H\.?264)\b""",
         RegexOption.IGNORE_CASE,
     )
+    private val origToken = Regex("""\b(orig|original)\b""", RegexOption.IGNORE_CASE)
+    private val parenToken = Regex("""\s*\([^)]*\)""")
 
+    /**
+     * Ключ канала: без городов в скобках, сдвигов времени (+0/+2/-1), качества
+     * (HD/4K/HEVC), orig и fps (50/60 после HD). «ТНТ4» и «2x2» не трогаются.
+     */
     private fun channelKey(name: String): String {
         var s = name.trim()
-        s = tzSuffix.replace(s, "")
-        s = qualitySuffix.replace(s, "")
+        s = parenToken.replace(s, " ")
+        s = tzToken.replace(s, " ")
+        val hadQuality = qualityToken.containsMatchIn(s)
+        s = qualityToken.replace(s, " ")
+        if (hadQuality) s = s.replace(Regex("""\b(25|30|50|60)\b"""), " ")
+        s = origToken.replace(s, " ")
         return s.lowercase().replace('ё', 'е').replace(Regex("""\s+"""), " ").trim()
     }
 
-    /** Дубли по названию и каналы с другим часовым поясом («+2», «-1») убираются. */
+    /**
+     * Дубли по названию канала: остаётся самый короткий вариант (обычно
+     * базовое имя без «+2 (Город) HD orig»), позиция — первая встреченная.
+     */
     fun sanitizeIptv(list: List<Station>): List<Station> {
-        val seen = HashSet<String>()
-        val out = ArrayList<Station>(list.size)
+        val byKey = LinkedHashMap<String, Station>()
         for (st in list) {
-            if (tzSuffix.containsMatchIn(st.title.trim())) continue
             val key = channelKey(st.title)
             if (key.isEmpty()) continue
-            if (seen.add(key)) out.add(st)
+            val prev = byKey[key]
+            if (prev == null || st.title.length < prev.title.length) byKey[key] = st
         }
-        return out
+        return byKey.values.toList()
     }
 
     /** Добавляет каналы из текста M3U (дедуп по URL). Возвращает число новых. */
@@ -1334,6 +1427,25 @@ object Catalog {
             try {
                 val url = if (query.isEmpty()) "$host/api/v1/$path" else "$host/api/v1/$path?$query"
                 val text = httpGet(url, 15_000)
+                // бывает 200 с JSON-ошибкой или обрезком без форматов:
+                // такой хост не считаем хорошим, пробуем следующий
+                val trimmed = text.trim()
+                val usable = try {
+                    when {
+                        trimmed.startsWith("[") -> { JSONArray(trimmed); true }
+                        trimmed.startsWith("{") -> !JSONObject(trimmed).optBoolean("error")
+                        else -> false
+                    }
+                } catch (e: Exception) {
+                    false
+                }
+                if (!usable) {
+                    android.util.Log.e(
+                        "EngineXInv",
+                        "host $host bad payload len=${text.length}: ${trimmed.take(120)}",
+                    )
+                    continue
+                }
                 invidiousGood = host
                 invidiousLastHost = host
                 prefs.edit().putString("inv_host", host).apply()
@@ -2057,7 +2169,14 @@ object Catalog {
     private fun resolveInvidiousAudio(videoId: String): String? {
         val text = invidiousGetText("videos/$videoId", "local=true") ?: return null
         val data = JSONObject(text)
-        val formats = data.optJSONArray("adaptiveFormats") ?: return null
+        val formats = data.optJSONArray("adaptiveFormats")
+        val hls = data.optString("hlsUrl")
+        android.util.Log.e(
+            "EngineXInv",
+            "audio json len=${text.length} formats=${formats?.length() ?: -1} hls=${hls.isNotEmpty()} " +
+                "err=${data.optString("error")}",
+        )
+        if (formats == null) return hls.ifEmpty { null }
         var bestUrl: String? = null
         var bestBitrate = -1
         for (i in 0 until formats.length()) {
@@ -2067,18 +2186,50 @@ object Catalog {
             if (!mime.startsWith("audio/")) continue
             val bitrate = f.optInt("bitrate", 0)
             val url = f.optString("url")
+            android.util.Log.e("EngineXInv", "  fmt i=$i mime=${mime.take(30)} br=$bitrate url=${url.length}")
             if (url.isNotEmpty() && bitrate > bestBitrate) {
                 bestBitrate = bitrate
                 bestUrl = url
             }
         }
-        return bestUrl ?: data.optString("hlsUrl").ifEmpty { null }
+        android.util.Log.e("EngineXInv", "audio best=${bestUrl != null} br=$bestBitrate")
+        return bestUrl ?: hls.ifEmpty { null }
     }
 
     private val resolvedVideoCache = java.util.concurrent.ConcurrentHashMap<String, String>()
 
-    fun resolveYouTubeVideo(videoId: String): String? {
-        resolvedVideoCache[videoId]?.let { return it }
+    /** «Live-станция»: похожие видео для seed-ролика (бесконечная очередь). */
+    fun youtubeRadio(seedVideoId: String): List<Station> {
+        val text = invidiousGetText("videos/$seedVideoId", "local=true") ?: return emptyList()
+        val data = JSONObject(text)
+        val arr = data.optJSONArray("recommendedVideos") ?: return emptyList()
+        val out = mutableListOf<Station>()
+        val seen = mutableSetOf<String>()
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val vid = o.optString("videoId")
+            val title = o.optString("title").trim()
+            if (vid.isEmpty() || title.isEmpty() || !seen.add(vid)) continue
+            val author = o.optString("author").trim()
+            val thumb = o.optJSONArray("videoThumbnails")
+                ?.optJSONObject(0)
+                ?.optString("url")
+                .orEmpty()
+            out.add(
+                Station(
+                    id = "yt:$vid",
+                    title = title,
+                    subtitle = author,
+                    streamUrl = "",
+                    artworkUrl = thumb.takeIf { it.isNotEmpty() },
+                )
+            )
+        }
+        android.util.Log.e("EngineXYT", "radio for $seedVideoId: ${out.size} items")
+        return out
+    }
+
+    fun resolveYouTubeVideo(videoId: String): String? {        resolvedVideoCache[videoId]?.let { return it }
         val url = resolveInvidiousVideo(videoId)
         if (url != null) resolvedVideoCache[videoId] = url
         val host = url?.let { android.net.Uri.parse(it).host } ?: "-"
@@ -2454,7 +2605,6 @@ object Catalog {
         val out = mutableListOf(
             categoryItem(CAT_WAVE, "Моя волна"),
             categoryItem(CAT_YTM, "YouTube Music"),
-            categoryItem(CAT_CHART, "Чарты"),
             categoryItem(CAT_RADIO, "Радио Live"),
             categoryItem(CAT_SOMA, "SomaFM"),
         )

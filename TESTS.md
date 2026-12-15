@@ -78,3 +78,31 @@ adb shell am instrument -w com.subq.enginex.test/androidx.test.runner.AndroidJUn
 
 | B16 | Полные URL (с токенами) в release-логе | fixed v26 (host-only логи); ассерт: grep logcat по 'https?://.*\?' из наших тегов |
 | B17 | VLC молчит на битом файле (нет EncounteredError) | fixed v27: watchdog первого кадра (8с) + END без кадра = ошибка; проверено: ERROR code=NO_FRAME_BEFORE_END |
+
+## Подпись и контрольные суммы
+
+- v70 (versionCode 70), собрано 2026-12-15.
+- Подпись: тот же ключ EngineX (V2), сертификат `CN=EngineX, OU=SubQ, O=SubQ, C=RU`, SHA-256 сертификата: `21eff5b4c777569bdfe730eaf171b855a28b529f9ece9d73b36d6effaef602fa`.
+- APK SHA-256: `0E418CB7AABA0F4519B75397249A75659741E846A81CC58F45EA5C93D142FBCB` (202877370 байт).
+- Проверка: `apksigner verify --print-certs app-release.apk`; сумма: `Get-FileHash app-release.apk -Algorithm SHA256`.
+
+## Версионные ветки (Robolectric)
+
+- `MediaKeepAliveServiceSdkTest`: SDK 26 (startForeground без типа), 29 и 34 (с типом mediaPlayback) — обе ветки выполняются.
+- `MainActivitySdkTest`: создание MainActivity на SDK 26 и 30 без краша (установка слушателя инсетов); фактическая раздача инсетов в Robolectric не эмулируется.
+- Эмулятор `emulator-5554` = API 34 (Android 14). Образы API 26/28/29/33 локально не установлены.
+- `DubPrefTest`: таблица случаев выбора русской дорожки (`ru/rus/Russian/ru-RU/und/unknown/zxx`, бейдж, дубляж > многоголосый > одноголосый, штраф AD/комментариев, память по серии, каналы/кодек/default как tie-break).
+
+## Ручные пункты, ждут подключения телефона
+
+- [ ] Фоновое воспроизведение 30-60 мин с погашенным экраном (HyperOS экономия батареи) — устройство `aff312be`.
+- [x] Аудиофокус при звонке: радио и видео ставятся на паузу и продолжают играть после звонка (2026-12-15, aff312be, v72).
+- [x] Мини-виджет «Play now»: свёртывание плеера кнопкой «–» и восстановление тапом (2026-12-15, aff312be, v75).
+- [x] Пауза на IPTV: кнопки управляют общей сессией PlaybackService (2026-12-15, aff312be, v75).
+- [x] Аудиокниги (archive.org) слышно (2026-12-15, aff312be, v75) — старый отчёт «включил книгу, а звука нет» закрыт.
+- [x] Браузер: Enter в строке поиска и в поле на странице (2026-12-15, aff312be, v76).
+- [x] Браузер: избранное — сохранение текущей страницы (☆/★) и открытие из списка (2026-12-15, aff312be, v77).
+- [ ] Android Auto в машине / DHU: медиа-карточка, отключение наушников.
+- [ ] Bluetooth: AVRCP-метаданные и управление.
+- [ ] Читаемость вкладок: сейчас подписи 7sp; 12sp требуют прокручиваемой панели вкладок.
+

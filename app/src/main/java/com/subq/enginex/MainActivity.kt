@@ -169,11 +169,30 @@ class MainActivity : Activity() {
         val baseT = (16 * density).toInt()
         val baseR = (16 * density).toInt()
         root.setOnApplyWindowInsetsListener { v, insets ->
-            val bars = insets.getInsets(android.view.WindowInsets.Type.systemBars())
+            val left: Int
+            val top: Int
+            val right: Int
+            val bottom: Int
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                val bars = insets.getInsets(android.view.WindowInsets.Type.systemBars())
+                left = bars.left
+                top = bars.top
+                right = bars.right
+                bottom = bars.bottom
+            } else {
+                @Suppress("DEPRECATION")
+                left = insets.systemWindowInsetLeft
+                @Suppress("DEPRECATION")
+                top = insets.systemWindowInsetTop
+                @Suppress("DEPRECATION")
+                right = insets.systemWindowInsetRight
+                @Suppress("DEPRECATION")
+                bottom = insets.systemWindowInsetBottom
+            }
             val landscape = v.resources.configuration.orientation ==
                 android.content.res.Configuration.ORIENTATION_LANDSCAPE
             val baseB = ((if (landscape) 12 else 40) * density).toInt()
-            v.setPadding(baseL + bars.left, baseT + bars.top, baseR + bars.right, baseB + bars.bottom)
+            v.setPadding(baseL + left, baseT + top, baseR + right, baseB + bottom)
             insets
         }
         root.requestApplyInsets()
@@ -206,7 +225,7 @@ class MainActivity : Activity() {
             .setLoadControl(iptvLoadControl())
             .setAudioAttributes(
                 androidx.media3.common.AudioAttributes.Builder()
-                    .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                    .setUsage(androidx.media3.common.C.USAGE_MEDIA)
                     .setContentType(androidx.media3.common.C.AUDIO_CONTENT_TYPE_MOVIE)
                     .build(),
                 true,

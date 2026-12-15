@@ -21,7 +21,7 @@ android {
         applicationId = "com.subq.enginex"
         minSdk = 26
         targetSdk = 36
-        versionCode = 45
+        versionCode = 77
         versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -48,6 +48,11 @@ android {
     }
     testOptions {
         unitTests.isIncludeAndroidResources = true
+    }
+    lint {
+        // media3 помечает @UnstableApi многие стабильно работающие API;
+        // это opt-in-шум, а не дефект. Остальные проверки остаются включены.
+        disable += "UnsafeOptInUsageError"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

@@ -412,9 +412,11 @@ class NowPlayingActivity : Activity() {
         val root = findViewById<View>(R.id.np_root)
         root.setPadding(0, 0, 0, 0)
         root.fitsSystemWindows = false
-        window.attributes = window.attributes.apply {
-            layoutInDisplayCutoutMode =
-                android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        if (android.os.Build.VERSION.SDK_INT >= 28) {
+            window.attributes = window.attributes.apply {
+                layoutInDisplayCutoutMode =
+                    android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
         }
         hideSystemBars()
         videoItems = Catalog.npVideoItems
@@ -479,7 +481,7 @@ class NowPlayingActivity : Activity() {
             .setSeekBackIncrementMs(10_000)
             .setAudioAttributes(
                 androidx.media3.common.AudioAttributes.Builder()
-                    .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                    .setUsage(androidx.media3.common.C.USAGE_MEDIA)
                     .setContentType(androidx.media3.common.C.AUDIO_CONTENT_TYPE_MOVIE)
                     .build(),
                 true,

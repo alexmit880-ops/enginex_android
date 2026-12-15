@@ -1,10 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<automotiveApp xmlns:android="http://schemas.android.com/apk/res/android">
+<automotiveApp xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <!-- Android Auto (projection): gearhead ищет именно <uses name="media"/> -->
     <uses name="media" />
-    <!-- Видео/зеркало в AA: projection-сервис требует этих объявлений (как у Fermata) -->
-    <uses name="service" />
-    <uses name="projection" />
+    <!-- Видео/зеркало в AA: projection-сервис требует этих объявлений (как у Fermata).
+         Официальная схема дескриптора знает только media/notification/sms/template,
+         но gearhead принимает service/projection для проекционных приложений. -->
+    <uses name="service" tools:ignore="InvalidUsesTagAttribute" />
+    <uses name="projection" tools:ignore="InvalidUsesTagAttribute" />
     <!-- AAOS-форма того же дескриптора -->
     <useable>
         <application android:name="MEDIA" />

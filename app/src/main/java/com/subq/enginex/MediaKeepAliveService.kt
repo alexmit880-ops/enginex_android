@@ -48,11 +48,15 @@ class MediaKeepAliveService : Service() {
             "next" -> controller?.transportControls?.skipToNext()
             "prev" -> controller?.transportControls?.skipToPrevious()
             else -> try {
-                startForeground(
-                    NOTIF_ID,
-                    buildNotification(),
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
-                )
+                if (android.os.Build.VERSION.SDK_INT >= 29) {
+                    startForeground(
+                        NOTIF_ID,
+                        buildNotification(),
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
+                    )
+                } else {
+                    startForeground(NOTIF_ID, buildNotification())
+                }
             } catch (e: Exception) {
                 Log.e(TAG, "startForeground failed: ${e.message}")
             }

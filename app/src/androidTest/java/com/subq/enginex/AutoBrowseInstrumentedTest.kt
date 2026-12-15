@@ -11,6 +11,7 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -81,6 +82,18 @@ class AutoBrowseInstrumentedTest {
     @Before
     fun setUp() {
         wavFile = seedFakeCatalog()
+    }
+
+    @After
+    fun tearDown() {
+        // тест не должен оставлять фейковые станции в кеше устройства
+        try {
+            val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+            File(ctx.filesDir, "radio_catalog.json").delete()
+            wavFile?.delete()
+        } catch (e: Exception) {
+            android.util.Log.w("AutoBrowseTest", "cleanup failed: ${e.message}")
+        }
     }
 
     private fun childrenOf(browser: MediaBrowserCompat, parentId: String, timeoutSec: Long = 60): List<MediaBrowserCompat.MediaItem> {

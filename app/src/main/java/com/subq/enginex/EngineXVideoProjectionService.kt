@@ -11,6 +11,7 @@ import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.View
 import android.view.ViewGroup
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
@@ -71,10 +72,12 @@ class EngineXVideoCarActivity : CarActivity() {
         val byFolder: Boolean = false,
         val web: String? = null,
         val rutube: Boolean = false,
+        val books: Boolean = false,
+        val memory: Boolean = false,
         val load: () -> List<Station>,
     )
 
-    private enum class Mode { GROUPS, FOLDERS, COLLECTIONS, LIST, PLAYER, BROWSER }
+    private enum class Mode { GROUPS, FOLDERS, COLLECTIONS, BOOKGENRES, LIST, PLAYER, BROWSER }
 
     private val handler = Handler(Looper.getMainLooper())
     private var player: ExoPlayer? = null
@@ -88,6 +91,19 @@ class EngineXVideoCarActivity : CarActivity() {
     private var index = -1
     private var mode = Mode.GROUPS
     private var listParent = Mode.GROUPS
+    private var prevList: List<Station> = emptyList()
+    private var prevTitle = ""
+    private val bookGenres = listOf(
+        "🔍 Поиск вручную",
+        "Популярное",
+        "Детектив",
+        "Фантастика",
+        "Классика",
+        "Детские",
+        "Ужасы",
+        "Приключения",
+        "История",
+    )
     private var playing = false
 
     private lateinit var listView: ListView
@@ -97,10 +113,18 @@ class EngineXVideoCarActivity : CarActivity() {
     private lateinit var videoCover: View
     private lateinit var artView: ImageView
     private lateinit var floatBack: TextView
+    private lateinit var miniWidget: TextView
     private lateinit var titleView: TextView
     private lateinit var playButton: TextView
     private lateinit var statusView: TextView
     private lateinit var browserPanel: FrameLayout
+    private lateinit var browserColumn: LinearLayout
+    private lateinit var browserChips: LinearLayout
+    private lateinit var browserBookmarks: LinearLayout
+    private lateinit var bookmarksList: ListView
+    private lateinit var saveButton: TextView
+    private val bookmarks = mutableListOf<Pair<String, String>>()
+    private var browserFullscreen: View? = null
     private lateinit var webView: WebView
     private lateinit var searchBox: EditText
     private lateinit var browserStatus: TextView
@@ -112,6 +136,7 @@ class EngineXVideoCarActivity : CarActivity() {
     private var usingVlc = false
     private var usingShared = false
     private var fallbackDone = false
+    private var radioLoading = false
     private var currentUrl = ""
     private var vlcFd: android.os.ParcelFileDescriptor? = null
     private var vlcGotVout = false
@@ -131,6 +156,20 @@ class EngineXVideoCarActivity : CarActivity() {
     private lateinit var centerControls: LinearLayout
     private lateinit var bottomBar: LinearLayout
     private lateinit var seekBar: SeekBar
+    private lateinit var speedButton: TextView
+    private lateinit var sleepButton: TextView
+    private val speeds = listOf(0.75f, 1f, 1.25f, 1.5f, 2f)
+    private var speedIdx = 1
+    private val sleepMinutes = listOf(0, 15, 30, 60)
+    private var sleepIdx = 0
+    private val sleepAction = Runnable {
+        Log.i(TAG, "sleep timer: pause")
+        if (usingVlc) vlcPlayer?.pause() else (activePlayer())?.pause()
+        sleepIdx = 0
+        handler.post {
+            if (::sleepButton.isInitialized) sleepButton.text = "⏲"
+        }
+    }
     private var controlsVisible = true
     private val hideControls = Runnable {
         topBar.visibility = View.GONE
@@ -234,6 +273,10 @@ class EngineXVideoCarActivity : CarActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // отладка WebView только при маркер-файле харнесса (для CDP с ПК)
+        if (getExternalFilesDir(null)?.resolve("harness.on")?.exists() == true) {
+            WebView.setWebContentsDebuggingEnabled(true)
+        }
         val root = FrameLayout(this).apply {
             setBackgroundColor(Color.BLACK)
             isFocusable = true
@@ -274,7 +317,7 @@ class EngineXVideoCarActivity : CarActivity() {
                 override fun surfaceCreated(holder: SurfaceHolder) {
                     Log.i(TAG, "surface created ${holder.surfaceFrame.width()}x${holder.surfaceFrame.height()}")
                     surface = holder.surface
-                    if (!usingVlc) (player ?: PlaybackService.playerRef)?.setVideoSurface(surface)
+                    if (!usingVlc) (activePlayer())?.setVideoSurface(surface)
                 }
 
                 override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
@@ -282,7 +325,7 @@ class EngineXVideoCarActivity : CarActivity() {
                     if (usingVlc) {
                         vlcPlayer?.vlcVout?.setWindowSize(width, height)
                     } else {
-                        (player ?: PlaybackService.playerRef)?.setVideoSurface(surface)
+                        (activePlayer())?.setVideoSurface(surface)
                     }
                 }
 
@@ -384,6 +427,11 @@ class EngineXVideoCarActivity : CarActivity() {
         topBar.addView(resolutionButton)
         topBar.addView(overlayButton("⇄", 44, 44, 15f) { switchEngine() })
         topBar.addView(overlayButton("☰", 44, 44, 15f) { openCurrentList() })
+        topBar.addView(overlayButton("–", 44, 44, 18f) { minimizePlayer() })
+        topBar.addView(overlayButton("EQ", 44, 44, 13f) {
+            AudioFx.setPreset(this, AudioFx.next())
+            statusView.text = "Звук: ${AudioFx.preset.label}"
+        })
         playerPanel.addView(topBar)
 
         // центр: play/pause посередине, по бокам стрелки треков и перемотки
@@ -430,6 +478,10 @@ class EngineXVideoCarActivity : CarActivity() {
             })
         }
         bottomBar.addView(seekBar)
+        speedButton = overlayButton("1x", 56, 48) { cycleSpeed() }
+        bottomBar.addView(speedButton)
+        sleepButton = overlayButton("⏲", 56, 48) { cycleSleep() }
+        bottomBar.addView(sleepButton)
         bottomBar.addView(overlayButton("⌫", 64, 48) { goBack() })
         playerPanel.addView(bottomBar)
 
@@ -442,8 +494,11 @@ class EngineXVideoCarActivity : CarActivity() {
             setBackgroundColor(Color.parseColor("#111318"))
             visibility = View.GONE
         }
-        val browserColumn = LinearLayout(this).apply {
+        browserColumn = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+            )
         }
         val browserBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -462,7 +517,11 @@ class EngineXVideoCarActivity : CarActivity() {
                 layoutParams = LinearLayout.LayoutParams(dp(width), ViewGroup.LayoutParams.MATCH_PARENT)
                 setOnClickListener { onClick() }
             }
+        browserBar.addView(browserButton("⌂") { loadHome() })
         browserBar.addView(browserButton("⌫") { goBack() })
+        browserBar.addView(browserButton("⌨") {
+            keyboard.visibility = if (keyboard.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+        })
         searchBox = EditText(this).apply {
             hint = "Поиск или адрес"
             setHintTextColor(Color.parseColor("#8899AA"))
@@ -490,10 +549,44 @@ class EngineXVideoCarActivity : CarActivity() {
             }
         }
         browserBar.addView(searchBox)
+        saveButton = browserButton("☆", 48) { toggleSaveCurrent() }
+        browserBar.addView(saveButton)
+        browserBar.addView(browserButton("★", 48) { showBookmarks() })
         browserBar.addView(browserButton("🎤") { startVoiceSearch() })
         browserBar.addView(browserButton("➜") { search(searchBox.text.toString()) })
         browserBar.addView(browserButton("✕", 48) { leaveBrowser() })
         browserColumn.addView(browserBar)
+
+        browserChips = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setBackgroundColor(Color.parseColor("#1B1E24"))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(46)
+            )
+            setPadding(dp(6), 0, dp(6), 0)
+        }
+        fun chip(label: String, url: String) {
+            browserChips.addView(
+                TextView(this).apply {
+                    text = label
+                    setTextColor(Color.WHITE)
+                    textSize = 13f
+                    gravity = Gravity.CENTER
+                    setPadding(dp(10), 0, dp(10), 0)
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT
+                    ).apply { marginEnd = dp(4) }
+                    setOnClickListener { webView.loadUrl(url) }
+                }
+            )
+        }
+        chip("DuckDuckGo", "https://lite.duckduckgo.com/lite/")
+        chip("YouTube", "https://m.youtube.com/")
+        chip("RuTube", "https://rutube.ru/")
+        chip("Зона", "https://zonafilms.digital/")
+        chip("a-knigi", "https://a-knigi.com/")
+        chip("Litres", "https://www.litres.ru/")
+        browserColumn.addView(browserChips)
 
         browserStatus = TextView(this).apply {
             setTextColor(Color.parseColor("#FFB3BA"))
@@ -507,19 +600,31 @@ class EngineXVideoCarActivity : CarActivity() {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
             )
+            isFocusable = false
+            isFocusableInTouchMode = false
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.allowFileAccess = false
             settings.mediaPlaybackRequiresUserGesture = false
             settings.loadWithOverviewMode = true
             settings.useWideViewPort = true
+            settings.setSupportZoom(true)
+            settings.builtInZoomControls = true
+            settings.displayZoomControls = false
+            settings.databaseEnabled = true
+            // встраиваемые плееры (VK/OK/RuTube/YouTube) требуют сторонних cookie и http-вставок
+            settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+            val wv = this
+            android.webkit.CookieManager.getInstance().apply {
+                setAcceptCookie(true)
+                setAcceptThirdPartyCookies(wv, true)
+            }
             webViewClient = object : WebViewClient() {
                 override fun onReceivedError(
                     view: WebView?,
                     request: WebResourceRequest?,
                     error: WebResourceError?,
-                ) {
-                    if (request?.isForMainFrame != true) return
+                ) {                    if (request?.isForMainFrame != true) return
                     val failed = request.url?.toString().orEmpty()
                     Log.w(TAG, "webview error: ${error?.errorCode} ${error?.description} $failed")
                     if (lastQuery.isNotEmpty() && !failed.contains("duckduckgo", true)) {
@@ -536,11 +641,44 @@ class EngineXVideoCarActivity : CarActivity() {
                         browserStatus.visibility = View.VISIBLE
                     }
                 }
+
+                override fun onPageFinished(view: WebView?, url: String?) {
+                    super.onPageFinished(view, url)
+                    // WebView на виртуальном дисплее не перерисовывается после навигации
+                    view?.invalidate()
+                    view?.postInvalidateOnAnimation()
+                    updateStar()
+                }
             }
-            // аппаратный слой: нужен для видео внутри страниц (software гасит медиа)
-            setLayerType(View.LAYER_TYPE_HARDWARE, null)
+            // software-слой: стабильная отрисовка на виртуальном дисплее AA
+            // (аппаратный слой подвешивал WebView при прокрутке страниц)
+            setLayerType(View.LAYER_TYPE_SOFTWARE, null)
+            // без WebChromeClient видео на страницах не разворачивается на весь экран
+            webChromeClient = object : WebChromeClient() {
+                override fun onShowCustomView(view: View, callback: CustomViewCallback?) {
+                    if (browserFullscreen != null) {
+                        callback?.onCustomViewHidden()
+                        return
+                    }
+                    browserFullscreen = view
+                    browserColumn.visibility = View.GONE
+                    browserPanel.addView(
+                        view,
+                        FrameLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                        ),
+                    )
+                }
+
+                override fun onHideCustomView() {
+                    val v = browserFullscreen ?: return
+                    browserPanel.removeView(v)
+                    browserFullscreen = null
+                    browserColumn.visibility = View.VISIBLE
+                }
+            }
             setBackgroundColor(Color.WHITE)
-            loadUrl("https://lite.duckduckgo.com/lite/")
         }
         browserColumn.addView(webView)
 
@@ -557,6 +695,60 @@ class EngineXVideoCarActivity : CarActivity() {
         searchBox.setOnClickListener { keyboard.visibility = View.VISIBLE }
 
         browserPanel.addView(browserColumn)
+
+        // избранное браузера: сохранение текущей страницы и быстрый переход
+        browserBookmarks = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.parseColor("#111318"))
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+            )
+            visibility = View.GONE
+        }
+        val bmBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(Color.parseColor("#1B1E24"))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(56)
+            )
+        }
+        bmBar.addView(TextView(this).apply {
+            text = "Избранное"
+            setTextColor(Color.WHITE)
+            textSize = 16f
+            setPadding(dp(12), 0, 0, 0)
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+        })
+        bmBar.addView(browserButton("+") { toggleSaveCurrent() })
+        bmBar.addView(browserButton("✕", 48) { browserBookmarks.visibility = View.GONE })
+        browserBookmarks.addView(bmBar)
+        bookmarksList = ListView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+            )
+        }
+        bookmarksList.setOnItemClickListener { _, _, position, _ ->
+            bookmarks.getOrNull(position)?.let { (_, url) ->
+                browserBookmarks.visibility = View.GONE
+                webView.visibility = View.VISIBLE
+                webView.loadUrl(url)
+            }
+        }
+        bookmarksList.setOnItemLongClickListener { _, _, position, _ ->
+            if (position < bookmarks.size) {
+                bookmarks.removeAt(position)
+                saveBookmarks()
+                refreshBookmarks()
+                updateStar()
+                browserStatus.text = "Удалено из избранного"
+                browserStatus.visibility = View.VISIBLE
+            }
+            true
+        }
+        browserBookmarks.addView(bookmarksList)
+        browserPanel.addView(browserBookmarks)
         root.addView(browserPanel)
 
         // плавающая кнопка «назад»: на ГУ системный back не всегда доступен
@@ -575,8 +767,29 @@ class EngineXVideoCarActivity : CarActivity() {
         }
         root.addView(floatBack)
 
+        // мини-виджет "Play now": виден, когда плеер свёрнут/закрыт, тап возвращает плеер
+        miniWidget = TextView(this).apply {
+            text = "▶ Play now"
+            setTextColor(Color.WHITE)
+            textSize = 13f
+            gravity = Gravity.CENTER
+            setPadding(dp(14), dp(8), dp(14), dp(8))
+            background = glassBackground(Color.parseColor("#CC1B1E24"), dp(18))
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM or Gravity.END,
+            ).apply {
+                rightMargin = dp(16)
+                bottomMargin = dp(16)
+            }
+            setOnClickListener { restorePlayer() }
+            visibility = View.GONE
+        }
+        root.addView(miniWidget)
+
         setContentView(root)
 
+        loadBookmarks()
         loadCatalog()
     }
 
@@ -594,19 +807,22 @@ class EngineXVideoCarActivity : CarActivity() {
             val local = Catalog.localVideos.toList()
             handler.post {
                 val list = mutableListOf<Group>()
+                if (BookMemory.list(this@EngineXVideoCarActivity).isNotEmpty()) {
+                    list.add(Group("Продолжить слушать", memory = true) { emptyList() })
+                }
                 if (iptv.isNotEmpty()) list.add(Group("IPTV · ${iptv.size} каналов") { iptv })
                 if (local.isNotEmpty()) {
                     list.add(Group("Локальные видео · ${local.size} файлов", byFolder = true) { local })
                 }
                 list.add(Group("Локальные песни", byFolder = true) { Catalog.loadLocalSongs() })
+                list.add(Group("Аудиокниги", books = true) { emptyList() })
                 list.add(Group("Моя волна") { Catalog.waveQueueCached() })
                 list.add(Group("YouTube Music") { Catalog.youtubeMusicTop() })
-                list.add(Group("Чарты") { Catalog.youtubeChartsTop() })
                 list.add(Group("Радио Live") { Catalog.radioStationsNow() })
                 list.add(Group("RuTube", rutube = true) { emptyList() })
                 list.add(Group("YouTube", web = "https://m.youtube.com/") { emptyList() })
                 list.add(Group("Избранное") { Catalog.favoriteStations() })
-                list.add(Group("Браузер", web = "https://duckduckgo.com/") { emptyList() })
+                list.add(Group("Браузер", web = "home") { emptyList() })
                 groups = list
                 Log.i(TAG, "groups: ${groups.map { it.title }}")
                 showGroups()
@@ -618,6 +834,7 @@ class EngineXVideoCarActivity : CarActivity() {
         mode = Mode.GROUPS
         listParent = Mode.GROUPS
         playerPanel.visibility = View.GONE
+        miniWidget.visibility = View.GONE
         player?.pause()
         showList("Видео", groups.map { it.title })
     }
@@ -726,6 +943,14 @@ class EngineXVideoCarActivity : CarActivity() {
                     openBrowser(group.web)
                     return
                 }
+                if (group.books) {
+                    openBookGenres()
+                    return
+                }
+                if (group.memory) {
+                    showMemoryBooks()
+                    return
+                }
                 if (group.rutube) {
                     openRutube()
                     return
@@ -778,9 +1003,104 @@ class EngineXVideoCarActivity : CarActivity() {
                     }
                 }.start()
             }
-            Mode.LIST -> playAt(pos)
+            Mode.BOOKGENRES -> {
+                if (pos == 0) {
+                    openBrowser("books")
+                } else {
+                    searchBooks(if (pos == 1) "" else bookGenres[pos].lowercase())
+                }
+            }
+            Mode.LIST -> {
+                val st = items.getOrNull(pos)
+                if (st != null && st.id.startsWith("book:")) {
+                    loadChapters(st)
+                } else {
+                    playAt(pos)
+                }
+            }
             Mode.PLAYER, Mode.BROWSER -> Unit
         }
+    }
+
+    private fun searchBooks(q: String) {
+        val label = q.ifEmpty { "популярное" }
+        if (q.isNotEmpty()) searchBox.setText(q)
+        keyboard.visibility = View.GONE
+        browserStatus.text = "Ищу книги: $label"
+        browserStatus.visibility = View.VISIBLE
+        Thread {
+            val res = try {
+                Catalog.archiveAudioSearch(q)
+            } catch (e: Exception) {
+                Log.e(TAG, "book search failed: ${e.message}")
+                emptyList()
+            }
+            handler.post {
+                items = res
+                groupTitle = "Книги: $label"
+                listParent = Mode.BOOKGENRES
+                mode = Mode.LIST
+                browserPanel.visibility = View.GONE
+                webView.visibility = View.VISIBLE
+                showStationList(groupTitle, items)
+            }
+        }.start()
+    }
+
+    private fun openBookGenres() {
+        mode = Mode.BOOKGENRES
+        showList("Аудиокниги", bookGenres)
+    }
+
+    private fun showMemoryBooks() {
+        items = BookMemory.list(this).map {
+            Station(
+                id = "book:" + it.identifier,
+                title = it.title,
+                subtitle = it.lastFileTitle +
+                    if (it.positionMs > 0) " · ${it.positionMs / 60_000} мин" else "",
+                streamUrl = "",
+                artworkUrl = it.artwork,
+            )
+        }
+        groupTitle = "Продолжить слушать"
+        listParent = Mode.GROUPS
+        mode = Mode.LIST
+        showStationList(groupTitle, items)
+    }
+
+    private fun loadChapters(book: Station) {
+        val identifier = book.id.removePrefix("book:")
+        prevList = items
+        prevTitle = groupTitle
+        headerView.text = "${book.title} · загрузка…"
+        Thread {
+            val chapters = try {
+                Catalog.archiveChapters(identifier)
+            } catch (e: Exception) {
+                Log.e(TAG, "chapters failed: ${e.message}")
+                emptyList()
+            }
+            val desc = try {
+                Catalog.archiveDescription(identifier)
+            } catch (e: Exception) {
+                ""
+            }
+            handler.post {
+                items = chapters
+                groupTitle = book.title
+                mode = Mode.LIST
+                showStationList(book.title, chapters)
+                if (desc.isNotEmpty()) headerView.text = "${book.title}\n$desc"
+                // память книги: продолжаем с последней слушанной главы
+                val mem = BookMemory.byIdentifier(this@EngineXVideoCarActivity, identifier)
+                val resumeIdx = if (mem != null) chapters.indexOfFirst { it.id == mem.lastFileId } else -1
+                if (resumeIdx >= 0) {
+                    Log.i(TAG, "resume book at chapter $resumeIdx")
+                    playAt(resumeIdx)
+                }
+            }
+        }.start()
     }
 
     private fun loadGroup(group: Group) {
@@ -806,6 +1126,13 @@ class EngineXVideoCarActivity : CarActivity() {
         if (items.isEmpty()) return
         index = pos.coerceIn(0, items.size - 1)
         val st = items[index]
+        if (st.id.startsWith("bookfile:")) {
+            val identifier = st.id.removePrefix("bookfile:").substringBefore('/')
+            BookMemory.record(
+                this, identifier, st.subtitle.ifEmpty { identifier }, "",
+                st.artworkUrl, st.id, st.title,
+            )
+        }
         // полностью останавливаем предыдущий источник: иначе его звук/кадр
         // продолжает жить поверх нового ролика
         stopVlc()
@@ -820,6 +1147,7 @@ class EngineXVideoCarActivity : CarActivity() {
         mode = Mode.PLAYER
         listView.visibility = View.GONE
         playerPanel.visibility = View.VISIBLE
+        miniWidget.visibility = View.GONE
         videoCover.visibility = View.VISIBLE
         floatBack.visibility = View.GONE
         showControls()
@@ -1022,16 +1350,22 @@ class EngineXVideoCarActivity : CarActivity() {
             .setUserAgent("Lavf62.7.100")
         val dataFactory = DefaultDataSource.Factory(applicationContext, httpFactory)
         val p = ExoPlayer.Builder(applicationContext)
+            .setLoadControl(
+                androidx.media3.exoplayer.DefaultLoadControl.Builder()
+                    .setBufferDurationsMs(15_000, 120_000, 2_500, 5_000)
+                    .build()
+            )
             .setMediaSourceFactory(DefaultMediaSourceFactory(dataFactory))
             .setAudioAttributes(
                 AudioAttributes.Builder()
-                    .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                    .setUsage(androidx.media3.common.C.USAGE_MEDIA)
                     .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
                     .build(),
                 true,
             )
             .build()
         p.addListener(videoListener)
+        AudioFx.attach(p)
         player = p
         return p
     }
@@ -1130,21 +1464,27 @@ class EngineXVideoCarActivity : CarActivity() {
         surfaceView.requestLayout()
     }
 
+    /** Активный плеер: при игре через общую сессию PlaybackService - она, иначе локальный. */
+    private fun activePlayer(): ExoPlayer? =
+        if (usingShared) (PlaybackService.playerRef ?: player)
+        else (player ?: PlaybackService.playerRef)
+
     private fun toggle() {
         if (usingVlc) {
             val mp = vlcPlayer ?: return
             if (mp.isPlaying) mp.pause() else mp.play()
             return
         }
-        val p = player ?: PlaybackService.playerRef ?: return
+        val p = activePlayer() ?: return
         if (p.isPlaying) p.pause() else p.play()
     }
 
     private fun closeVideo() {
         Log.i(TAG, "close video")
-        if (usingVlc) vlcPlayer?.pause() else (player ?: PlaybackService.playerRef)?.pause()
+        if (usingVlc) vlcPlayer?.pause() else (activePlayer())?.pause()
         mode = Mode.LIST
         playerPanel.visibility = View.GONE
+        miniWidget.visibility = View.VISIBLE
         showStationList(groupTitle, items)
     }
 
@@ -1170,19 +1510,37 @@ class EngineXVideoCarActivity : CarActivity() {
         }
     }
 
+    /** Свернуть плеер в мини-виджет: воспроизведение не прерывается. */
+    private fun minimizePlayer() {
+        if (playerPanel.visibility != View.VISIBLE) return
+        playerPanel.visibility = View.GONE
+        floatBack.visibility = View.GONE
+        miniWidget.visibility = View.VISIBLE
+    }
+
+    /** Вернуть плеер из мини-виджета. */
+    private fun restorePlayer() {
+        miniWidget.visibility = View.GONE
+        mode = Mode.PLAYER
+        listView.visibility = View.GONE
+        browserPanel.visibility = View.GONE
+        playerPanel.visibility = View.VISIBLE
+        showControls()
+    }
+
     private fun positionMs(): Long =
         if (usingVlc) (vlcPlayer?.time ?: 0L)
-        else ((player ?: PlaybackService.playerRef)?.currentPosition ?: 0L)
+        else ((activePlayer())?.currentPosition ?: 0L)
 
     private fun durationMs(): Long =
         if (usingVlc) (vlcPlayer?.length ?: 0L)
-        else ((player ?: PlaybackService.playerRef)?.duration ?: 0L)
+        else ((activePlayer())?.duration ?: 0L)
 
     private fun seekToMs(ms: Long) {
         if (usingVlc) {
             vlcPlayer?.time = ms
         } else {
-            (player ?: PlaybackService.playerRef)?.seekTo(ms)
+            (activePlayer())?.seekTo(ms)
         }
     }
 
@@ -1204,7 +1562,7 @@ class EngineXVideoCarActivity : CarActivity() {
         resIndex = (resIndex + 1) % resolutions.size
         val h = resolutions[resIndex]
         resolutionButton.text = if (h == 0) "AUTO" else h.toString()
-        val p = player ?: PlaybackService.playerRef ?: return
+        val p = activePlayer() ?: return
         p.trackSelectionParameters = p.trackSelectionParameters
             .buildUpon()
             .setMaxVideoSize(
@@ -1227,6 +1585,11 @@ class EngineXVideoCarActivity : CarActivity() {
             index + delta
         }
         if (next !in items.indices) {
+            val last = items.lastOrNull()
+            if (delta > 0 && last != null && last.id.startsWith("yt:")) {
+                extendRadioAndPlay()
+                return
+            }
             if (repeatMode == 2) {
                 playAt(if (delta > 0) 0 else items.size - 1)
             }
@@ -1235,12 +1598,42 @@ class EngineXVideoCarActivity : CarActivity() {
         }
     }
 
+    /** Конец списка YouTube: добираем похожие и продолжаем, как live-станция. */
+    private fun extendRadioAndPlay() {
+        if (radioLoading) return
+        val seed = items.lastOrNull()?.id?.removePrefix("yt:") ?: return
+        radioLoading = true
+        statusView.text = "Подгружаю похожие…"
+        Thread {
+            val more = try {
+                Catalog.youtubeRadio(seed)
+            } catch (e: Exception) {
+                Log.e(TAG, "radio extend failed: ${e.message}")
+                emptyList()
+            }
+            handler.post {
+                radioLoading = false
+                statusView.text = ""
+                val fresh = more.filter { m -> items.none { it.id == m.id } }
+                if (fresh.isEmpty()) {
+                    statusView.text = "Похожие не найдены"
+                    return@post
+                }
+                val startIdx = items.size
+                items = items + fresh
+                Log.i(TAG, "radio extended: +${fresh.size} (total ${items.size})")
+                playAt(startIdx)
+            }
+        }.start()
+    }
+
     /** Список текущей директории прямо из плеера: выбрать другой файл, не выходя из неё. */
     private fun openCurrentList() {
         if (items.isEmpty()) return
         listParent = Mode.PLAYER
         mode = Mode.LIST
         playerPanel.visibility = View.GONE
+        miniWidget.visibility = View.VISIBLE
         showStationList(groupTitle, items)
     }
 
@@ -1249,13 +1642,39 @@ class EngineXVideoCarActivity : CarActivity() {
             val mp = vlcPlayer ?: return
             mp.time = (mp.time + deltaMs).coerceAtLeast(0)
         } else {
-            val p = player ?: PlaybackService.playerRef ?: return
+            val p = activePlayer() ?: return
             p.seekTo((p.currentPosition + deltaMs).coerceAtLeast(0))
         }
     }
 
-    private fun updateModeButtons() {
-        val on = Color.parseColor("#4DD0E1")
+    private fun cycleSpeed() {
+        speedIdx = (speedIdx + 1) % speeds.size
+        val s = speeds[speedIdx]
+        speedButton.text = if (s == 1f) "1x" else "${s}x"
+        if (usingVlc) {
+            vlcPlayer?.rate = s
+        } else {
+            (activePlayer())?.setPlaybackSpeed(s)
+        }
+        Log.i(TAG, "speed: $s")
+    }
+
+    private fun cycleSleep() {
+        sleepIdx = (sleepIdx + 1) % sleepMinutes.size
+        handler.removeCallbacks(sleepAction)
+        val m = sleepMinutes[sleepIdx]
+        if (m == 0) {
+            sleepButton.text = "⏲"
+            statusView.text = ""
+        } else {
+            sleepButton.text = "⏲${m}м"
+            statusView.text = "Сон через $m мин"
+            handler.postDelayed(sleepAction, m * 60_000L)
+        }
+        Log.i(TAG, "sleep timer: $m min")
+    }
+
+    private fun updateModeButtons() {        val on = Color.parseColor("#4DD0E1")
         shuffleButton.setTextColor(if (shuffle) on else Color.WHITE)
         repeatButton.setTextColor(if (repeatMode > 0) on else Color.WHITE)
         repeatButton.text = when (repeatMode) {
@@ -1279,13 +1698,20 @@ class EngineXVideoCarActivity : CarActivity() {
                 vlcPlayer?.pause()
                 mode = Mode.LIST
                 playerPanel.visibility = View.GONE
+                miniWidget.visibility = View.VISIBLE
                 showStationList(groupTitle, items)
             }
-            Mode.LIST -> when (listParent) {
+            Mode.LIST -> if (prevList.isNotEmpty()) {
+                items = prevList
+                groupTitle = prevTitle
+                prevList = emptyList()
+                showStationList(groupTitle, items)
+            } else when (listParent) {
                 Mode.PLAYER -> {
                     mode = Mode.PLAYER
                     listView.visibility = View.GONE
                     playerPanel.visibility = View.VISIBLE
+                    miniWidget.visibility = View.GONE
                     floatBack.visibility = View.GONE
                 }
                 Mode.FOLDERS -> {
@@ -1296,9 +1722,13 @@ class EngineXVideoCarActivity : CarActivity() {
                     mode = Mode.COLLECTIONS
                     showCollections()
                 }
+                Mode.BOOKGENRES -> {
+                    mode = Mode.BOOKGENRES
+                    showList("Аудиокниги", bookGenres)
+                }
                 else -> showGroups()
             }
-            Mode.FOLDERS, Mode.COLLECTIONS -> showGroups()
+            Mode.FOLDERS, Mode.COLLECTIONS, Mode.BOOKGENRES -> showGroups()
             Mode.BROWSER -> if (webView.canGoBack()) webView.goBack() else leaveBrowser()
             Mode.GROUPS -> exitToMenu()
         }
@@ -1318,14 +1748,109 @@ class EngineXVideoCarActivity : CarActivity() {
         webStart = startUrl
         player?.pause()
         playerPanel.visibility = View.GONE
+        miniWidget.visibility = View.GONE
         listView.visibility = View.GONE
         browserPanel.visibility = View.VISIBLE
+        browserBookmarks.visibility = View.GONE
         searchBox.setText("")
         floatBack.visibility = View.GONE
         browserStatus.visibility = View.GONE
-        if (!webView.url.orEmpty().startsWith(startUrl.trimEnd('/'))) {
+        if (startUrl == "home") {
+            webView.visibility = View.VISIBLE
+            loadHome()
+        } else if (startUrl == "books") {
+            // режим поиска аудиокниг: WebView не нужен, только строка и клавиатура
+            webView.visibility = View.GONE
+            keyboard.visibility = View.VISIBLE
+            searchBox.requestFocus()
+            browserStatus.text = "Поиск аудиокниг на archive.org"
+            browserStatus.visibility = View.VISIBLE
+        } else if (!webView.url.orEmpty().startsWith(startUrl.trimEnd('/'))) {
+            webView.visibility = View.VISIBLE
             webView.loadUrl(startUrl)
+        } else {
+            webView.visibility = View.VISIBLE
         }
+    }
+
+    /** Домашняя: лёгкая DDG-страница; быстрые ссылки - нативные плитки над WebView. */
+    private fun loadHome() {
+        searchBox.setText("")
+        webView.loadUrl("https://lite.duckduckgo.com/lite/")
+    }
+
+    // ---------------- избранное браузера ----------------
+
+    private fun bookmarksPrefs() = getSharedPreferences("enginex", MODE_PRIVATE)
+
+    private fun loadBookmarks() {
+        bookmarks.clear()
+        try {
+            val raw = bookmarksPrefs().getString("browser_bookmarks", "") ?: ""
+            if (raw.isNotEmpty()) {
+                val arr = org.json.JSONArray(raw)
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val u = o.optString("u")
+                    if (u.isNotEmpty()) bookmarks.add(o.optString("t").ifEmpty { u } to u)
+                }
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "bookmarks load failed: ${e.message}")
+        }
+    }
+
+    private fun saveBookmarks() {
+        try {
+            val arr = org.json.JSONArray()
+            bookmarks.forEach { (t, u) ->
+                arr.put(org.json.JSONObject().put("t", t).put("u", u))
+            }
+            bookmarksPrefs().edit().putString("browser_bookmarks", arr.toString()).apply()
+        } catch (e: Exception) {
+            Log.e(TAG, "bookmarks save failed: ${e.message}")
+        }
+    }
+
+    private fun refreshBookmarks() {
+        if (!::bookmarksList.isInitialized) return
+        bookmarksList.adapter = ArrayAdapter(
+            this,
+            android.R.layout.simple_list_item_1,
+            bookmarks.map { it.first },
+        )
+    }
+
+    private fun updateStar() {
+        if (!::saveButton.isInitialized) return
+        val url = webView.url
+        saveButton.text = if (url != null && bookmarks.any { it.second == url }) "★" else "☆"
+    }
+
+    /** Сохранить/убрать текущую страницу из избранного. */
+    private fun toggleSaveCurrent() {
+        val url = webView.url ?: return
+        if (!url.startsWith("http")) return
+        val existing = bookmarks.indexOfFirst { it.second == url }
+        if (existing >= 0) {
+            bookmarks.removeAt(existing)
+            browserStatus.text = "Убрано из избранного"
+        } else {
+            val title = webView.title?.takeIf { it.isNotBlank() } ?: url
+            bookmarks.add(0, title to url)
+            browserStatus.text = "Сохранено: $title"
+        }
+        browserStatus.visibility = View.VISIBLE
+        saveBookmarks()
+        refreshBookmarks()
+        updateStar()
+    }
+
+    private fun showBookmarks() {
+        loadBookmarks()
+        refreshBookmarks()
+        updateStar()
+        browserBookmarks.visibility = View.VISIBLE
     }
 
     private fun leaveBrowser() {
@@ -1333,6 +1858,7 @@ class EngineXVideoCarActivity : CarActivity() {
         keyboard.visibility = View.GONE
         webView.stopLoading()
         browserPanel.visibility = View.GONE
+        browserBookmarks.visibility = View.GONE
         showGroups()
     }
 
@@ -1346,6 +1872,7 @@ class EngineXVideoCarActivity : CarActivity() {
         listParent = Mode.COLLECTIONS
         player?.pause()
         playerPanel.visibility = View.GONE
+        miniWidget.visibility = View.GONE
         browserPanel.visibility = View.GONE
         showList("RuTube", emptyList())
         headerView.text = "RuTube · загрузка…"
@@ -1368,6 +1895,10 @@ class EngineXVideoCarActivity : CarActivity() {
     private fun search(text: String) {
         val q = text.trim()
         if (q.isEmpty()) return
+        if (webStart == "books") {
+            searchBooks(q)
+            return
+        }
         val isRutube = webStart.contains("rutube")
         val isYoutube = webStart.contains("youtube")
         if ((isRutube || isYoutube) && !q.startsWith("http")) {
@@ -1489,20 +2020,102 @@ class EngineXVideoCarActivity : CarActivity() {
         )
         bottom.addView(key("␣", 4f) { appendToSearch(" ") })
         bottom.addView(key("⌫", 1.2f) { backspaceSearch() })
-        bottom.addView(key("➜", 1.2f) { search(searchBox.text.toString()) })
+        bottom.addView(key("▾", 1.2f) { keyboard.visibility = View.GONE })
+        bottom.addView(key("➜", 1.2f) { submit() })
         keyboard.addView(bottom)
     }
 
     private fun appendToSearch(s: String) {
-        searchBox.setText(searchBox.text.toString() + s)
-        searchBox.setSelection(searchBox.text.length)
+        pageEditableFocused { inPage ->
+            if (inPage) {
+                insertIntoPage(s)
+            } else {
+                searchBox.setText(searchBox.text.toString() + s)
+                searchBox.setSelection(searchBox.text.length)
+            }
+        }
+    }
+
+    /** В странице ли сейчас фокус в поле ввода (input/textarea/contenteditable). */
+    private fun pageEditableFocused(cb: (Boolean) -> Unit) {
+        try {
+            webView.evaluateJavascript(
+                "(function(){var e=document.activeElement;if(!e)return false;" +
+                    "var t=e.tagName;return (t=='INPUT'&&e.type!='hidden')||t=='TEXTAREA'||e.isContentEditable;})()",
+            ) { v -> cb(v == "true") }
+        } catch (e: Exception) {
+            cb(false)
+        }
+    }
+
+    /** ➜: если фокус на странице - шлём Enter в её поле/форму, иначе ищем по строке. */
+    private fun submit() {
+        val q = searchBox.text.toString().trim()
+        pageEditableFocused { inPage ->
+            if (inPage) {
+                pageSubmit()
+            } else if (q.isNotEmpty()) {
+                search(q)
+            }
+        }
+    }
+
+    /**
+     * Enter в поле на странице: шлём keydown/keypress/keyup, затем submit формы
+     * или клик по кнопке поиска. Синтетического keydown мало для большинства сайтов.
+     */
+    private fun pageSubmit() {
+        webView.evaluateJavascript(
+            """
+            (function(){
+              var el=document.activeElement; if(!el) return 'no-el';
+              function fire(t){
+                var ev;
+                try { ev=new KeyboardEvent(t,{key:'Enter',code:'Enter',keyCode:13,which:13,bubbles:true,cancelable:true}); }
+                catch(e){ ev=document.createEvent('Event'); ev.initEvent(t,true,true); ev.keyCode=13; ev.which=13; }
+                return el.dispatchEvent(ev);
+              }
+              var ok=fire('keydown'); fire('keypress'); fire('keyup');
+              if(!ok) return 'prevented';
+              var f=el.form||(el.closest&&el.closest('form'));
+              if(f){ if(f.requestSubmit) f.requestSubmit(); else f.submit(); return 'form'; }
+              var scope=(el.closest&&el.closest('form,search,[role=search]'))||document;
+              var btn=scope.querySelector('button[type=submit],input[type=submit],button[aria-label*=search i],button[aria-label*=поиск i],button[title*=search i]');
+              if(btn){ btn.click(); return 'button'; }
+              return 'fired';
+            })()
+            """.trimIndent(),
+            null,
+        )
+    }
+
+    /** Ввод в поле веб-страницы: системной IME на экране ГУ нет, пишем через JS. */
+    private fun insertIntoPage(s: String) {        val js = if (s == "\b") {
+            "(function(){var el=document.activeElement;if(!el)return;" +
+                "if('value' in el){el.value=el.value.slice(0,-1);" +
+                "el.dispatchEvent(new Event('input',{bubbles:true}));}" +
+                "else{document.execCommand('delete');}})()"
+        } else {
+            val q = org.json.JSONObject.quote(s)
+            "(function(t){var el=document.activeElement;if(!el)return;" +
+                "if('value' in el){el.value+=t;" +
+                "el.dispatchEvent(new Event('input',{bubbles:true}));}" +
+                "else{document.execCommand('insertText',false,t);}})($q)"
+        }
+        webView.evaluateJavascript(js, null)
     }
 
     private fun backspaceSearch() {
-        val t = searchBox.text.toString()
-        if (t.isNotEmpty()) {
-            searchBox.setText(t.dropLast(1))
-            searchBox.setSelection(searchBox.text.length)
+        pageEditableFocused { inPage ->
+            if (inPage) {
+                insertIntoPage("\b")
+            } else {
+                val t = searchBox.text.toString()
+                if (t.isNotEmpty()) {
+                    searchBox.setText(t.dropLast(1))
+                    searchBox.setSelection(searchBox.text.length)
+                }
+            }
         }
     }
 

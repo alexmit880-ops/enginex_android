@@ -65,6 +65,14 @@ class PlayTestActivity : Activity() {
             finish()
             return
         }
+        intent.getStringExtra("eq_preset")?.let {
+            AudioFx.load(applicationContext)
+            val p = runCatching { AudioFx.Preset.valueOf(it.uppercase()) }.getOrNull()
+            if (p != null) {
+                AudioFx.setPreset(applicationContext, p)
+                Log.i(TAG, "EQ preset: ${p.label}")
+            }
+        }
         val path = intent.getStringExtra("path")
         val engine = intent.getStringExtra("engine") ?: "auto"
         val seconds = intent.getIntExtra("seconds", 20)

@@ -197,8 +197,7 @@ class CarVideoActivity : Activity() {
                 items = videos
                 val titles = videos.map { it.title }
                 listView.adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, titles)
-                status.text = if (videos.isEmpty()) "Нет видео и IPTV-каналов" else ""
-                if (videos.isNotEmpty()) playAt(0)
+                status.text = if (videos.isEmpty()) "Нет видео и IPTV-каналов" else "Выбери видео из списка"
             }
         }.start()
     }
@@ -209,7 +208,7 @@ class CarVideoActivity : Activity() {
             .setLoadControl(iptvLoadControl())
             .setAudioAttributes(
                 androidx.media3.common.AudioAttributes.Builder()
-                    .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                    .setUsage(androidx.media3.common.C.USAGE_MEDIA)
                     .setContentType(androidx.media3.common.C.AUDIO_CONTENT_TYPE_MOVIE)
                     .build(),
                 true,
@@ -257,6 +256,7 @@ class CarVideoActivity : Activity() {
             }
         })
         playerView.player = p
+        AudioFx.attach(p)
         player = p
         return p
     }

@@ -79,7 +79,7 @@
                     android:textColor="#ffffff"
                     android:textSize="14sp" />
 
-\n                <Button
+                <Button
                     android:id="@+id/btn_vaudio_np"
                     android:layout_width="wrap_content"
                     android:layout_height="48dp"
@@ -91,7 +91,7 @@
                     android:text="Аудио"
                     android:textColor="#ffffff"
                     android:textSize="14sp" />
-\n                <View
+                <View
                     android:layout_width="0dp"
                     android:layout_height="1dp"
                     android:layout_weight="1" />
@@ -230,7 +230,7 @@
         android:background="@drawable/bg_np_art_placeholder"
         android:scaleType="centerCrop"
         android:elevation="14dp"
-        android:contentDescription="" />
+        android:importantForAccessibility="no" />
 
     <TextView
         android:id="@+id/tv_np_title"

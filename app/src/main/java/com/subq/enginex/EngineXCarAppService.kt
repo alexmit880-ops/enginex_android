@@ -42,7 +42,14 @@ class EngineXCarAppService : CarAppService() {
     }
 
     override fun createHostValidator(): HostValidator =
-        HostValidator.ALLOW_ALL_HOSTS_VALIDATOR
+        if ((applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+            // debug: удобно для DHU/эмулятора; в релизе строгий список хостов
+            HostValidator.ALLOW_ALL_HOSTS_VALIDATOR
+        } else {
+            HostValidator.Builder(applicationContext)
+                .addAllowedHosts(R.array.hosts_allowlist)
+                .build()
+        }
 
     override fun onCreateSession(): Session = EngineXCarSession()
 

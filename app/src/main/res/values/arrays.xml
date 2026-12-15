@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Хосты, которым разрешено подключаться к CarAppService в release-сборке.
+         Android Auto (gearhead) на телефоне; AAOS-хост добавляется отдельно при необходимости.
+         В debug-сборке используется HostValidator.ALLOW_ALL_HOSTS_VALIDATOR. -->
+    <string-array name="hosts_allowlist">
+        <item>com.google.android.projection.gearhead</item>
+    </string-array>
+</resources>

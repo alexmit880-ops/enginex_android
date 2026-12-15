@@ -37,7 +37,14 @@ class EngineXVideoCarAppService : CarAppService() {
         Catalog.init(applicationContext)
     }
 
-    override fun createHostValidator(): HostValidator = HostValidator.ALLOW_ALL_HOSTS_VALIDATOR
+    override fun createHostValidator(): HostValidator =
+        if ((applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+            HostValidator.ALLOW_ALL_HOSTS_VALIDATOR
+        } else {
+            HostValidator.Builder(applicationContext)
+                .addAllowedHosts(R.array.hosts_allowlist)
+                .build()
+        }
 
     override fun onCreateSession(): Session = object : Session() {
         override fun onCreateScreen(intent: Intent): Screen = VideoScreen(carContext)
@@ -64,7 +71,7 @@ private class VideoScreen(carContext: CarContext) : Screen(carContext), SurfaceC
                 Log.e(TAG, "catalog load failed: ${e.message}")
             }
             val list = Catalog.localVideos + Catalog.iptvChannels
-            carContext.mainExecutor.execute {
+            androidx.core.content.ContextCompat.getMainExecutor(carContext).execute {
                 items = list
                 Log.i(TAG, "video items: ${items.size}")
                 startPlayback()
@@ -97,7 +104,7 @@ private class VideoScreen(carContext: CarContext) : Screen(carContext), SurfaceC
         val p = ExoPlayer.Builder(carContext.applicationContext)
             .setAudioAttributes(
                 AudioAttributes.Builder()
-                    .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                    .setUsage(androidx.media3.common.C.USAGE_MEDIA)
                     .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
                     .build(),
                 true,

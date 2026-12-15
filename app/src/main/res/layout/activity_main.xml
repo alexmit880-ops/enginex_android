@@ -694,7 +694,7 @@
             android:id="@+id/iv_now"
             android:layout_width="40dp"
             android:layout_height="40dp"
-            android:contentDescription="" />
+            android:importantForAccessibility="no" />
 
         <TextView
             android:id="@+id/tv_now"

@@ -45,7 +45,7 @@ object DubPref {
         return score
     }
 
-    private fun scoreAudio(
+    internal fun scoreAudio(
         format: Format,
         memLang: String,
         memTitle: String,

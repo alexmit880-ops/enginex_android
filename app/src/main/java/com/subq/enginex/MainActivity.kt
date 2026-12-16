@@ -366,6 +366,7 @@ class MainActivity : Activity() {
                 if (::btnPlayCenter.isInitialized) {
                     btnPlayCenter.text = if (isPlaying) "❚❚" else "▶"
                 }
+                updatePlayPauseIcon(isPlaying)
             }
 
             private var errorStreak = 0
@@ -498,12 +499,17 @@ class MainActivity : Activity() {
 
         findViewById<Button>(R.id.btn_playpause).setOnClickListener {
             val lp = localPlayer
+            val playingNow: Boolean
             if (lp != null && videoContainer.visibility == View.VISIBLE) {
-                if (lp.isPlaying) lp.pause() else lp.play()
+                playingNow = lp.isPlaying
+                if (playingNow) lp.pause() else lp.play()
             } else {
                 val c = controller ?: return@setOnClickListener
-                if (c.isPlaying) c.pause() else c.play()
+                playingNow = c.isPlaying
+                if (playingNow) c.pause() else c.play()
             }
+            val title = tvNow.text?.toString().orEmpty()
+            status.text = if (playingNow) "Пауза: $title" else "Играет: $title"
         }
         findViewById<Button>(R.id.btn_prev).setOnClickListener {
             val lp = localPlayer
@@ -521,6 +527,10 @@ class MainActivity : Activity() {
             videoContainer.visibility = View.GONE
             controller?.stop()
             tvNow.text = "Остановлено"
+            status.text = "Остановлено"
+            clearNowArt()
+            setTransportVisible(false)
+            updatePlayPauseIcon(false)
             applyLandscapeLayout()
         }
         findViewById<View>(R.id.row_nowplay).setOnClickListener {
@@ -541,7 +551,15 @@ class MainActivity : Activity() {
 
                     override fun onMediaMetadataChanged(metadata: androidx.media3.common.MediaMetadata) {
                         val t = metadata.title?.toString()
-                        if (!t.isNullOrBlank()) tvNow.text = t
+                        if (!t.isNullOrBlank()) {
+                            tvNow.text = t
+                            setTransportVisible(true)
+                        }
+                    }
+
+                    override fun onIsPlayingChanged(isPlaying: Boolean) {
+                        updatePlayPauseIcon(isPlaying)
+                        if (isPlaying) setTransportVisible(true)
                     }
 
                     override fun onMediaItemTransition(
@@ -551,6 +569,7 @@ class MainActivity : Activity() {
                         val title = mediaItem?.mediaMetadata?.title?.toString()
                         if (!title.isNullOrBlank()) {
                             tvNow.text = title
+                            setTransportVisible(true)
                             status.text = "Играет: $title"
                             val art = mediaItem?.mediaMetadata?.artworkUri
                             if (art != null) {
@@ -650,10 +669,21 @@ class MainActivity : Activity() {
             R.id.btn_tab_jamendo to Mode.JAMENDO,
             R.id.btn_tab_favs to Mode.FAVS,
         )
+        val tabScroll = findViewById<android.widget.HorizontalScrollView?>(R.id.tab_bar_scroll)
         for ((id, m) in tabs) {
-            findViewById<Button>(id).setTextColor(
-                android.graphics.Color.parseColor(if (m == mode) "#f43f5e" else "#9aa0a6")
+            val b = findViewById<Button>(id)
+            val active = m == mode
+            b.setTextColor(android.graphics.Color.parseColor(if (active) "#f43f5e" else "#9aa0a6"))
+            b.setTypeface(
+                null,
+                if (active) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL,
             )
+            if (active && tabScroll != null) {
+                b.post {
+                    val target = (b.left - (tabScroll.width - b.width) / 2).coerceAtLeast(0)
+                    tabScroll.smoothScrollTo(target, 0)
+                }
+            }
         }
         styleLibrarySegment()
         applyLandscapeLayout()
@@ -993,8 +1023,12 @@ class MainActivity : Activity() {
             Mode.FAVS -> Catalog.favoriteStations()
         }
         val showGrid = mode == Mode.LIBRARY && !libraryVideo && libTab == 5 && libGroupKind == 0
+        val showEmpty = !showGrid && items.isEmpty()
+        val emptyView = findViewById<TextView>(R.id.empty_view)
         gvCollections.visibility = if (showGrid) View.VISIBLE else View.GONE
-        listView.visibility = if (showGrid) View.GONE else View.VISIBLE
+        emptyView.visibility = if (showEmpty) View.VISIBLE else View.GONE
+        if (showEmpty) emptyView.text = emptyTextForMode()
+        listView.visibility = if (showGrid || showEmpty) View.GONE else View.VISIBLE
         if (showGrid) refreshCollectionsGrid()
         if (mode == Mode.LIBRARY && libraryVideo) refreshVideoFolderChips()
         stationAdapter.notifyDataSetChanged()
@@ -1027,6 +1061,22 @@ class MainActivity : Activity() {
                 else "Моя волна: ${items.size} треков — тап = играть, долгий тап = лайк"
             Mode.FAVS -> if (items.isEmpty()) "Избранное пусто: долгий тап по станции" else "В избранном: ${items.size}"
         }
+    }
+
+    private fun emptyTextForMode(): String = when (mode) {
+        Mode.FAVS ->
+            "♥\n\nВ избранном пока пусто\nДолгий тап по станции или треку — добавить сюда"
+        Mode.YOUTUBE, Mode.RUTUBE, Mode.SOUNDCLOUD, Mode.AUDIUS, Mode.ARCHIVE, Mode.JAMENDO ->
+            "▶\n\nВведите запрос в строке поиска\nи нажмите «Найти»"
+        Mode.WAVE ->
+            "≋\n\nСобираю «Мою волну»…\nПодборка появится через несколько секунд"
+        Mode.IPTV ->
+            "▣\n\nПлейлист не загружен\nДобавьте ссылку (URL…) или файл (Файл…)"
+        Mode.LIBRARY ->
+            if (libQuery.isNotBlank()) "♫\n\nНичего не найдено\nПопробуйте изменить запрос"
+            else "♫\n\nЗдесь пока пусто"
+        Mode.RADIO, Mode.HOME ->
+            "◉\n\nЗагружаю станции…"
     }
 
     // ---------------- карточки «как на главной YouTube Music» ----------------
@@ -1145,8 +1195,25 @@ class MainActivity : Activity() {
 
     // ---------------- воспроизведение ----------------
 
+    private fun setTransportVisible(visible: Boolean) {
+        val v = if (visible) View.VISIBLE else View.GONE
+        for (id in intArrayOf(R.id.btn_prev, R.id.btn_playpause, R.id.btn_next, R.id.btn_stop)) {
+            findViewById<View>(id).visibility = v
+        }
+    }
+
+    private fun clearNowArt() {
+        ivNow.setImageDrawable(null)
+        ivNow.setBackgroundColor(Color.TRANSPARENT)
+    }
+
+    private fun updatePlayPauseIcon(isPlaying: Boolean) {
+        (findViewById<View>(R.id.btn_playpause) as? Button)?.text = if (isPlaying) "❚❚" else "▶"
+    }
+
     private fun setNowPlaying(st: Station) {
         tvNow.text = st.title
+        setTransportVisible(true)
         val art = st.artworkUrl
         if (!art.isNullOrBlank()) {
             ivNow.setBackgroundColor(Color.TRANSPARENT)
@@ -1684,9 +1751,10 @@ class MainActivity : Activity() {
         val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         findViewById<View>(R.id.section_title).visibility =
             if (landscape) View.GONE else View.VISIBLE
-        // лента карточек в альбомной ориентации съедает всю высоту - список важнее
+        // лента карточек только на главной и не в альбомной ориентации:
+        // на остальных вкладках она съедает пол-экрана и путает с содержимым раздела
         findViewById<View>(R.id.featured_scroll).visibility =
-            if (landscape) View.GONE else View.VISIBLE
+            if (landscape || mode != Mode.HOME) View.GONE else View.VISIBLE
         findViewById<View>(R.id.status).visibility =
             if (landscape && mode == Mode.LIBRARY) View.GONE else View.VISIBLE
         // пустой now-play в ландшафте прячем - списку нужнее место
@@ -1850,6 +1918,10 @@ class MainActivity : Activity() {
             tvNow.text != "Ничего не играет"
         ) {
             tvNow.text = "Остановлено"
+            status.text = "Остановлено"
+            clearNowArt()
+            setTransportVisible(false)
+            updatePlayPauseIcon(false)
         }
     }
 

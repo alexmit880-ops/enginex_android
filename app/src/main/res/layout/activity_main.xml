@@ -676,6 +676,20 @@
         android:scrollbarSize="10dp"
         android:scrollbars="vertical" />
 
+    <TextView
+        android:id="@+id/empty_view"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:scrollbars="none"
+        android:gravity="center"
+        android:lineSpacingExtra="4dp"
+        android:paddingLeft="32dp"
+        android:paddingRight="32dp"
+        android:textColor="#9aa0a6"
+        android:textSize="14sp"
+        android:visibility="gone" />
+
     <LinearLayout
         android:id="@+id/row_nowplay"
         android:layout_width="match_parent"
@@ -710,39 +724,43 @@
 
         <Button
             android:id="@+id/btn_prev"
-            android:layout_width="48dp"
+            android:layout_width="42dp"
             android:layout_height="wrap_content"
             android:background="@null"
             android:text="|◀"
-            android:textColor="#ffffff" />
+            android:textColor="#ffffff"     android:visibility="gone"
+            />
 
         <Button
             android:id="@+id/btn_playpause"
-            android:layout_width="48dp"
+            android:layout_width="42dp"
             android:layout_height="wrap_content"
             android:background="@null"
-            android:text="▶ / ❚❚"
+            android:text="▶"
+            android:visibility="gone"
             android:textColor="#ffffff" />
 
         <Button
             android:id="@+id/btn_next"
-            android:layout_width="48dp"
+            android:layout_width="42dp"
             android:layout_height="wrap_content"
             android:background="@null"
             android:text="▶|"
-            android:textColor="#ffffff" />
+            android:textColor="#ffffff"     android:visibility="gone"
+            />
 
         <Button
             android:id="@+id/btn_stop"
-            android:layout_width="48dp"
+            android:layout_width="42dp"
             android:layout_height="wrap_content"
             android:background="@null"
             android:text="■"
-            android:textColor="#ffffff" />
+            android:textColor="#ffffff"     android:visibility="gone"
+            />
     </LinearLayout>
 
-    <LinearLayout
-        android:id="@+id/tab_bar"
+    <HorizontalScrollView
+        android:id="@+id/tab_bar_scroll"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginStart="12dp"
@@ -751,154 +769,223 @@
         android:layout_marginBottom="10dp"
         android:elevation="8dp"
         android:background="@drawable/bg_glass_bar"
-        android:orientation="horizontal"
-        android:paddingTop="6dp"
-        android:paddingBottom="8dp">
+        android:clipToPadding="false"
+        android:paddingLeft="4dp"
+        android:paddingRight="4dp"
+        android:scrollbars="none">
 
-        <Button
-            android:id="@+id/btn_tab_home"
-            android:layout_width="0dp"
+        <LinearLayout
+            android:id="@+id/tab_bar"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:background="@null"
-            android:text="⌂\nГлавная"
-            android:textColor="#9aa0a6"
-            android:maxLines="2"
-            android:ellipsize="end"
-            android:textSize="7sp" />
+            android:orientation="horizontal"
+            android:paddingTop="6dp"
+            android:paddingBottom="8dp">
 
-        <Button
-            android:id="@+id/btn_tab_radio"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:background="@null"
-            android:text="◉\nРадио"
-            android:textColor="#9aa0a6"
-            android:maxLines="2"
-            android:ellipsize="end"
-            android:textSize="7sp" />
+            <Button
+                android:id="@+id/btn_tab_home"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minWidth="72dp"
+                android:minHeight="0dp"
+                android:paddingLeft="6dp"
+                android:paddingRight="6dp"
+                android:paddingTop="2dp"
+                android:paddingBottom="2dp"
+                android:background="@null"
+                android:gravity="center"
+                android:maxLines="2"
+                android:text="⌂\nГлавная"
+                android:textColor="#9aa0a6"
+                android:textSize="10sp" />
 
-        <Button
-            android:id="@+id/btn_tab_library"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:background="@null"
-            android:text="♫\nМедиатека"
-            android:textColor="#9aa0a6"
-            android:maxLines="2"
-            android:ellipsize="end"
-            android:textSize="7sp" />
+            <Button
+                android:id="@+id/btn_tab_radio"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minWidth="72dp"
+                android:minHeight="0dp"
+                android:paddingLeft="6dp"
+                android:paddingRight="6dp"
+                android:paddingTop="2dp"
+                android:paddingBottom="2dp"
+                android:background="@null"
+                android:gravity="center"
+                android:maxLines="2"
+                android:text="◉\nРадио"
+                android:textColor="#9aa0a6"
+                android:textSize="10sp" />
 
-        <Button
-            android:id="@+id/btn_tab_iptv"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:background="@null"
-            android:text="▣\nIPTV"
-            android:textColor="#9aa0a6"
-            android:maxLines="2"
-            android:ellipsize="end"
-            android:textSize="7sp" />
+            <Button
+                android:id="@+id/btn_tab_library"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minWidth="72dp"
+                android:minHeight="0dp"
+                android:paddingLeft="6dp"
+                android:paddingRight="6dp"
+                android:paddingTop="2dp"
+                android:paddingBottom="2dp"
+                android:background="@null"
+                android:gravity="center"
+                android:maxLines="2"
+                android:text="♫\nМедиатека"
+                android:textColor="#9aa0a6"
+                android:textSize="10sp" />
 
-        <Button
-            android:id="@+id/btn_tab_youtube"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:background="@null"
-            android:text="▶\nYouTube"
-            android:textColor="#9aa0a6"
-            android:maxLines="2"
-            android:ellipsize="end"
-            android:textSize="7sp" />
+            <Button
+                android:id="@+id/btn_tab_youtube"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minWidth="72dp"
+                android:minHeight="0dp"
+                android:paddingLeft="6dp"
+                android:paddingRight="6dp"
+                android:paddingTop="2dp"
+                android:paddingBottom="2dp"
+                android:background="@null"
+                android:gravity="center"
+                android:maxLines="2"
+                android:text="▶\nYouTube"
+                android:textColor="#9aa0a6"
+                android:textSize="10sp" />
 
-        <Button
-            android:id="@+id/btn_tab_rutube"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:background="@null"
-            android:text="▷\nRutube"
-            android:textColor="#9aa0a6"
-            android:maxLines="2"
-            android:ellipsize="end"
-            android:textSize="7sp" />
+            <Button
+                android:id="@+id/btn_tab_favs"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minWidth="72dp"
+                android:minHeight="0dp"
+                android:paddingLeft="6dp"
+                android:paddingRight="6dp"
+                android:paddingTop="2dp"
+                android:paddingBottom="2dp"
+                android:background="@null"
+                android:gravity="center"
+                android:maxLines="2"
+                android:text="♥\nИзбранное"
+                android:textColor="#9aa0a6"
+                android:textSize="10sp" />
 
-        <Button
-            android:id="@+id/btn_tab_soundcloud"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:background="@null"
-            android:text="♪\nSoundCloud"
-            android:textColor="#9aa0a6"
-            android:maxLines="2"
-            android:ellipsize="end"
-            android:textSize="7sp" />
+            <Button
+                android:id="@+id/btn_tab_wave"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minWidth="72dp"
+                android:minHeight="0dp"
+                android:paddingLeft="6dp"
+                android:paddingRight="6dp"
+                android:paddingTop="2dp"
+                android:paddingBottom="2dp"
+                android:background="@null"
+                android:gravity="center"
+                android:maxLines="2"
+                android:text="≋\nВолна"
+                android:textColor="#9aa0a6"
+                android:textSize="10sp" />
 
+            <Button
+                android:id="@+id/btn_tab_iptv"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minWidth="72dp"
+                android:minHeight="0dp"
+                android:paddingLeft="6dp"
+                android:paddingRight="6dp"
+                android:paddingTop="2dp"
+                android:paddingBottom="2dp"
+                android:background="@null"
+                android:gravity="center"
+                android:maxLines="2"
+                android:text="▣\nIPTV"
+                android:textColor="#9aa0a6"
+                android:textSize="10sp" />
 
-        <Button
-            android:id="@+id/btn_tab_audius"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:background="@null"
-            android:text="♪\nAudius"
-            android:textColor="#9aa0a6"
-            android:maxLines="2"
-            android:ellipsize="end"
-            android:textSize="7sp" />
+            <Button
+                android:id="@+id/btn_tab_rutube"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minWidth="72dp"
+                android:minHeight="0dp"
+                android:paddingLeft="6dp"
+                android:paddingRight="6dp"
+                android:paddingTop="2dp"
+                android:paddingBottom="2dp"
+                android:background="@null"
+                android:gravity="center"
+                android:maxLines="2"
+                android:text="▷\nRutube"
+                android:textColor="#9aa0a6"
+                android:textSize="10sp" />
 
-        <Button
-            android:id="@+id/btn_tab_archive"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:background="@null"
-            android:text="▤\nArchive"
-            android:textColor="#9aa0a6"
-            android:maxLines="2"
-            android:ellipsize="end"
-            android:textSize="7sp" />
+            <Button
+                android:id="@+id/btn_tab_soundcloud"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minWidth="72dp"
+                android:minHeight="0dp"
+                android:paddingLeft="6dp"
+                android:paddingRight="6dp"
+                android:paddingTop="2dp"
+                android:paddingBottom="2dp"
+                android:background="@null"
+                android:gravity="center"
+                android:maxLines="2"
+                android:text="♪\nSoundCloud"
+                android:textColor="#9aa0a6"
+                android:textSize="10sp" />
 
-        <Button
-            android:id="@+id/btn_tab_jamendo"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:background="@null"
-            android:text="♫\nJamendo"
-            android:textColor="#9aa0a6"
-            android:maxLines="2"
-            android:ellipsize="end"
-            android:textSize="7sp" />
+            <Button
+                android:id="@+id/btn_tab_audius"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minWidth="72dp"
+                android:minHeight="0dp"
+                android:paddingLeft="6dp"
+                android:paddingRight="6dp"
+                android:paddingTop="2dp"
+                android:paddingBottom="2dp"
+                android:background="@null"
+                android:gravity="center"
+                android:maxLines="2"
+                android:text="♪\nAudius"
+                android:textColor="#9aa0a6"
+                android:textSize="10sp" />
 
-        <Button
-            android:id="@+id/btn_tab_wave"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:background="@null"
-            android:text="≋\nВолна"
-            android:textColor="#9aa0a6"
-            android:maxLines="2"
-            android:ellipsize="end"
-            android:textSize="7sp" />
+            <Button
+                android:id="@+id/btn_tab_archive"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minWidth="72dp"
+                android:minHeight="0dp"
+                android:paddingLeft="6dp"
+                android:paddingRight="6dp"
+                android:paddingTop="2dp"
+                android:paddingBottom="2dp"
+                android:background="@null"
+                android:gravity="center"
+                android:maxLines="2"
+                android:text="▤\nArchive"
+                android:textColor="#9aa0a6"
+                android:textSize="10sp" />
 
-        <Button
-            android:id="@+id/btn_tab_favs"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:background="@null"
-            android:text="♥\nИзбранное"
-            android:textColor="#9aa0a6"
-            android:maxLines="2"
-            android:ellipsize="end"
-            android:textSize="7sp" />
-    </LinearLayout>
+            <Button
+                android:id="@+id/btn_tab_jamendo"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minWidth="72dp"
+                android:minHeight="0dp"
+                android:paddingLeft="6dp"
+                android:paddingRight="6dp"
+                android:paddingTop="2dp"
+                android:paddingBottom="2dp"
+                android:background="@null"
+                android:gravity="center"
+                android:maxLines="2"
+                android:text="♫\nJamendo"
+                android:textColor="#9aa0a6"
+                android:textSize="10sp" />
+        </LinearLayout>
+    </HorizontalScrollView>
 
 </LinearLayout>

@@ -128,6 +128,7 @@ class EngineXVideoCarActivity : CarActivity() {
     private lateinit var webView: WebView
 
     private var loadRetryCount = 0
+    private var webViewRecoverCount = 0
     private var loadRetryUrl = ""
 
     /** Домены рекламы/трекеров, которые режем в WebView. */
@@ -144,7 +145,7 @@ class EngineXVideoCarActivity : CarActivity() {
         "luxupadva.com", "adhigh.net", "zedo.com", "adform.net",
         "33across.com", "sharethrough.com", "mc.yandex.ru",
     )
-    private var blockedRequests = 0
+    private val blockedRequests = java.util.concurrent.atomic.AtomicInteger(0)
 
     private fun isAdHost(host: String): Boolean =
         host.isNotEmpty() && adHosts.any { host == it || host.endsWith(".$it") }
@@ -167,7 +168,7 @@ class EngineXVideoCarActivity : CarActivity() {
     private var sharedListenerAttached = false
     private var lastAspectW = 0
     private var lastAspectH = 0
-    private val posterCache = java.util.HashMap<String, ByteArray>()
+    private val posterCache = java.util.Collections.synchronizedMap(java.util.HashMap<String, ByteArray>())
 
     private var shuffle = false
     private var repeatMode = 0
@@ -781,7 +782,7 @@ class EngineXVideoCarActivity : CarActivity() {
                         loadRetryCount++
                         val target = failed
                         handler.postDelayed({
-                            if (::webView.isInitialized) webView.loadUrl(target)
+                            if (::webView.isInitialized && webView.url == target) webView.loadUrl(target)
                         }, 1500L * loadRetryCount)
                         return
                     }
@@ -805,6 +806,7 @@ class EngineXVideoCarActivity : CarActivity() {
                     // WebView на виртуальном дисплее не перерисовывается после навигации
                     view?.invalidate()
                     view?.postInvalidateOnAnimation()
+                    webViewRecoverCount = 0
                     updateStar()
                 }
 
@@ -814,7 +816,7 @@ class EngineXVideoCarActivity : CarActivity() {
                 ): android.webkit.WebResourceResponse? {
                     val host = request.url?.host?.lowercase().orEmpty()
                     if (!request.isForMainFrame && isAdHost(host)) {
-                        blockedRequests++
+                        blockedRequests.incrementAndGet()
                         return android.webkit.WebResourceResponse(
                             "text/plain", "utf-8", java.io.ByteArrayInputStream(ByteArray(0)),
                         )
@@ -834,7 +836,7 @@ class EngineXVideoCarActivity : CarActivity() {
                         val target = req.url?.toString().orEmpty()
                         if (target.isNotEmpty()) {
                             handler.postDelayed({
-                                if (::webView.isInitialized) webView.loadUrl(target)
+                                if (::webView.isInitialized && webView.url == target) webView.loadUrl(target)
                             }, 1500L * loadRetryCount)
                         }
                     }
@@ -883,6 +885,13 @@ class EngineXVideoCarActivity : CarActivity() {
     /** Система убила рендерер WebView (OOM): иначе экран чёрный и не реагирует. */
     private fun recoverWebView() {
         if (!::webView.isInitialized) return
+        webViewRecoverCount++
+        // fullscreen-custom-view умер вместе с рендерером: убрать висяк
+        browserFullscreen?.let { fs ->
+            (fs.parent as? ViewGroup)?.removeView(fs)
+            browserFullscreen = null
+            browserColumn.visibility = View.VISIBLE
+        }
         val url = try { webView.url } catch (e: Exception) { null }
         try {
             (webView.parent as? ViewGroup)?.removeView(webView)
@@ -894,7 +903,8 @@ class EngineXVideoCarActivity : CarActivity() {
         webView = fresh
         val idx = browserColumn.indexOfChild(keyboard).let { if (it >= 0) it else browserColumn.childCount }
         browserColumn.addView(fresh, idx)
-        if (!url.isNullOrEmpty()) fresh.loadUrl(url) else loadHome()
+        // тот же URL, который уже убил рендерер, повторно грузим не больше 2 раз
+        if (!url.isNullOrEmpty() && webViewRecoverCount <= 2) fresh.loadUrl(url) else loadHome()
         browserStatus.text = "Страница перезапущена (не хватило памяти)"
         browserStatus.visibility = View.VISIBLE
     }
@@ -902,6 +912,7 @@ class EngineXVideoCarActivity : CarActivity() {
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
     private fun loadCatalog() {
+        val token = ++catalogLoadToken
         showList("Загрузка…", emptyList())
         Thread {
             try {
@@ -912,6 +923,7 @@ class EngineXVideoCarActivity : CarActivity() {
             val iptv = Catalog.iptvChannels.toList()
             val local = Catalog.localVideos.toList()
             handler.post {
+                if (token != catalogLoadToken) return@post
                 val list = mutableListOf<Group>()
                 if (BookMemory.list(this@EngineXVideoCarActivity).isNotEmpty()) {
                     list.add(Group("Продолжить слушать", memory = true) { emptyList() })
@@ -1064,6 +1076,7 @@ class EngineXVideoCarActivity : CarActivity() {
                 if (group.byFolder) {
                     showList(group.title, emptyList())
                     headerView.text = "${group.title} · загрузка…"
+                    val token = ++groupLoadToken
                     Thread {
                         val loaded = try {
                             group.load()
@@ -1071,7 +1084,10 @@ class EngineXVideoCarActivity : CarActivity() {
                             Log.e(TAG, "group load failed: ${e.message}")
                             emptyList()
                         }
-                        handler.post { showFolders(group.title, loaded) }
+                        handler.post {
+                            if (token != groupLoadToken) return@post
+                            showFolders(group.title, loaded)
+                        }
                     }.start()
                 } else {
                     loadGroup(group)
@@ -1091,6 +1107,7 @@ class EngineXVideoCarActivity : CarActivity() {
                 val c = collections.getOrNull(pos - 1) ?: return
                 showList(c.title, emptyList())
                 headerView.text = "${c.title} · загрузка…"
+                val token = ++groupLoadToken
                 Thread {
                     val loaded = try {
                         if (c.kind == "rutube_search") Catalog.searchRutube(c.key)
@@ -1100,6 +1117,7 @@ class EngineXVideoCarActivity : CarActivity() {
                         emptyList()
                     }
                     handler.post {
+                        if (token != groupLoadToken) return@post
                         items = loaded
                         groupTitle = c.title
                         listParent = Mode.COLLECTIONS
@@ -1128,12 +1146,15 @@ class EngineXVideoCarActivity : CarActivity() {
         }
     }
 
+    @Volatile private var bookSearchToken: Long = 0L
+
     private fun searchBooks(q: String) {
         val label = q.ifEmpty { "популярное" }
         if (q.isNotEmpty()) searchBox.setText(q)
         keyboard.visibility = View.GONE
         browserStatus.text = "Ищу книги: $label"
         browserStatus.visibility = View.VISIBLE
+        val token = ++bookSearchToken
         Thread {
             val res = try {
                 Catalog.archiveAudioSearch(q)
@@ -1142,12 +1163,15 @@ class EngineXVideoCarActivity : CarActivity() {
                 emptyList()
             }
             handler.post {
+                if (token != bookSearchToken) return@post
                 items = res
                 groupTitle = "Книги: $label"
                 listParent = Mode.BOOKGENRES
                 mode = Mode.LIST
                 browserPanel.visibility = View.GONE
                 webView.visibility = View.VISIBLE
+                browserStatus.text = if (res.isEmpty()) "Ничего не найдено: $label" else ""
+                browserStatus.visibility = if (res.isEmpty()) View.VISIBLE else View.GONE
                 showStationList(groupTitle, items)
             }
         }.start()
@@ -1175,11 +1199,14 @@ class EngineXVideoCarActivity : CarActivity() {
         showStationList(groupTitle, items)
     }
 
+    @Volatile private var chapterLoadToken: Long = 0L
+
     private fun loadChapters(book: Station) {
         val identifier = book.id.removePrefix("book:")
         prevList = items
         prevTitle = groupTitle
         headerView.text = "${book.title} · загрузка…"
+        val token = ++chapterLoadToken
         Thread {
             val chapters = try {
                 Catalog.archiveChapters(identifier)
@@ -1193,6 +1220,7 @@ class EngineXVideoCarActivity : CarActivity() {
                 ""
             }
             handler.post {
+                if (token != chapterLoadToken) return@post
                 items = chapters
                 groupTitle = book.title
                 mode = Mode.LIST
@@ -1209,9 +1237,15 @@ class EngineXVideoCarActivity : CarActivity() {
         }.start()
     }
 
+    @Volatile private var groupLoadToken: Long = 0L
+    @Volatile private var playToken: Long = 0L
+    @Volatile private var catalogLoadToken: Long = 0L
+    @Volatile private var rutubeToken: Long = 0L
+
     private fun loadGroup(group: Group) {
         showList(group.title, emptyList())
         headerView.text = "${group.title} · загрузка…"
+        val token = ++groupLoadToken
         Thread {
             val loaded = try {
                 group.load()
@@ -1220,6 +1254,7 @@ class EngineXVideoCarActivity : CarActivity() {
                 emptyList()
             }
             handler.post {
+                if (token != groupLoadToken) return@post
                 items = loaded
                 mode = Mode.LIST
                 Log.i(TAG, "group ${group.title}: ${items.size} items")
@@ -1230,6 +1265,7 @@ class EngineXVideoCarActivity : CarActivity() {
 
     private fun playAt(pos: Int) {
         if (items.isEmpty()) return
+        val token = ++playToken
         index = pos.coerceIn(0, items.size - 1)
         val st = items[index]
         if (st.id.startsWith("bookfile:")) {
@@ -1265,8 +1301,38 @@ class EngineXVideoCarActivity : CarActivity() {
             Thread {
                 val url = try {
                     if (st.id.startsWith("yt:")) {
-                        Catalog.resolveYouTubeVideo(st.id.removePrefix("yt:"))
-                            ?: Catalog.resolveRemoteAudio(st.id)
+                        val vid = st.id.removePrefix("yt:")
+                        val videoRef = java.util.concurrent.atomic.AtomicReference<String?>()
+                        val audioRef = java.util.concurrent.atomic.AtomicReference<String?>()
+                        val done = java.util.concurrent.CountDownLatch(2)
+                        Thread {
+                            try { videoRef.set(Catalog.resolveYouTubeVideo(vid)) }
+                            catch (_: Exception) {}
+                            finally { done.countDown() }
+                        }.start()
+                        Thread {
+                            try { audioRef.set(Catalog.resolveRemoteAudio(st.id)) }
+                            catch (_: Exception) {}
+                            finally { done.countDown() }
+                        }.start()
+                        // Даём видео короткий приоритет, но не ждём его вечно:
+                        // если аудио уже готово, а видео нет через 4с — стартуем аудио.
+                        val deadline = System.currentTimeMillis() + 20_000L
+                        val videoGraceMs = 4_000L
+                        val started = System.currentTimeMillis()
+                        var chosen: String? = null
+                        while (System.currentTimeMillis() < deadline) {
+                            val v = videoRef.get()
+                            if (v != null) { chosen = v; break }
+                            val a = audioRef.get()
+                            if (a != null && System.currentTimeMillis() - started >= videoGraceMs) {
+                                chosen = a
+                                break
+                            }
+                            if (done.count == 0L) break
+                            Thread.sleep(200)
+                        }
+                        chosen ?: videoRef.get() ?: audioRef.get()
                     } else {
                         Catalog.resolveRemoteAudio(st.id)
                     }
@@ -1276,7 +1342,9 @@ class EngineXVideoCarActivity : CarActivity() {
                 }
                 val art = if (url != null) loadPosterBytes(st) else null
                 handler.post {
-                    if (index < 0 || items.getOrNull(index)?.id != st.id) return@post
+                    if (token != playToken) return@post
+                    val stillCurrent = mode == Mode.PLAYER && index >= 0 && items.getOrNull(index)?.id == st.id
+                    if (!stillCurrent) return@post
                     if (url != null) {
                         statusView.text = ""
                         start(st, url, art)
@@ -1291,6 +1359,7 @@ class EngineXVideoCarActivity : CarActivity() {
             Thread {
                 val art = loadPosterBytes(st)
                 handler.post {
+                    if (token != playToken) return@post
                     if (items.getOrNull(index)?.id == st.id && mode == Mode.PLAYER) {
                         start(st, st.streamUrl, art)
                     }
@@ -1501,7 +1570,11 @@ class EngineXVideoCarActivity : CarActivity() {
                     val input = if (url.startsWith("content://")) {
                         contentResolver.openInputStream(android.net.Uri.parse(url))
                     } else if (url.startsWith("http")) {
-                        java.net.URL(url).openStream()
+                        val c = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+                        c.connectTimeout = 5_000
+                        c.readTimeout = 8_000
+                        c.instanceFollowRedirects = true
+                        c.inputStream
                     } else {
                         null
                     }
@@ -1511,23 +1584,25 @@ class EngineXVideoCarActivity : CarActivity() {
             if (bmp == null && st.streamUrl.isNotEmpty() &&
                 !st.streamUrl.contains(".m3u8") && !st.streamUrl.contains(".mpd")
             ) {
-                // постера нет вообще: берём кадр из самого видео
-                val retriever = android.media.MediaMetadataRetriever()
-                try {
-                    when {
-                        st.streamUrl.startsWith("content://") ->
-                            retriever.setDataSource(this, android.net.Uri.parse(st.streamUrl))
-                        st.streamUrl.startsWith("/") ->
-                            retriever.setDataSource(this, android.net.Uri.fromFile(java.io.File(st.streamUrl)))
-                        else -> retriever.setDataSource(st.streamUrl, HashMap())
+                // Для локальных файлов: берём кадр из самого файла
+                val local = st.streamUrl.startsWith("content://") || st.streamUrl.startsWith("/")
+                if (local) {
+                    val retriever = android.media.MediaMetadataRetriever()
+                    try {
+                        when {
+                            st.streamUrl.startsWith("content://") ->
+                                retriever.setDataSource(this, android.net.Uri.parse(st.streamUrl))
+                            else ->
+                                retriever.setDataSource(this, android.net.Uri.fromFile(java.io.File(st.streamUrl)))
+                        }
+                        bmp = retriever.getFrameAtTime(
+                            2_000_000,
+                            android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
+                        )
+                        Log.i(TAG, "poster from frame: ${st.title}")
+                    } finally {
+                        retriever.release()
                     }
-                    bmp = retriever.getFrameAtTime(
-                        2_000_000,
-                        android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
-                    )
-                    Log.i(TAG, "poster from frame: ${st.title}")
-                } finally {
-                    retriever.release()
                 }
             }
         } catch (e: Exception) {
@@ -1705,11 +1780,16 @@ class EngineXVideoCarActivity : CarActivity() {
     }
 
     /** Конец списка YouTube: добираем похожие и продолжаем, как live-станция. */
+    @Volatile private var radioExtendToken: Long = 0L
+
     private fun extendRadioAndPlay() {
         if (radioLoading) return
-        val seed = items.lastOrNull()?.id?.removePrefix("yt:") ?: return
+        val seedItem = items.lastOrNull() ?: return
+        if (!seedItem.id.startsWith("yt:")) return
+        val seed = seedItem.id.removePrefix("yt:")
         radioLoading = true
         statusView.text = "Подгружаю похожие…"
+        val token = ++radioExtendToken
         Thread {
             val more = try {
                 Catalog.youtubeRadio(seed)
@@ -1718,6 +1798,7 @@ class EngineXVideoCarActivity : CarActivity() {
                 emptyList()
             }
             handler.post {
+                if (token != radioExtendToken) return@post
                 radioLoading = false
                 statusView.text = ""
                 val fresh = more.filter { m -> items.none { it.id == m.id } }
@@ -1976,6 +2057,7 @@ class EngineXVideoCarActivity : CarActivity() {
     }
 
     private fun openRutube() {
+        val token = ++rutubeToken
         mode = Mode.COLLECTIONS
         listParent = Mode.COLLECTIONS
         player?.pause()
@@ -1992,6 +2074,7 @@ class EngineXVideoCarActivity : CarActivity() {
                 emptyList()
             }
             handler.post {
+                if (token != rutubeToken) return@post
                 collections = cats
                 mode = Mode.COLLECTIONS
                 Log.i(TAG, "rutube collections: ${cats.size}")
@@ -1999,6 +2082,8 @@ class EngineXVideoCarActivity : CarActivity() {
             }
         }.start()
     }
+
+    @Volatile private var searchToken: Long = 0L
 
     private fun search(text: String) {
         val q = text.trim()
@@ -2016,20 +2101,24 @@ class EngineXVideoCarActivity : CarActivity() {
             searchBox.setText(q)
             browserStatus.text = "Поиск: $q"
             browserStatus.visibility = View.VISIBLE
+            val token = ++searchToken
             Thread {
                 val res = try {
-                    if (isYoutube) YoutubeResolver.search(q) else Catalog.searchRutube(q)
+                    if (isYoutube) Catalog.searchYouTube(q) else Catalog.searchRutube(q)
                 } catch (e: Exception) {
                     Log.e(TAG, "search failed: ${e.message}")
                     emptyList()
                 }
                 handler.post {
+                    if (token != searchToken) return@post
                     items = res
                     groupTitle = (if (isYoutube) "YouTube: " else "RuTube: ") + q
                     listParent = Mode.GROUPS
                     mode = Mode.LIST
                     browserPanel.visibility = View.GONE
                     keyboard.visibility = View.GONE
+                    browserStatus.text = if (res.isEmpty()) "Ничего не найдено: $q" else ""
+                    browserStatus.visibility = if (res.isEmpty()) View.VISIBLE else View.GONE
                     Log.i(TAG, "search '$q': ${items.size} items")
                     showStationList(groupTitle, items)
                 }
@@ -2271,7 +2360,14 @@ class EngineXVideoCarActivity : CarActivity() {
         libVlc = null
         recognizer?.destroy()
         recognizer = null
-        webView.destroy()
+        handler.removeCallbacksAndMessages(null)
+        if (::webView.isInitialized) {
+            try {
+                webView.destroy()
+            } catch (e: Exception) {
+                Log.e(TAG, "webview destroy failed: ${e.message}")
+            }
+        }
         super.onDestroy()
     }
 

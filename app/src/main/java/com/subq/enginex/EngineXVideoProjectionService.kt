@@ -126,6 +126,29 @@ class EngineXVideoCarActivity : CarActivity() {
     private val bookmarks = mutableListOf<Pair<String, String>>()
     private var browserFullscreen: View? = null
     private lateinit var webView: WebView
+
+    private var loadRetryCount = 0
+    private var loadRetryUrl = ""
+
+    /** Домены рекламы/трекеров, которые режем в WebView. */
+    private val adHosts = setOf(
+        "doubleclick.net", "googlesyndication.com", "googleadservices.com",
+        "adservice.google.com", "2mdn.net", "adsrvr.org", "adnxs.com",
+        "rubiconproject.com", "pubmatic.com", "openx.net", "criteo.com",
+        "criteo.net", "taboola.com", "outbrain.com", "casalemedia.com",
+        "scorecardresearch.com", "quantserve.com", "moatads.com",
+        "adsafeprotected.com", "serving-sys.com", "flashtalking.com",
+        "an.yandex.ru", "yabs.yandex.ru", "awaps.yandex.ru", "ads.adfox.ru",
+        "adfox.ru", "ad.mail.ru", "top-fwz1.mail.ru", "rtb.my.com",
+        "adriver.ru", "videonow.ru", "smi2.ru", "relap.io", "ladsp.com",
+        "luxupadva.com", "adhigh.net", "zedo.com", "adform.net",
+        "33across.com", "sharethrough.com", "mc.yandex.ru",
+    )
+    private var blockedRequests = 0
+
+    private fun isAdHost(host: String): Boolean =
+        host.isNotEmpty() && adHosts.any { host == it || host.endsWith(".$it") }
+
     private lateinit var searchBox: EditText
     private lateinit var browserStatus: TextView
     private lateinit var keyboard: LinearLayout
@@ -576,7 +599,11 @@ class EngineXVideoCarActivity : CarActivity() {
                     layoutParams = LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT
                     ).apply { marginEnd = dp(4) }
-                    setOnClickListener { webView.loadUrl(url) }
+                    setOnClickListener {
+                        browserBookmarks.visibility = View.GONE
+                        webView.visibility = View.VISIBLE
+                        webView.loadUrl(url)
+                    }
                 }
             )
         }
@@ -586,6 +613,7 @@ class EngineXVideoCarActivity : CarActivity() {
         chip("Зона", "https://zonafilms.digital/")
         chip("a-knigi", "https://a-knigi.com/")
         chip("Litres", "https://www.litres.ru/")
+        chip("Spotify", "https://open.spotify.com/")
         browserColumn.addView(browserChips)
 
         browserStatus = TextView(this).apply {
@@ -596,90 +624,7 @@ class EngineXVideoCarActivity : CarActivity() {
         }
         browserColumn.addView(browserStatus)
 
-        webView = WebView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
-            )
-            isFocusable = false
-            isFocusableInTouchMode = false
-            settings.javaScriptEnabled = true
-            settings.domStorageEnabled = true
-            settings.allowFileAccess = false
-            settings.mediaPlaybackRequiresUserGesture = false
-            settings.loadWithOverviewMode = true
-            settings.useWideViewPort = true
-            settings.setSupportZoom(true)
-            settings.builtInZoomControls = true
-            settings.displayZoomControls = false
-            settings.databaseEnabled = true
-            // встраиваемые плееры (VK/OK/RuTube/YouTube) требуют сторонних cookie и http-вставок
-            settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
-            val wv = this
-            android.webkit.CookieManager.getInstance().apply {
-                setAcceptCookie(true)
-                setAcceptThirdPartyCookies(wv, true)
-            }
-            webViewClient = object : WebViewClient() {
-                override fun onReceivedError(
-                    view: WebView?,
-                    request: WebResourceRequest?,
-                    error: WebResourceError?,
-                ) {                    if (request?.isForMainFrame != true) return
-                    val failed = request.url?.toString().orEmpty()
-                    Log.w(TAG, "webview error: ${error?.errorCode} ${error?.description} $failed")
-                    if (lastQuery.isNotEmpty() && !failed.contains("duckduckgo", true)) {
-                        // адрес не открылся - ищем этот текст в поиске
-                        browserStatus.text = "Сайт недоступен, ищу: $lastQuery"
-                        browserStatus.visibility = View.VISIBLE
-                        val q = lastQuery
-                        lastQuery = ""
-                        webView.loadUrl(
-                            "https://lite.duckduckgo.com/lite/?q=" + android.net.Uri.encode(q)
-                        )
-                    } else {
-                        browserStatus.text = "Не удалось открыть: ${error?.description}"
-                        browserStatus.visibility = View.VISIBLE
-                    }
-                }
-
-                override fun onPageFinished(view: WebView?, url: String?) {
-                    super.onPageFinished(view, url)
-                    // WebView на виртуальном дисплее не перерисовывается после навигации
-                    view?.invalidate()
-                    view?.postInvalidateOnAnimation()
-                    updateStar()
-                }
-            }
-            // software-слой: стабильная отрисовка на виртуальном дисплее AA
-            // (аппаратный слой подвешивал WebView при прокрутке страниц)
-            setLayerType(View.LAYER_TYPE_SOFTWARE, null)
-            // без WebChromeClient видео на страницах не разворачивается на весь экран
-            webChromeClient = object : WebChromeClient() {
-                override fun onShowCustomView(view: View, callback: CustomViewCallback?) {
-                    if (browserFullscreen != null) {
-                        callback?.onCustomViewHidden()
-                        return
-                    }
-                    browserFullscreen = view
-                    browserColumn.visibility = View.GONE
-                    browserPanel.addView(
-                        view,
-                        FrameLayout.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                        ),
-                    )
-                }
-
-                override fun onHideCustomView() {
-                    val v = browserFullscreen ?: return
-                    browserPanel.removeView(v)
-                    browserFullscreen = null
-                    browserColumn.visibility = View.VISIBLE
-                }
-            }
-            setBackgroundColor(Color.WHITE)
-        }
+        webView = createWebView()
         browserColumn.addView(webView)
 
         keyboard = LinearLayout(this).apply {
@@ -791,6 +736,167 @@ class EngineXVideoCarActivity : CarActivity() {
 
         loadBookmarks()
         loadCatalog()
+    }
+
+    private fun createWebView(): WebView = WebView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+            )
+            isFocusable = false
+            isFocusableInTouchMode = false
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.allowFileAccess = false
+            settings.mediaPlaybackRequiresUserGesture = false
+            settings.loadWithOverviewMode = true
+            settings.useWideViewPort = true
+            settings.setSupportZoom(true)
+            settings.builtInZoomControls = true
+            settings.displayZoomControls = false
+            settings.databaseEnabled = true
+            // встраиваемые плееры (VK/OK/RuTube/YouTube) требуют сторонних cookie и http-вставок
+            settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+            val wv = this
+            android.webkit.CookieManager.getInstance().apply {
+                setAcceptCookie(true)
+                setAcceptThirdPartyCookies(wv, true)
+            }
+            webViewClient = object : WebViewClient() {
+                override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
+                    super.onPageStarted(view, url, favicon)
+                    if (url != null && url != loadRetryUrl) {
+                        loadRetryUrl = url
+                        loadRetryCount = 0
+                    }
+                }
+
+                override fun onReceivedError(
+                    view: WebView?,
+                    request: WebResourceRequest?,
+                    error: WebResourceError?,
+                ) {                    if (request?.isForMainFrame != true) return
+                    val failed = request.url?.toString().orEmpty()
+                    Log.w(TAG, "webview error: ${error?.errorCode} ${error?.description} $failed")
+                    if (loadRetryCount < 2 && failed.isNotEmpty() && !failed.startsWith("about:")) {
+                        loadRetryCount++
+                        val target = failed
+                        handler.postDelayed({
+                            if (::webView.isInitialized) webView.loadUrl(target)
+                        }, 1500L * loadRetryCount)
+                        return
+                    }
+                    if (lastQuery.isNotEmpty() && !failed.contains("duckduckgo", true)) {
+                        // адрес не открылся - ищем этот текст в поиске
+                        browserStatus.text = "Сайт недоступен, ищу: $lastQuery"
+                        browserStatus.visibility = View.VISIBLE
+                        val q = lastQuery
+                        lastQuery = ""
+                        webView.loadUrl(
+                            "https://lite.duckduckgo.com/lite/?q=" + android.net.Uri.encode(q)
+                        )
+                    } else {
+                        browserStatus.text = "Не удалось открыть: ${error?.description}"
+                        browserStatus.visibility = View.VISIBLE
+                    }
+                }
+
+                override fun onPageFinished(view: WebView?, url: String?) {
+                    super.onPageFinished(view, url)
+                    // WebView на виртуальном дисплее не перерисовывается после навигации
+                    view?.invalidate()
+                    view?.postInvalidateOnAnimation()
+                    updateStar()
+                }
+
+                override fun shouldInterceptRequest(
+                    view: WebView?,
+                    request: WebResourceRequest,
+                ): android.webkit.WebResourceResponse? {
+                    val host = request.url?.host?.lowercase().orEmpty()
+                    if (!request.isForMainFrame && isAdHost(host)) {
+                        blockedRequests++
+                        return android.webkit.WebResourceResponse(
+                            "text/plain", "utf-8", java.io.ByteArrayInputStream(ByteArray(0)),
+                        )
+                    }
+                    return super.shouldInterceptRequest(view, request)
+                }
+
+                override fun onReceivedHttpError(
+                    view: WebView?,
+                    request: WebResourceRequest?,
+                    errorResponse: android.webkit.WebResourceResponse?,
+                ) {
+                    super.onReceivedHttpError(view, request, errorResponse)
+                    val req = request ?: return
+                    if (req.isForMainFrame && (errorResponse?.statusCode ?: 0) >= 500 && loadRetryCount < 2) {
+                        loadRetryCount++
+                        val target = req.url?.toString().orEmpty()
+                        if (target.isNotEmpty()) {
+                            handler.postDelayed({
+                                if (::webView.isInitialized) webView.loadUrl(target)
+                            }, 1500L * loadRetryCount)
+                        }
+                    }
+                }
+
+                override fun onRenderProcessGone(
+                    view: WebView?,
+                    detail: android.webkit.RenderProcessGoneDetail?,
+                ): Boolean {
+                    Log.e(TAG, "webview renderer gone: crashed=" + detail?.didCrash())
+                    handler.post { recoverWebView() }
+                    return true
+                }
+            }
+            // software-слой: стабильная отрисовка на виртуальном дисплее AA
+            // (аппаратный слой подвешивал WebView при прокрутке страниц)
+            setLayerType(View.LAYER_TYPE_SOFTWARE, null)
+            // без WebChromeClient видео на страницах не разворачивается на весь экран
+            webChromeClient = object : WebChromeClient() {
+                override fun onShowCustomView(view: View, callback: CustomViewCallback?) {
+                    if (browserFullscreen != null) {
+                        callback?.onCustomViewHidden()
+                        return
+                    }
+                    browserFullscreen = view
+                    browserColumn.visibility = View.GONE
+                    browserPanel.addView(
+                        view,
+                        FrameLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                        ),
+                    )
+                }
+
+                override fun onHideCustomView() {
+                    val v = browserFullscreen ?: return
+                    browserPanel.removeView(v)
+                    browserFullscreen = null
+                    browserColumn.visibility = View.VISIBLE
+                }
+            }
+            setBackgroundColor(Color.WHITE)
+        }
+
+    /** Система убила рендерер WebView (OOM): иначе экран чёрный и не реагирует. */
+    private fun recoverWebView() {
+        if (!::webView.isInitialized) return
+        val url = try { webView.url } catch (e: Exception) { null }
+        try {
+            (webView.parent as? ViewGroup)?.removeView(webView)
+            webView.destroy()
+        } catch (e: Exception) {
+            Log.e(TAG, "webview destroy failed: ${e.message}")
+        }
+        val fresh = createWebView()
+        webView = fresh
+        val idx = browserColumn.indexOfChild(keyboard).let { if (it >= 0) it else browserColumn.childCount }
+        browserColumn.addView(fresh, idx)
+        if (!url.isNullOrEmpty()) fresh.loadUrl(url) else loadHome()
+        browserStatus.text = "Страница перезапущена (не хватило памяти)"
+        browserStatus.visibility = View.VISIBLE
     }
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
@@ -1776,6 +1882,8 @@ class EngineXVideoCarActivity : CarActivity() {
     /** Домашняя: лёгкая DDG-страница; быстрые ссылки - нативные плитки над WebView. */
     private fun loadHome() {
         searchBox.setText("")
+        if (::browserBookmarks.isInitialized) browserBookmarks.visibility = View.GONE
+        webView.visibility = View.VISIBLE
         webView.loadUrl("https://lite.duckduckgo.com/lite/")
     }
 
@@ -1895,6 +2003,8 @@ class EngineXVideoCarActivity : CarActivity() {
     private fun search(text: String) {
         val q = text.trim()
         if (q.isEmpty()) return
+        if (::browserBookmarks.isInitialized) browserBookmarks.visibility = View.GONE
+        webView.visibility = View.VISIBLE
         if (webStart == "books") {
             searchBooks(q)
             return
@@ -2125,6 +2235,18 @@ class EngineXVideoCarActivity : CarActivity() {
         } else {
             goBack()
         }
+    }
+
+    /** Enter в браузере работает, даже если фокус ушёл с поля поиска (после смены вкладки). */
+    override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent?): Boolean {
+        if (mode == Mode.BROWSER &&
+            (keyCode == android.view.KeyEvent.KEYCODE_ENTER ||
+                keyCode == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER)
+        ) {
+            submit()
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
     }
 
     override fun onPause() {

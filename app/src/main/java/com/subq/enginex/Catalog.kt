@@ -315,20 +315,27 @@ object Catalog {
 
     private fun httpGet(url: String, timeoutMs: Int = 15_000): String {
         val conn = URL(url).openConnection() as HttpURLConnection
-        conn.connectTimeout = timeoutMs
-        conn.readTimeout = timeoutMs
-        conn.setRequestProperty("User-Agent", "EngineXAndroid/0.1")
-        conn.setRequestProperty("Accept-Encoding", "gzip")
-        conn.instanceFollowRedirects = true
-        if (conn.responseCode !in 200..299) throw IllegalStateException("HTTP ${conn.responseCode}")
-        val raw: java.io.InputStream = conn.inputStream
-        val stream: java.io.InputStream =
-            if (conn.contentEncoding.equals("gzip", ignoreCase = true)) {
-                java.util.zip.GZIPInputStream(raw)
-            } else {
-                raw
+        try {
+            conn.connectTimeout = timeoutMs
+            conn.readTimeout = timeoutMs
+            conn.setRequestProperty("User-Agent", "EngineXAndroid/0.1")
+            conn.setRequestProperty("Accept-Encoding", "gzip")
+            conn.instanceFollowRedirects = true
+            if (conn.responseCode !in 200..299) {
+                runCatching { conn.errorStream?.close() }
+                throw IllegalStateException("HTTP ${conn.responseCode}")
             }
-        return stream.bufferedReader().use { it.readText() }
+            val raw: java.io.InputStream = conn.inputStream
+            val stream: java.io.InputStream =
+                if (conn.contentEncoding.equals("gzip", ignoreCase = true)) {
+                    java.util.zip.GZIPInputStream(raw)
+                } else {
+                    raw
+                }
+            return stream.bufferedReader().use { it.readText() }
+        } finally {
+            conn.disconnect()
+        }
     }
 
     private fun httpPostJson(url: String, body: String, timeoutMs: Int = 20_000): String {
@@ -1419,39 +1426,61 @@ object Catalog {
         }
     }
 
-    @Volatile
-    private var invidiousLastHost: String? = null
+    // Хост последнего успешного запроса — per-thread: параллельные resolve
+    // не должны переписывать чужой host (иначе localize уведёт URL на чужой инстанс).
+    private val invidiousLastHostTl = ThreadLocal<String?>()
+
+    /** Негативный кеш: недавно упавшие хосты пропускаем, чтобы не ждать все таймауты подряд. */
+    private val invidiousFailedAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
     private fun invidiousGetText(path: String, query: String = ""): String? {
-        for (host in invidiousHosts()) {
+        val now = System.currentTimeMillis()
+        val allHosts = invidiousHosts()
+        val hosts = allHosts.filter { h ->
+            val failedAt = invidiousFailedAt[h] ?: 0L
+            now - failedAt > 60_000L
+        }.ifEmpty { allHosts }.take(5)
+        for (host in hosts) {
             try {
                 val url = if (query.isEmpty()) "$host/api/v1/$path" else "$host/api/v1/$path?$query"
-                val text = httpGet(url, 15_000)
+                val text = httpGet(url, 10_000)
                 // бывает 200 с JSON-ошибкой или обрезком без форматов:
                 // такой хост не считаем хорошим, пробуем следующий
                 val trimmed = text.trim()
                 val usable = try {
                     when {
                         trimmed.startsWith("[") -> { JSONArray(trimmed); true }
-                        trimmed.startsWith("{") -> !JSONObject(trimmed).optBoolean("error")
+                        trimmed.startsWith("{") -> {
+                            val obj = JSONObject(trimmed)
+                            val err = obj.opt("error")
+                            val hasError = err != null &&
+                                err != JSONObject.NULL &&
+                                !(err is Boolean && !err) &&
+                                err.toString().isNotEmpty() &&
+                                err.toString() != "false"
+                            !hasError && obj.length() > 0
+                        }
                         else -> false
                     }
                 } catch (e: Exception) {
                     false
                 }
                 if (!usable) {
+                    invidiousFailedAt[host] = System.currentTimeMillis()
                     android.util.Log.e(
                         "EngineXInv",
                         "host $host bad payload len=${text.length}: ${trimmed.take(120)}",
                     )
                     continue
                 }
+                invidiousFailedAt.remove(host)
                 invidiousGood = host
-                invidiousLastHost = host
+                invidiousLastHostTl.set(host)
                 prefs.edit().putString("inv_host", host).apply()
                 android.util.Log.e("EngineXInv", "ok host=$host path=$path len=${text.length}")
                 return text
             } catch (e: Exception) {
+                invidiousFailedAt[host] = System.currentTimeMillis()
                 android.util.Log.e("EngineXInv", "host $host failed: ${e.message}")
                 continue
             }
@@ -1462,6 +1491,8 @@ object Catalog {
     @Volatile
     var ytSearchCache: Map<String, Station> = emptyMap()
         private set
+
+    private val ytSearchCacheLock = Any()
 
     // Видео-NP: плейлист/позиция передаются в NowPlayingActivity статически
     @Volatile
@@ -1987,9 +2018,11 @@ object Catalog {
             emptyList()
         }
         if (viaInnertube.isNotEmpty()) {
-            val cache = ytSearchCache.toMutableMap()
-            viaInnertube.forEach { cache[it.id] = it }
-            ytSearchCache = cache
+            synchronized(ytSearchCacheLock) {
+                val cache = ytSearchCache.toMutableMap()
+                viaInnertube.forEach { cache[it.id] = it }
+                ytSearchCache = cache
+            }
             return viaInnertube
         }
         val viaNewPipe = try {
@@ -1999,9 +2032,11 @@ object Catalog {
             emptyList()
         }
         if (viaNewPipe.isNotEmpty()) {
-            val cache = ytSearchCache.toMutableMap()
-            viaNewPipe.forEach { cache[it.id] = it }
-            ytSearchCache = cache
+            synchronized(ytSearchCacheLock) {
+                val cache = ytSearchCache.toMutableMap()
+                viaNewPipe.forEach { cache[it.id] = it }
+                ytSearchCache = cache
+            }
             return viaNewPipe
         }
         val q = URLEncoder.encode(query, "UTF-8")
@@ -2044,15 +2079,19 @@ object Catalog {
                 emptyList()
             }
             if (viaRutube.isNotEmpty()) {
-                val cache = ytSearchCache.toMutableMap()
-                viaRutube.forEach { cache[it.id] = it }
-                ytSearchCache = cache
+                synchronized(ytSearchCacheLock) {
+                    val cache = ytSearchCache.toMutableMap()
+                    viaRutube.forEach { cache[it.id] = it }
+                    ytSearchCache = cache
+                }
                 return viaRutube
             }
         }
-        val cache = ytSearchCache.toMutableMap()
-        out.forEach { cache[it.id] = it }
-        ytSearchCache = cache
+        synchronized(ytSearchCacheLock) {
+            val cache = ytSearchCache.toMutableMap()
+            out.forEach { cache[it.id] = it }
+            ytSearchCache = cache
+        }
         return out
     }
 
@@ -2118,7 +2157,11 @@ object Catalog {
         val latch = java.util.concurrent.CountDownLatch(2)
         Thread {
             try {
-                np.set(YoutubeResolver.resolveAudio(videoId))
+                val u = YoutubeResolver.resolveAudio(videoId)
+                if (u != null) {
+                    np.set(u)
+                    resolvedAudioCache[videoId] = u
+                }
             } catch (e: Exception) {
                 android.util.Log.e("EngineXYT", "newpipe resolve failed", e)
             } finally {
@@ -2127,17 +2170,29 @@ object Catalog {
         }.start()
         Thread {
             try {
-                inv.set(resolveInvidiousAudio(videoId))
+                val u = resolveInvidiousAudio(videoId)
+                if (u != null) {
+                    inv.set(u)
+                    resolvedAudioCache[videoId] = u
+                }
             } catch (e: Exception) {
                 android.util.Log.e("EngineXYT", "invidious resolve failed", e)
             } finally {
                 latch.countDown()
             }
         }.start()
-        try {
-            latch.await(30, java.util.concurrent.TimeUnit.SECONDS)
-        } catch (e: InterruptedException) {
-            android.util.Log.e("EngineXYT", "resolve race interrupted")
+        // Не ждём обе ветки: достаточно первой успешной. Поздний успех
+        // ветки всё равно попадёт в кэш (см. потоки выше) и не потеряется.
+        val deadline = System.currentTimeMillis() + 25_000L
+        while (np.get() == null && inv.get() == null &&
+            System.currentTimeMillis() < deadline
+        ) {
+            try {
+                Thread.sleep(100)
+            } catch (e: InterruptedException) {
+                android.util.Log.e("EngineXYT", "resolve race interrupted")
+                break
+            }
         }
         // проксированный через Invidious URL надёжнее прямого googlevideo:
         // в этой сети пряые CDN-адреса отдают 403
@@ -2153,7 +2208,7 @@ object Catalog {
 
     /** Превью YouTube через Invidious-инстанс: i.ytimg.com в этой сети недоступен. */
     fun ytThumbUrl(videoId: String): String? {
-        val host = invidiousGood ?: invidiousLastHost ?: return null
+        val host = invidiousGood ?: invidiousLastHostTl.get() ?: return null
         val h = android.net.Uri.parse(host).host ?: return null
         return "https://$h/vi/$videoId/mqdefault.jpg"
     }
@@ -2229,7 +2284,8 @@ object Catalog {
         return out
     }
 
-    fun resolveYouTubeVideo(videoId: String): String? {        resolvedVideoCache[videoId]?.let { return it }
+    fun resolveYouTubeVideo(videoId: String): String? {
+        resolvedVideoCache[videoId]?.let { return it }
         val url = resolveInvidiousVideo(videoId)
         if (url != null) resolvedVideoCache[videoId] = url
         val host = url?.let { android.net.Uri.parse(it).host } ?: "-"
@@ -2282,6 +2338,26 @@ object Catalog {
         return url
     }
 
+    /** Сброс кэшей YouTube resolve по треку: свежий resolve даст новые URL. */
+    fun invalidateYouTubeTracks(videoId: String) {
+        resolvedVideoTracksCache.remove(videoId)
+        resolvedVideoCache.remove(videoId)
+        resolvedAudioCache.remove(videoId)
+    }
+
+    /** Пометка хоста Invidious как плохого (403 на медиа): следующий resolve выберет другой. */
+    fun markInvidiousHostFailed(host: String?) {
+        if (host.isNullOrEmpty()) return
+        invidiousFailedAt[host] = System.currentTimeMillis()
+        if (invidiousGood == host) {
+            invidiousGood = null
+            // иначе invidiousHosts() перечитает плохой хост из prefs первым
+            if (prefs.getString("inv_host", null) == host) {
+                prefs.edit().remove("inv_host").apply()
+            }
+        }
+    }
+
     /** (одиночный URL или только-видео, аудио для мерджа или null, хост инстанса) */
     fun resolveYouTubeVideoTracks(videoId: String): Triple<String?, String?, String?> {
         resolvedVideoTracksCache[videoId]?.let { return it }
@@ -2296,7 +2372,7 @@ object Catalog {
 
     private fun resolveInvidiousVideoTracks(videoId: String): Triple<String?, String?, String?> {
         val text = invidiousGetText("videos/$videoId", "local=true") ?: return Triple(null, null, null)
-        val host = invidiousLastHost.orEmpty()
+        val host = invidiousLastHostTl.get().orEmpty()
         val data = JSONObject(text)
         val formats = data.optJSONArray("formats") ?: JSONArray()
         var muxUrl: String? = null

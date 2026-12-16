@@ -63,11 +63,6 @@
             android:exported="true"
             android:theme="@android:style/Theme.Material.NoActionBar" />
 
-        <service
-            android:name=".MediaKeepAliveService"
-            android:exported="false"
-            android:foregroundServiceType="mediaPlayback" />
-
         <activity
             android:name=".NowPlayingActivity"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize"

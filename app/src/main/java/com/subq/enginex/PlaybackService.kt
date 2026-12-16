@@ -160,9 +160,9 @@ class PlaybackService : MediaLibraryService() {
     }
 
     private fun isTrustedBrowser(controllerInfo: MediaSession.ControllerInfo): Boolean {
-        // Легаси-контроллер без RemoteUserInfo (uid неизвестен): идентифицировать нельзя,
-        // пропускаем ради совместимости с AA/OEM-плеерами на старых версиях Android.
-        if (controllerInfo.uid < 0) return true
+        // Легаси-контроллер без RemoteUserInfo (uid неизвестен): пускаем только
+        // известные AA/SystemUI/Bluetooth пакеты, а не любого вызывающего.
+        if (controllerInfo.uid < 0) return controllerInfo.packageName in TRUSTED_BROWSERS
         if (controllerInfo.uid == android.os.Process.myUid()) return true
         if (controllerInfo.isTrusted) return true
         if (controllerInfo.packageName in TRUSTED_BROWSERS) return true
@@ -187,6 +187,7 @@ class PlaybackService : MediaLibraryService() {
     }
 
     override fun onDestroy() {
+        AudioFx.releaseAll()
         Catalog.onFavoritesChanged = null
         handler.removeCallbacks(progressSaver)
         saveProgress()

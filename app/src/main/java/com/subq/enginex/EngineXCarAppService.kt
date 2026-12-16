@@ -163,7 +163,6 @@ class CategoryScreen(carContext: CarContext) : Screen(carContext) {
         }
         row(Catalog.CAT_WAVE)
         row(Catalog.CAT_YTM)
-        row(Catalog.CAT_CHART)
         row(Catalog.CAT_RADIO)
         row(Catalog.CAT_SOMA)
         if (Catalog.iptvChannels.isNotEmpty()) row(Catalog.CAT_IPTV)

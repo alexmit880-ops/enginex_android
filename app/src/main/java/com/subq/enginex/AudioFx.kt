@@ -34,7 +34,7 @@ object AudioFx {
         var loud: LoudnessEnhancer? = null
     }
 
-    private val chains = HashMap<Int, Chain>()
+    private val chains = java.util.concurrent.ConcurrentHashMap<Int, Chain>()
 
     @Volatile
     var preset: Preset = Preset.OFF
@@ -51,6 +51,19 @@ object AudioFx {
             .edit().putString(KEY, p.name).apply()
         Log.i(TAG, "preset: ${p.label}")
         chains.values.forEach { applyToChain(it) }
+    }
+
+    /** Освобождает все эффекты (вызывается при уничтожении сервиса плеера). */
+    fun releaseAll() {
+        chains.values.forEach { c ->
+            runCatching { c.eq?.release() }
+            runCatching { c.bass?.release() }
+            runCatching { c.loud?.release() }
+            c.eq = null
+            c.bass = null
+            c.loud = null
+        }
+        chains.clear()
     }
 
     fun next(): Preset {

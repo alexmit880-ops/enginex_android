@@ -56,6 +56,7 @@ class NowPlayingActivity : Activity() {
     private var videoPlayer: androidx.media3.exoplayer.ExoPlayer? = null
     private var videoItems: List<Station> = emptyList()
     private var videoIndex = 0
+    private var videoIoRetries = 0
     private var videoDragging = false
     private lateinit var videoRoot: View
     private lateinit var videoOverlay: View
@@ -407,8 +408,14 @@ class NowPlayingActivity : Activity() {
             .show()
     }
 
+    private fun setKeepScreenOn(on: Boolean) {
+        val flag = android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+        if (on) window.addFlags(flag) else window.clearFlags(flag)
+    }
+
     private fun setupVideoMode() {
         videoMode = true
+        setKeepScreenOn(true)
         val root = findViewById<View>(R.id.np_root)
         root.setPadding(0, 0, 0, 0)
         root.fitsSystemWindows = false
@@ -530,6 +537,7 @@ class NowPlayingActivity : Activity() {
 
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
                     btnVPlay.text = if (isPlaying) "❚❚" else "▶"
+                    setKeepScreenOn(isPlaying)
                 }
 
                 override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
@@ -560,6 +568,28 @@ class NowPlayingActivity : Activity() {
                                 }
                             }
                         }
+                    }
+                    // 403 с companion-хоста: URL протух/привязан к чужому IP.
+                    // Локализация выше не помогает (URL уже на хосте), поэтому:
+                    // сброс кэша + плохой хост в негативный список + свежий resolve.
+                    val curItem = videoItems.getOrNull(videoIndex)
+                    if (error.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS &&
+                        curItem?.id?.startsWith("yt:") == true &&
+                        curItem.streamUrl.isEmpty() &&
+                        videoIoRetries < 2
+                    ) {
+                        videoIoRetries++
+                        val vid = curItem.id.removePrefix("yt:")
+                        Catalog.invalidateYouTubeTracks(vid)
+                        Catalog.markInvidiousHostFailed(tracks?.third as? String)
+                        android.util.Log.e(
+                            "EngineXNPVid",
+                            "IO retry $videoIoRetries for $vid (fresh resolve)",
+                        )
+                        tvVStatus.text = "Поток недоступен, пробую заново…"
+                        val pos = videoPlayer?.currentPosition?.coerceAtLeast(0) ?: 0L
+                        playVideoAt(videoIndex, pos, isRetry = true)
+                        return
                     }
                     tvVStatus.text = "Ошибка потока: ${error.errorCodeName}"
                     android.util.Log.e("EngineXNPVid", "video error", error)
@@ -625,8 +655,9 @@ class NowPlayingActivity : Activity() {
         playVideoAt(videoIndex, Catalog.npVideoPositionMs)
     }
 
-    private fun playVideoAt(index: Int, startPosMs: Long = 0L) {
+    private fun playVideoAt(index: Int, startPosMs: Long = 0L, isRetry: Boolean = false) {
         val st = videoItems.getOrNull(index) ?: return
+        if (!isRetry) videoIoRetries = 0
         videoIndex = index
         Catalog.npVideoIndex = index
         Catalog.npVideoPositionMs = startPosMs
@@ -695,7 +726,12 @@ class NowPlayingActivity : Activity() {
                 runOnUiThread {
                     if (videoIndex == index) {
                         if (url != null && audioUrl != null) startMerged(url, audioUrl, host)
-                        else if (url != null) startWith(url)
+                        else if (url != null) {
+                            // тег с хостом нужен 403-retry и для одиночного (muxed) URL
+                            playerViewNp.tag =
+                                if (!host.isNullOrEmpty()) Triple(url, null, host) else null
+                            startWith(url)
+                        }
                         else tvVStatus.text = "Не удалось получить поток"
                     }
                 }
@@ -749,10 +785,12 @@ class NowPlayingActivity : Activity() {
                 org.videolan.libvlc.MediaPlayer.Event.Playing -> runOnUiThread {
                     btnVPlay.text = "❚❚"
                     tvVStatus.text = ""
+                    setKeepScreenOn(true)
                 }
                 org.videolan.libvlc.MediaPlayer.Event.Paused,
                 org.videolan.libvlc.MediaPlayer.Event.Stopped -> runOnUiThread {
                     btnVPlay.text = "▶"
+                    setKeepScreenOn(false)
                 }
                 org.videolan.libvlc.MediaPlayer.Event.EndReached -> runOnUiThread {
                     if (videoIndex + 1 < videoItems.size) playVideoAt(videoIndex + 1)
@@ -1108,6 +1146,7 @@ class NowPlayingActivity : Activity() {
     }
 
     override fun onDestroy() {
+        setKeepScreenOn(false)
         if (videoMode) {
             handler.removeCallbacks(videoTicker)
             handler.removeCallbacks(videoHideRunnable)

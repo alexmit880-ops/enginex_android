@@ -1,0 +1,5 @@
+yt_tab=True tab_text='▶\nYOUTUBE'
+after_tap_wait=8s
+texts=['EngineX', 'E', 'Поиск на YouTube', 'Поиск на YouTube', 'НАЙТИ', 'IPTV · Деловые', 'каналов: 2', 'Избранное', 'долгий тап — добавить', 'Моя волна', 'подборка по вашим вкусам', 'Результаты', 'Ничего не играет', '|◀', '▶ / ❚❚', '▶|', '■', '⌂\nГЛАВНАЯ', '◉\nРАДИО', '♫\nМЕДИАТЕКА', '▣\nIPTV', '▶\nYOUTUBE', '▷\nRUTUBE', '♪\nSOUNDCLOUD', '♪\nAUDIUS', '▤\nARCHIVE', '♫\nJAMENDO', '≋\nВОЛНА', '♥\nИЗБРАННОЕ']
+yt_log=["12-16 14:09:48.688 26696 31182 E EngineXYT: innertube search 'SomaFM': 6 items", "12-16 14:09:49.495 26696 31182 E EngineXYT: innertube search 'Мир': 17 items", "12-16 14:09:49.980 26696 31182 E EngineXYT: innertube search '25:47': 18 items", "12-16 14:09:50.587 26696 31182 E EngineXYT: innertube search '116:54': 20 items", "12-16 14:09:51.316 26696 31182 E EngineXYT: innertube search 'музыка хиты 2026': 18 items", "12-16 14:09:52.037 26696 31182 E EngineXYT: innertube search 'billboard hot 100 2026': 16 items", "12-16 14:09:52.720 26696 31182 E EngineXYT: innertube search 'русские хиты чарт 2026': 15 items"]
+inv_log=[]

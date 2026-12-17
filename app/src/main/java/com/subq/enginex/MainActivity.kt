@@ -1547,7 +1547,8 @@ class MainActivity : Activity() {
         status.text = "Проверяю источники…"
         Catalog.checkInvidiousHostsAsync {
             runOnUiThread {
-                val lines = Catalog.invidiousStatus().joinToString("\n") { st ->
+                val statuses = Catalog.invidiousStatus()
+                val lines = statuses.joinToString("\n") { st ->
                     val mark = if (st.current) " ← сейчас" else ""
                     val state = when (st.ok) {
                         true -> "OK · ${st.latencyMs} мс"
@@ -1556,9 +1557,15 @@ class MainActivity : Activity() {
                     }
                     "$state · ${st.host}$mark"
                 }
+                val hint = if (statuses.isNotEmpty() && statuses.none { it.ok == true }) {
+                    "\n\nВсе источники недоступны: попробуйте VPN или прокси. " +
+                        "Радио, свои файлы и избранное работают без YouTube."
+                } else {
+                    ""
+                }
                 AlertDialog.Builder(this)
                     .setTitle("Источники YouTube (Invidious)")
-                    .setMessage(if (lines.isEmpty()) "Список инстансов пуст" else lines)
+                    .setMessage((if (lines.isEmpty()) "Список инстансов пуст" else lines) + hint)
                     .setPositiveButton("Проверить снова") { _, _ -> showSourcesStatus() }
                     .setNegativeButton("Закрыть", null)
                     .show()

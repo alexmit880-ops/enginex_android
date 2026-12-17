@@ -1,0 +1,7 @@
+field={'text': 'Поиск на YouTube', 'desc': '', 'x': 220, 'y': 360, 'clickable': False}
+find_btn=True
+search_wait=14s
+texts_after_search=['EngineX', 'E', 'Поиск на YouTube', 'Alan Walker Faded', 'НАЙТИ', '⌂\nГЛАВНАЯ', '◉\nРАДИО', '♫\nМЕДИАТЕКА', '▣\nIPTV', '▶\nYOUTUBE', '▷\nRUTUBE', '♪\nSOUNDCLOUD', '♪\nAUDIUS', '▤\nARCHIVE', '♫\nJAMENDO', '≋\nВОЛНА', '♥\nИЗБРАННОЕ']
+search_log=[]
+row=None
+play_log=[]

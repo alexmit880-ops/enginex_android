@@ -936,9 +936,112 @@ object Catalog {
         for (f in favs) {
             arr.put(JSONObject().put("id", f.id).put("title", f.title).put("subtitle", f.subtitle).put("artwork", f.artwork ?: ""))
         }
-        prefs.edit().putString("favorites_json", arr.toString()).apply()
+        val sync = favSyncMap()
+        sync[st.id] = JSONObject()
+            .put("state", if (nowFav) "like" else "none")
+            .put("ts", LibrarySync.now())
+            .put("title", st.title)
+            .put("artist", st.subtitle)
+            .put("source", st.id.substringBefore(":"))
+        prefs.edit()
+            .putString("favorites_json", arr.toString())
+            .putString(FAV_SYNC_KEY, syncObject(sync).toString())
+            .apply()
         onFavoritesChanged?.invoke()
         return nowFav
+    }
+
+    // ---------------- Синхронизация избранного (OneDrive) ----------------
+
+    private const val FAV_SYNC_KEY = "fav_sync_json"
+
+    private fun favSyncMap(): MutableMap<String, JSONObject> {
+        val out = LinkedHashMap<String, JSONObject>()
+        val raw = prefs.getString(FAV_SYNC_KEY, null) ?: return out
+        try {
+            val root = JSONObject(raw)
+            for (key in root.keys()) root.optJSONObject(key)?.let { out[key] = it }
+        } catch (e: Exception) {
+            // битый кэш не мешает: состояние пересоберётся из избранного
+        }
+        return out
+    }
+
+    private fun syncObject(map: Map<String, JSONObject>): JSONObject {
+        val root = JSONObject()
+        for ((key, value) in map) root.put(key, value)
+        return root
+    }
+
+    /** Локальное состояние избранного в общем формате (с метками времени). */
+    fun favSyncEntries(): LinkedHashMap<String, LibrarySync.Entry> {
+        val map = favSyncMap()
+        val out = LinkedHashMap<String, LibrarySync.Entry>()
+        for ((id, o) in map) {
+            val state = o.optString("state")
+            if (state !in LibrarySync.STATES) continue
+            out[id] = LibrarySync.Entry(
+                state = state,
+                ts = o.optString("ts"),
+                title = o.optString("title"),
+                artist = o.optString("artist"),
+                source = o.optString("source"),
+                kind = o.optString("kind"),
+                tags = o.optString("tags"),
+            )
+        }
+        for (fav in favorites()) {
+            val old = out[fav.id]
+            out[fav.id] = LibrarySync.Entry(
+                state = "like",
+                ts = old?.ts.orEmpty(),
+                title = fav.title,
+                artist = fav.subtitle,
+                source = old?.source ?: fav.id.substringBefore(":"),
+            )
+        }
+        return out
+    }
+
+    /**
+     * Применяет слитое состояние: лайки добавляются в избранное, снятые и
+     * дизлайки убираются. Полная карта сохраняется для следующего слияния.
+     */
+    fun applySyncState(merged: Map<String, LibrarySync.Entry>): Int {
+        var applied = 0
+        val favs = favorites().toMutableList()
+        val map = favSyncMap()
+        for ((id, entry) in merged) {
+            val inFavs = favs.any { it.id == id }
+            when (entry.state) {
+                "like" -> if (!inFavs) {
+                    favs.add(Fav(id, entry.title, entry.artist, null))
+                    applied++
+                }
+                else -> if (inFavs) {
+                    favs.removeAll { it.id == id }
+                    applied++
+                }
+            }
+            map[id] = JSONObject()
+                .put("state", entry.state)
+                .put("ts", entry.ts)
+                .put("title", entry.title)
+                .put("artist", entry.artist)
+                .put("source", entry.source)
+                .put("kind", entry.kind)
+                .put("tags", entry.tags)
+        }
+        val arr = JSONArray()
+        for (f in favs) {
+            arr.put(JSONObject().put("id", f.id).put("title", f.title).put("subtitle", f.subtitle).put("artwork", f.artwork ?: ""))
+        }
+        prefs.edit()
+            .putString("favorites_json", arr.toString())
+            .putString(FAV_SYNC_KEY, syncObject(map).toString())
+            .apply()
+        onFavoritesChanged?.invoke()
+        return applied
     }
 
     fun stationById(id: String): Station? =

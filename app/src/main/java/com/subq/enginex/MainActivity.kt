@@ -396,6 +396,7 @@ class MainActivity : Activity() {
         stationAdapter = StationAdapter()
         listView.adapter = stationAdapter
 
+        findViewById<View>(R.id.btn_profile).setOnClickListener { showProfileMenu(it) }
         findViewById<Button>(R.id.btn_tab_home).setOnClickListener { setMode(Mode.HOME) }
         findViewById<Button>(R.id.btn_tab_radio).setOnClickListener { setMode(Mode.RADIO) }
         findViewById<Button>(R.id.btn_tab_library).setOnClickListener { setMode(Mode.LIBRARY) }
@@ -1470,9 +1471,85 @@ class MainActivity : Activity() {
         startActivityForResult(intent, REQ_PICK_IPTV)
     }
 
+    // ---------------- синхронизация избранного через OneDrive ----------------
+
+    private fun showProfileMenu(anchor: View) {
+        val popup = android.widget.PopupMenu(this, anchor)
+        popup.menu.add(0, 1, 0, "Синхронизация OneDrive")
+        popup.menu.add(0, 2, 1, "О приложении")
+        popup.setOnMenuItemClickListener { item ->
+            when (item.itemId) {
+                1 -> pickSyncFile()
+                2 -> AlertDialog.Builder(this)
+                    .setTitle("EngineX Radio")
+                    .setMessage(
+                        "Версия ${packageManager.getPackageInfo(packageName, 0).versionName}\n" +
+                            "Избранное синхронизируется с компьютером через общий файл " +
+                            "enginex_library.json в OneDrive."
+                    )
+                    .setPositiveButton("ОК", null)
+                    .show()
+            }
+            true
+        }
+        popup.show()
+    }
+
+    private fun pickSyncFile() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+            putExtra(
+                Intent.EXTRA_MIME_TYPES,
+                arrayOf("application/json", "text/json", "text/plain", "application/octet-stream"),
+            )
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        }
+        startActivityForResult(intent, REQ_SYNC)
+    }
+
+    /** Слияние избранного с общим файлом в OneDrive и запись обратно. */
+    private fun syncLibrary(uri: Uri) {
+        status.text = "Синхронизация…"
+        Thread {
+            val result = runCatching {
+                val text = contentResolver.openInputStream(uri)
+                    ?.bufferedReader()?.use { it.readText() }
+                val local = Catalog.favSyncEntries()
+                val remote = LibrarySync.parse(text)
+                val merged = LibrarySync.merge(local, remote)
+                val applied = Catalog.applySyncState(merged)
+                val writeError = runCatching {
+                    contentResolver.openOutputStream(uri, "wt")
+                        ?.bufferedWriter()?.use { it.write(LibrarySync.build(merged)) }
+                        ?: error("поток не открылся")
+                }.exceptionOrNull()
+                Triple(merged.size, applied, writeError)
+            }
+            runOnUiThread {
+                result.fold(
+                    onSuccess = { (total, applied, writeError) ->
+                        refreshList()
+                        status.text = if (writeError == null) {
+                            "Синхронизация: $total треков, применено $applied"
+                        } else {
+                            "Синхронизация: прочитано $total, применено $applied " +
+                                "(запись недоступна: ${writeError.message})"
+                        }
+                    },
+                    onFailure = { e -> status.text = "Ошибка синхронизации: ${e.message}" },
+                )
+            }
+        }.start()
+    }
+
     @Deprecated("старый API выбора файла")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_SYNC && resultCode == RESULT_OK) {
+            data?.data?.let { syncLibrary(it) }
+            return
+        }
         if (requestCode != REQ_PICK_IPTV || resultCode != RESULT_OK) return
         val uri: Uri = data?.data ?: return
         val nameEdit = EditText(this)
@@ -1937,5 +2014,6 @@ class MainActivity : Activity() {
         const val REQ_PICK_IPTV = 42
         const val REQ_LOCAL = 43
         const val REQ_VIDEO = 44
+        const val REQ_SYNC = 45
     }
 }

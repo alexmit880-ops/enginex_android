@@ -23,9 +23,12 @@
             android:textStyle="bold" />
 
         <TextView
+            android:id="@+id/btn_profile"
             android:layout_width="36dp"
             android:layout_height="36dp"
             android:background="@drawable/bg_avatar"
+            android:clickable="true"
+            android:focusable="true"
             android:gravity="center"
             android:text="E"
             android:textColor="#ffffff"

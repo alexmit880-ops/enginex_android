@@ -90,7 +90,7 @@ adb shell am instrument -w com.subq.enginex.test/androidx.test.runner.AndroidJUn
 
 - `MediaKeepAliveServiceSdkTest`: SDK 26 (startForeground без типа), 29 и 34 (с типом mediaPlayback) — обе ветки выполняются.
 - `MainActivitySdkTest`: создание MainActivity на SDK 26 и 30 без краша (установка слушателя инсетов); фактическая раздача инсетов в Robolectric не эмулируется.
-- Эмулятор `emulator-5554` = API 34 (Android 14). Образы API 26/28/29/33 локально не установлены.
+- Эмуляторы: `engx_api26` (API 26, minSdk), `engx` (API 34), `engx_api36` (API 36, targetSdk), `engx_auto` (Automotive 34-ext9) — образы установлены 17.12.2026, см. «Матрица API» ниже.
 - `DubPrefTest`: таблица случаев выбора русской дорожки (`ru/rus/Russian/ru-RU/und/unknown/zxx`, бейдж, дубляж > многоголосый > одноголосый, штраф AD/комментариев, память по серии, каналы/кодек/default как tie-break).
 
 ## Ручные пункты, ждут подключения телефона
@@ -105,4 +105,17 @@ adb shell am instrument -w com.subq.enginex.test/androidx.test.runner.AndroidJUn
 - [ ] Android Auto в машине / DHU: медиа-карточка, отключение наушников.
 - [ ] Bluetooth: AVRCP-метаданные и управление.
 - [ ] Читаемость вкладок: сейчас подписи 7sp; 12sp требуют прокручиваемой панели вкладок.
+
+## Матрица API (эмуляторы, 17.12.2026, v102)
+
+Критерий: boot → `install -r -g` → запуск MainActivity → процесс жив через 8 с, в logcat нет FATAL EXCEPTION. Раннер headless (swiftshader), скрипт `api_matrix.ps1` во временной папке (не в репозитории).
+
+| Образ | AVD | install | запуск | FATAL в logcat |
+| --- | --- | --- | --- | --- |
+| API 26 (minSdk) | engx_api26 | OK | OK, процесс жив | нет |
+| API 34 | engx | OK | OK, процесс жив | нет |
+| API 36 (targetSdk) | engx_api36 | OK | OK, процесс жив | нет |
+| Automotive 34-ext9 | engx_auto | OK | OK, процесс жив | нет |
+
+Полная функциональная проверка на эмуляторах не делалась — только установка, запуск и отсутствие краша при старте на каждой версии.
 

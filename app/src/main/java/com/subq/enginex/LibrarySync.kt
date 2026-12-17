@@ -41,7 +41,22 @@ object LibrarySync {
         val source: String = "",
         val kind: String = "",
         val tags: String = "",
+        // Неизвестные скалярные поля будущих версий формата: сохраняем как есть,
+        // чтобы старая версия приложения их не стирала при перезаписи файла.
+        val extra: Map<String, Any> = emptyMap(),
     )
+
+    private val KNOWN_FIELDS = setOf("state", "ts", "title", "artist", "source", "kind", "tags")
+
+    fun extrasOf(o: JSONObject): Map<String, Any> {
+        val out = LinkedHashMap<String, Any>()
+        for (key in o.keys()) {
+            if (key in KNOWN_FIELDS) continue
+            val value = o.opt(key)
+            if (value is String || value is Number || value is Boolean) out[key] = value
+        }
+        return out
+    }
 
     private fun entryOf(o: JSONObject?): Entry? {
         if (o == null) return null
@@ -55,6 +70,7 @@ object LibrarySync {
             source = o.optString("source"),
             kind = o.optString("kind"),
             tags = o.optString("tags"),
+            extra = extrasOf(o),
         )
     }
 
@@ -76,6 +92,17 @@ object LibrarySync {
         return out
     }
 
+    /** Метку из далёкого будущего (сильно рассинхронизированные часы) поджимаем к сейчас. */
+    private fun clampFutureTs(ts: String): String {
+        val moment = try {
+            LocalDateTime.parse(ts, TS)
+        } catch (e: Exception) {
+            return ts
+        }
+        val now = LocalDateTime.now()
+        return if (moment.isAfter(now.plusDays(1))) now.format(TS) else ts
+    }
+
     /** Слияние: побеждает более свежий ts; при равенстве - локальный. */
     fun merge(
         local: Map<String, Entry>,
@@ -85,8 +112,9 @@ object LibrarySync {
         for (entries in listOf(remote, local)) {
             for ((key, entry) in entries) {
                 if (entry.state !in STATES || key.isEmpty()) continue
+                val clamped = entry.copy(ts = clampFutureTs(entry.ts))
                 val old = merged[key]
-                if (old == null || entry.ts >= old.ts) merged[key] = entry
+                if (old == null || clamped.ts >= old.ts) merged[key] = clamped
             }
         }
         return merged
@@ -97,17 +125,16 @@ object LibrarySync {
         val likes = JSONObject()
         for (key in merged.keys.sorted()) {
             val e = merged.getValue(key)
-            likes.put(
-                key,
-                JSONObject()
-                    .put("state", e.state)
-                    .put("ts", e.ts)
-                    .put("title", e.title)
-                    .put("artist", e.artist)
-                    .put("source", e.source)
-                    .put("kind", e.kind)
-                    .put("tags", e.tags),
-            )
+            val obj = JSONObject()
+                .put("state", e.state)
+                .put("ts", e.ts)
+                .put("title", e.title)
+                .put("artist", e.artist)
+                .put("source", e.source)
+                .put("kind", e.kind)
+                .put("tags", e.tags)
+            for ((extraKey, extraValue) in e.extra) obj.put(extraKey, extraValue)
+            likes.put(key, obj)
         }
         return JSONObject()
             .put("version", VERSION)

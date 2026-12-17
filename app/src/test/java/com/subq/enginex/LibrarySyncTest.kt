@@ -81,4 +81,43 @@ class LibrarySyncTest {
         assertEquals("A", parsed.getValue("youtube:a").title)
         assertEquals("dislike", parsed.getValue("radio:tv:x").state)
     }
+
+    @Test
+    fun parse_preserves_unknown_fields() {
+        val text =
+            """{"version":1,"likes":{"youtube:a":{"state":"like","ts":"2026-01-01T10:00:00","custom":"x","future_num":3}}}"""
+        val parsed = LibrarySync.parse(text)
+        val entry = parsed.getValue("youtube:a")
+        assertEquals("x", entry.extra["custom"])
+        assertEquals(3, (entry.extra["future_num"] as Number).toInt())
+        val reparsed = LibrarySync.parse(LibrarySync.build(parsed, "2026-01-02T10:00:00"))
+        assertEquals("x", reparsed.getValue("youtube:a").extra["custom"])
+    }
+
+    @Test
+    fun merge_clamps_far_future_ts() {
+        val local = mapOf("youtube:a" to entry("like", "2000-01-01T00:00:00"))
+        val remote = mapOf("youtube:a" to entry("dislike", "2999-01-01T00:00:00"))
+        val merged = LibrarySync.merge(local, remote)
+        assertEquals("dislike", merged.getValue("youtube:a").state)
+        assertTrue(!merged.getValue("youtube:a").ts.startsWith("2999"))
+    }
+
+    @Test
+    fun merge_tombstone_dislike() {
+        val local = mapOf("youtube:a" to entry("dislike", "2026-01-01T10:00:00"))
+        val remote = mapOf("youtube:a" to entry("none", "2026-01-02T10:00:00"))
+        assertEquals("none", LibrarySync.merge(local, remote).getValue("youtube:a").state)
+    }
+
+    @Test
+    fun contract_sample_parses() {
+        val text = javaClass.getResourceAsStream("/contracts/enginex_library.sample.json")
+            ?.bufferedReader()?.use { it.readText() }
+        assertTrue(text != null)
+        val parsed = LibrarySync.parse(text)
+        assertEquals("like", parsed.getValue("youtube:contract001").state)
+        assertEquals("dislike", parsed.getValue("youtube:contract002").state)
+        assertEquals("none", parsed.getValue("youtube:contract003").state)
+    }
 }

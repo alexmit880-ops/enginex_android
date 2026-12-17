@@ -994,6 +994,7 @@ object Catalog {
                 source = o.optString("source"),
                 kind = o.optString("kind"),
                 tags = o.optString("tags"),
+                extra = LibrarySync.extrasOf(o),
             )
         }
         for (fav in favorites()) {
@@ -1005,6 +1006,7 @@ object Catalog {
                 title = fav.title,
                 artist = fav.subtitle,
                 source = old?.source ?: key.substringBefore(":"),
+                extra = old?.extra ?: emptyMap(),
             )
         }
         return out
@@ -1031,7 +1033,7 @@ object Catalog {
                     applied++
                 }
             }
-            map[id] = JSONObject()
+            val syncObj = JSONObject()
                 .put("state", entry.state)
                 .put("ts", entry.ts)
                 .put("title", entry.title)
@@ -1039,6 +1041,8 @@ object Catalog {
                 .put("source", entry.source)
                 .put("kind", entry.kind)
                 .put("tags", entry.tags)
+            for ((extraKey, extraValue) in entry.extra) syncObj.put(extraKey, extraValue)
+            map[id] = syncObj
         }
         val arr = JSONArray()
         for (f in favs) {

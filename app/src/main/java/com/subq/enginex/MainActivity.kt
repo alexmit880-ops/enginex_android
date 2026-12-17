@@ -154,6 +154,41 @@ class MainActivity : Activity() {
     private var origPlayerLp: ViewGroup.LayoutParams? = null
     private var localPlayer: ExoPlayer? = null
 
+    // ---------------- автосинхронизация избранного ----------------
+
+    private var syncRunning = false
+
+    private fun syncPrefs() = getSharedPreferences("sync_prefs", MODE_PRIVATE)
+
+    private fun storedSyncUri(): Uri? =
+        syncPrefs().getString("sync_uri", null)?.let { Uri.parse(it) }
+
+    private fun rememberSyncUri(uri: Uri) {
+        // persistable grant нужен, чтобы автосинхронизация работала без пикера каждый раз
+        runCatching {
+            contentResolver.takePersistableUriPermission(
+                uri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+            )
+        }
+        syncPrefs().edit().putString("sync_uri", uri.toString()).apply()
+    }
+
+    private fun forgetSyncUri() {
+        syncPrefs().edit().remove("sync_uri").apply()
+    }
+
+    /** Автосинхронизация: при старте/возврате в приложение и после лайков (троттлинг 60 c). */
+    private fun maybeAutoSync(force: Boolean = false) {
+        runOnUiThread {
+            if (syncRunning) return@runOnUiThread
+            val uri = storedSyncUri() ?: return@runOnUiThread
+            val last = syncPrefs().getLong("sync_last_ms", 0L)
+            if (!force && System.currentTimeMillis() - last < 60_000L) return@runOnUiThread
+            syncLibrary(uri, auto = true)
+        }
+    }
+
     private val palette = listOf(
         "#f43f5e", "#7c4dff", "#0091ea", "#00bfa5", "#ff9100", "#e040fb", "#304ffe",
     )
@@ -161,6 +196,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Catalog.init(this)
+        Catalog.onFavoriteToggled = { maybeAutoSync(force = true) }
         setContentView(R.layout.activity_main)
 
         val root = findViewById<View>(R.id.root_layout)
@@ -1475,11 +1511,20 @@ class MainActivity : Activity() {
 
     private fun showProfileMenu(anchor: View) {
         val popup = android.widget.PopupMenu(this, anchor)
-        popup.menu.add(0, 1, 0, "Синхронизация OneDrive")
-        popup.menu.add(0, 2, 1, "О приложении")
+        val hasStored = storedSyncUri() != null
+        popup.menu.add(
+            0, 1, 0,
+            if (hasStored) "Синхронизация OneDrive (авто)" else "Синхронизация OneDrive",
+        )
+        if (hasStored) popup.menu.add(0, 3, 1, "Отключить автосинхронизацию")
+        popup.menu.add(0, 2, 2, "О приложении")
         popup.setOnMenuItemClickListener { item ->
             when (item.itemId) {
                 1 -> pickSyncFile()
+                3 -> {
+                    forgetSyncUri()
+                    status.text = "Автосинхронизация отключена"
+                }
                 2 -> AlertDialog.Builder(this)
                     .setTitle("EngineX Radio")
                     .setMessage(
@@ -1509,8 +1554,10 @@ class MainActivity : Activity() {
     }
 
     /** Слияние избранного с общим файлом в OneDrive и запись обратно. */
-    private fun syncLibrary(uri: Uri) {
-        status.text = "Синхронизация…"
+    private fun syncLibrary(uri: Uri, auto: Boolean = false) {
+        if (syncRunning) return
+        syncRunning = true
+        if (!auto) status.text = "Синхронизация…"
         Thread {
             val result = runCatching {
                 val text = contentResolver.openInputStream(uri)
@@ -1527,17 +1574,30 @@ class MainActivity : Activity() {
                 Triple(merged.size, applied, writeError)
             }
             runOnUiThread {
+                syncRunning = false
                 result.fold(
                     onSuccess = { (total, applied, writeError) ->
+                        syncPrefs().edit()
+                            .putLong("sync_last_ms", System.currentTimeMillis()).apply()
                         refreshList()
-                        status.text = if (writeError == null) {
-                            "Синхронизация: $total треков, применено $applied"
-                        } else {
-                            "Синхронизация: прочитано $total, применено $applied " +
-                                "(запись недоступна: ${writeError.message})"
+                        if (!auto || applied > 0) {
+                            status.text = if (writeError == null) {
+                                "Синхронизация: $total треков, применено $applied"
+                            } else {
+                                "Синхронизация: прочитано $total, применено $applied " +
+                                    "(запись недоступна: ${writeError.message})"
+                            }
                         }
                     },
-                    onFailure = { e -> status.text = "Ошибка синхронизации: ${e.message}" },
+                    onFailure = { e ->
+                        if (auto && (e is SecurityException || e is java.io.FileNotFoundException)) {
+                            forgetSyncUri()
+                            status.text =
+                                "Автосинхронизация: доступ к файлу потерян, выберите его снова в меню профиля (E)"
+                        } else if (!auto) {
+                            status.text = "Ошибка синхронизации: ${e.message}"
+                        }
+                    },
                 )
             }
         }.start()
@@ -1547,7 +1607,10 @@ class MainActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == REQ_SYNC && resultCode == RESULT_OK) {
-            data?.data?.let { syncLibrary(it) }
+            data?.data?.let {
+                rememberSyncUri(it)
+                syncLibrary(it)
+            }
             return
         }
         if (requestCode != REQ_PICK_IPTV || resultCode != RESULT_OK) return
@@ -1991,6 +2054,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        maybeAutoSync()
         if (controller?.playbackState == androidx.media3.common.Player.STATE_IDLE &&
             tvNow.text != "Ничего не играет"
         ) {

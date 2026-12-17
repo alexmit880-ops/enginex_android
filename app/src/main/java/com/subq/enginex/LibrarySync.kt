@@ -22,6 +22,17 @@ object LibrarySync {
     /** Текущая метка времени в формате десктопа (Python isoformat, секунды). */
     fun now(): String = LocalDateTime.now().format(TS)
 
+    /**
+     * Телефонный id YouTube-станции («yt:<videoid>») → ключ десктопа
+     * («youtube:<videoid>»). Остальные id не трогаем.
+     */
+    fun toSyncKey(id: String): String =
+        if (id.startsWith("yt:")) "youtube:" + id.removePrefix("yt:") else id
+
+    /** Ключ десктопа → телефонный id станции (обратное к [toSyncKey]). */
+    fun toFavId(key: String): String =
+        if (key.startsWith("youtube:")) "yt:" + key.removePrefix("youtube:") else key
+
     data class Entry(
         val state: String,
         val ts: String,

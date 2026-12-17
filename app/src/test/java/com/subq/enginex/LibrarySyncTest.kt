@@ -57,6 +57,20 @@ class LibrarySyncTest {
     }
 
     @Test
+    fun id_translation_youtube_prefix() {
+        assertEquals("youtube:abc123", LibrarySync.toSyncKey("yt:abc123"))
+        assertEquals("yt:abc123", LibrarySync.toFavId("youtube:abc123"))
+        // круг в обе стороны
+        assertEquals("yt:abc123", LibrarySync.toFavId(LibrarySync.toSyncKey("yt:abc123")))
+        assertEquals("youtube:abc123", LibrarySync.toSyncKey(LibrarySync.toFavId("youtube:abc123")))
+        // прочие id не трогаем
+        assertEquals("radio:tv:x", LibrarySync.toSyncKey("radio:tv:x"))
+        assertEquals("radio:tv:x", LibrarySync.toFavId("radio:tv:x"))
+        assertEquals("rutube:7", LibrarySync.toSyncKey("rutube:7"))
+        assertEquals("soundcloud:42", LibrarySync.toFavId("soundcloud:42"))
+    }
+
+    @Test
     fun build_and_parse_roundtrip() {
         val merged = linkedMapOf(
             "youtube:a" to entry("like", "2026-01-01T10:00:00", title = "A"),

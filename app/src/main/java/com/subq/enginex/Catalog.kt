@@ -921,12 +921,17 @@ object Catalog {
     /** Сервис ставит колбэк notifyChildrenChanged, чтобы голова видела новое дерево. */
     @Volatile var onFavoritesChanged: (() -> Unit)? = null
 
+    /** Только пользовательские переключения (не applySyncState) — для автосинхронизации. */
+    @Volatile var onFavoriteToggled: (() -> Unit)? = null
+
     fun toggleFavorite(st: Station): Boolean {
         val favs = favorites().toMutableList()
-        val existing = favs.firstOrNull { it.id == st.id }
+        // Совместимость форматов: телефонный «yt:..» и десктопный «youtube:..»
+        val altId = if (st.id.startsWith("yt:")) LibrarySync.toSyncKey(st.id) else LibrarySync.toFavId(st.id)
+        val existing = favs.firstOrNull { it.id == st.id || it.id == altId }
         val nowFav: Boolean
         if (existing != null) {
-            favs.removeAll { it.id == st.id }
+            favs.removeAll { it.id == st.id || it.id == altId }
             nowFav = false
         } else {
             favs.add(Fav(st.id, st.title, st.subtitle, st.artworkUrl))
@@ -937,7 +942,7 @@ object Catalog {
             arr.put(JSONObject().put("id", f.id).put("title", f.title).put("subtitle", f.subtitle).put("artwork", f.artwork ?: ""))
         }
         val sync = favSyncMap()
-        sync[st.id] = JSONObject()
+        sync[LibrarySync.toSyncKey(st.id)] = JSONObject()
             .put("state", if (nowFav) "like" else "none")
             .put("ts", LibrarySync.now())
             .put("title", st.title)
@@ -948,6 +953,7 @@ object Catalog {
             .putString(FAV_SYNC_KEY, syncObject(sync).toString())
             .apply()
         onFavoritesChanged?.invoke()
+        onFavoriteToggled?.invoke()
         return nowFav
     }
 
@@ -980,7 +986,7 @@ object Catalog {
         for ((id, o) in map) {
             val state = o.optString("state")
             if (state !in LibrarySync.STATES) continue
-            out[id] = LibrarySync.Entry(
+            out[LibrarySync.toSyncKey(id)] = LibrarySync.Entry(
                 state = state,
                 ts = o.optString("ts"),
                 title = o.optString("title"),
@@ -991,13 +997,14 @@ object Catalog {
             )
         }
         for (fav in favorites()) {
-            val old = out[fav.id]
-            out[fav.id] = LibrarySync.Entry(
+            val key = LibrarySync.toSyncKey(fav.id)
+            val old = out[key]
+            out[key] = LibrarySync.Entry(
                 state = "like",
                 ts = old?.ts.orEmpty(),
                 title = fav.title,
                 artist = fav.subtitle,
-                source = old?.source ?: fav.id.substringBefore(":"),
+                source = old?.source ?: key.substringBefore(":"),
             )
         }
         return out
@@ -1012,14 +1019,15 @@ object Catalog {
         val favs = favorites().toMutableList()
         val map = favSyncMap()
         for ((id, entry) in merged) {
-            val inFavs = favs.any { it.id == id }
+            val favId = LibrarySync.toFavId(id)
+            val inFavs = favs.any { it.id == favId || it.id == id }
             when (entry.state) {
                 "like" -> if (!inFavs) {
-                    favs.add(Fav(id, entry.title, entry.artist, null))
+                    favs.add(Fav(favId, entry.title, entry.artist, null))
                     applied++
                 }
                 else -> if (inFavs) {
-                    favs.removeAll { it.id == id }
+                    favs.removeAll { it.id == favId || it.id == id }
                     applied++
                 }
             }
@@ -1465,10 +1473,15 @@ object Catalog {
     fun favoriteStations(): List<Station> =
         favorites().mapNotNull { fav ->
             stationById(fav.id)
-                ?: if (isRemoteId(fav.id)) {
-                    Station(fav.id, fav.title, fav.subtitle, "", fav.artwork)
-                } else {
-                    null
+                ?: when {
+                    isRemoteId(fav.id) -> Station(fav.id, fav.title, fav.subtitle, "", fav.artwork)
+                    // избранное, пришедшее с десктопа до перевода id в «yt:..»
+                    fav.id.startsWith("youtube:") ->
+                        Station(LibrarySync.toFavId(fav.id), fav.title, fav.subtitle, "", fav.artwork)
+                    // десктопные ТВ-каналы: URL потока зашит в сам id
+                    fav.id.startsWith("radio:tv:") ->
+                        Station(fav.id, fav.title, fav.subtitle, fav.id.removePrefix("radio:tv:"), fav.artwork)
+                    else -> null
                 }
         }
 

@@ -1,5 +1,6 @@
 package com.subq.enginex
 
+import android.util.Log
 import org.json.JSONObject
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -100,10 +101,54 @@ object LibrarySync {
             return ts
         }
         val now = LocalDateTime.now()
-        return if (moment.isAfter(now.plusDays(1))) now.format(TS) else ts
+        return if (moment.isAfter(now.plusDays(1))) {
+            val clamped = now.format(TS)
+            Log.w("EngineXSync", "clamped future ts $ts -> $clamped")
+            clamped
+        } else {
+            ts
+        }
     }
 
-    /** Слияние: побеждает более свежий ts; при равенстве - локальный. */
+    /** Версия формата в тексте файла (null - не читается или поля нет). */
+    fun fileVersion(text: String?): Int? {
+        if (text.isNullOrBlank()) return null
+        val root = try {
+            JSONObject(text)
+        } catch (e: Exception) {
+            return null
+        }
+        if (!root.has("version") || root.isNull("version")) return null
+        return root.optInt("version", -1).takeIf { it >= 0 }
+    }
+
+    private fun rankOf(e: Entry): Int = when (e.state) {
+        "like" -> 2
+        "dislike" -> 1
+        else -> 0
+    }
+
+    /**
+     * Детерминированный порядок записей (ts, ранг состояния, метаданные):
+     * одинаков на всех устройствах, поэтому при равных метках копии не расходятся.
+     */
+    private fun compareEntries(a: Entry, b: Entry): Int {
+        var c = a.ts.compareTo(b.ts)
+        if (c != 0) return c
+        c = rankOf(a).compareTo(rankOf(b))
+        if (c != 0) return c
+        c = a.title.compareTo(b.title)
+        if (c != 0) return c
+        c = a.artist.compareTo(b.artist)
+        if (c != 0) return c
+        c = a.source.compareTo(b.source)
+        if (c != 0) return c
+        c = a.kind.compareTo(b.kind)
+        if (c != 0) return c
+        return a.tags.compareTo(b.tags)
+    }
+
+    /** Слияние: побеждает более свежий ts; при равенстве - больший ранг записи (детерминированно). */
     fun merge(
         local: Map<String, Entry>,
         remote: Map<String, Entry>,
@@ -114,7 +159,7 @@ object LibrarySync {
                 if (entry.state !in STATES || key.isEmpty()) continue
                 val clamped = entry.copy(ts = clampFutureTs(entry.ts))
                 val old = merged[key]
-                if (old == null || clamped.ts >= old.ts) merged[key] = clamped
+                if (old == null || compareEntries(clamped, old) >= 0) merged[key] = clamped
             }
         }
         return merged

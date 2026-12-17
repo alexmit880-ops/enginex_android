@@ -1516,11 +1516,14 @@ class MainActivity : Activity() {
             0, 1, 0,
             if (hasStored) "Синхронизация OneDrive (авто)" else "Синхронизация OneDrive",
         )
-        if (hasStored) popup.menu.add(0, 3, 1, "Отключить автосинхронизацию")
-        popup.menu.add(0, 2, 2, "О приложении")
+        var nextOrder = 1
+        if (hasStored) popup.menu.add(0, 3, nextOrder++, "Отключить автосинхронизацию")
+        popup.menu.add(0, 4, nextOrder++, "Состояние источников YouTube")
+        popup.menu.add(0, 2, nextOrder, "О приложении")
         popup.setOnMenuItemClickListener { item ->
             when (item.itemId) {
                 1 -> pickSyncFile()
+                4 -> showSourcesStatus()
                 3 -> {
                     forgetSyncUri()
                     status.text = "Автосинхронизация отключена"
@@ -1538,6 +1541,30 @@ class MainActivity : Activity() {
             true
         }
         popup.show()
+    }
+
+    private fun showSourcesStatus() {
+        status.text = "Проверяю источники…"
+        Catalog.checkInvidiousHostsAsync {
+            runOnUiThread {
+                val lines = Catalog.invidiousStatus().joinToString("\n") { st ->
+                    val mark = if (st.current) " ← сейчас" else ""
+                    val state = when (st.ok) {
+                        true -> "OK · ${st.latencyMs} мс"
+                        false -> "недоступен"
+                        null -> "не проверялся"
+                    }
+                    "$state · ${st.host}$mark"
+                }
+                AlertDialog.Builder(this)
+                    .setTitle("Источники YouTube (Invidious)")
+                    .setMessage(if (lines.isEmpty()) "Список инстансов пуст" else lines)
+                    .setPositiveButton("Проверить снова") { _, _ -> showSourcesStatus() }
+                    .setNegativeButton("Закрыть", null)
+                    .show()
+                status.text = "Источники проверены"
+            }
+        }
     }
 
     private fun pickSyncFile() {
@@ -1562,6 +1589,11 @@ class MainActivity : Activity() {
             val result = runCatching {
                 val text = contentResolver.openInputStream(uri)
                     ?.bufferedReader()?.use { it.readText() }
+                // Файл будущей версии формата не перезаписываем: только сообщение.
+                val fileVersion = LibrarySync.fileVersion(text)
+                require(fileVersion == null || fileVersion <= LibrarySync.VERSION) {
+                    "Файл синхронизации версии $fileVersion: обновите приложение"
+                }
                 val local = Catalog.favSyncEntries()
                 val remote = LibrarySync.parse(text)
                 val merged = LibrarySync.merge(local, remote)

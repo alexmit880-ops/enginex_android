@@ -50,10 +50,21 @@ class LibrarySyncTest {
     }
 
     @Test
-    fun merge_local_wins_ties() {
-        val local = mapOf("youtube:a" to entry("like", "2026-01-01T10:00:00"))
-        val remote = mapOf("youtube:a" to entry("none", "2026-01-01T10:00:00"))
-        assertEquals("like", LibrarySync.merge(local, remote).getValue("youtube:a").state)
+    fun merge_tie_break_deterministic() {
+        // равные метки: решает ранг (like > dislike > none), одинаково с обеих сторон
+        val like = mapOf("youtube:a" to entry("like", "2026-01-01T10:00:00"))
+        val none = mapOf("youtube:a" to entry("none", "2026-01-01T10:00:00"))
+        assertEquals("like", LibrarySync.merge(like, none).getValue("youtube:a").state)
+        assertEquals("like", LibrarySync.merge(none, like).getValue("youtube:a").state)
+    }
+
+    @Test
+    fun file_version_parsing() {
+        assertEquals(1, LibrarySync.fileVersion("""{"version":1,"likes":{}}"""))
+        assertEquals(2, LibrarySync.fileVersion("""{"version":2,"likes":{}}"""))
+        assertEquals(null, LibrarySync.fileVersion("{}"))
+        assertEquals(null, LibrarySync.fileVersion("{broken"))
+        assertEquals(null, LibrarySync.fileVersion(null))
     }
 
     @Test

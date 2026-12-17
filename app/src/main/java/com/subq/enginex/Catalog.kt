@@ -1502,42 +1502,51 @@ object Catalog {
     @Volatile
     private var invidiousGood: String? = null
 
+    private val invHostsRefreshing = java.util.concurrent.atomic.AtomicBoolean(false)
+
     private fun invidiousHosts(): List<String> {
         if (invidiousGood == null) {
             invidiousGood = prefs.getString("inv_host", null)
         }
-        val good = invidiousGood
-        val base = if (good != null) listOf(good) + invidiousCandidates.filter { it != good } else invidiousCandidates
-        val cached = prefs.getString("inv_hosts_json", null)
-        val discovered: List<String> = if (cached != null) {
-            try {
-                val arr = JSONArray(cached)
-                (0 until arr.length()).map { arr.optString(it) }.filter { it.isNotEmpty() }
-            } catch (e: Exception) {
-                emptyList()
-            }
-        } else {
-            discoverHosts()
+        val cachedHosts: List<String> = try {
+            val arr = JSONArray(prefs.getString("inv_hosts_json", null) ?: "[]")
+            (0 until arr.length()).map { arr.optString(it) }.filter { it.isNotEmpty() }
+        } catch (e: Exception) {
+            emptyList()
         }
-        return (base + discovered.filter { it !in base }).distinct()
+        val cachedAt = prefs.getLong("inv_hosts_at", 0L)
+        val stale = cachedHosts.isEmpty() || System.currentTimeMillis() - cachedAt > 24L * 60 * 60 * 1000
+        val discovered: List<String> = when {
+            cachedHosts.isNotEmpty() && !stale -> cachedHosts
+            cachedHosts.isNotEmpty() -> {
+                refreshInvidiousHostsAsync()
+                cachedHosts
+            }
+            else -> discoverHosts()
+        }
+        return InvidiousHosts.mergeHosts(invidiousGood, invidiousCandidates, discovered)
+    }
+
+    private fun refreshInvidiousHostsAsync() {
+        if (!invHostsRefreshing.compareAndSet(false, true)) return
+        Thread {
+            try {
+                discoverHosts()
+            } finally {
+                invHostsRefreshing.set(false)
+            }
+        }.start()
     }
 
     private fun discoverHosts(): List<String> {
         return try {
             val text = httpGet("https://api.invidious.io/instances.json", 12_000)
-            val arr = JSONArray(text)
-            val out = mutableListOf<String>()
-            for (i in 0 until arr.length()) {
-                val entry = arr.optJSONArray(i) ?: continue
-                val domain = entry.optString(0)
-                val meta = entry.optJSONObject(1) ?: continue
-                if (domain.isEmpty()) continue
-                if (meta.optString("type", "https") != "https") continue
-                if (meta.has("api") && !meta.optBoolean("api", true)) continue
-                out.add("https://$domain")
-            }
+            val out = InvidiousHosts.parseInstances(text)
             if (out.isNotEmpty()) {
-                prefs.edit().putString("inv_hosts_json", JSONArray(out).toString()).apply()
+                prefs.edit()
+                    .putString("inv_hosts_json", JSONArray(out).toString())
+                    .putLong("inv_hosts_at", System.currentTimeMillis())
+                    .apply()
             }
             out
         } catch (e: Exception) {
@@ -1553,6 +1562,61 @@ object Catalog {
     /** Негативный кеш: недавно упавшие хосты пропускаем, чтобы не ждать все таймауты подряд. */
     private val invidiousFailedAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
+    /** Состояние одного инстанса для экрана диагностики источников. */
+    data class InvHostStatus(
+        val host: String,
+        val current: Boolean,
+        val ok: Boolean?,
+        val latencyMs: Long,
+        val checkedAt: Long,
+    )
+
+    private val invidiousHealth = java.util.concurrent.ConcurrentHashMap<String, InvHostStatus>()
+
+    private fun recordInvHealth(host: String, ok: Boolean, startedAt: Long) {
+        val now = System.currentTimeMillis()
+        invidiousHealth[host] = InvHostStatus(host, host == invidiousGood, ok, now - startedAt, now)
+    }
+
+    /** Текущий рабочий хост (или null, если ещё не выбран успешный). */
+    fun invidiousGoodHost(): String? {
+        if (invidiousGood == null) invidiousGood = prefs.getString("inv_host", null)
+        return invidiousGood
+    }
+
+    /** Состояние известных инстансов: текущий хост помечен, остальные - по последним проверкам. */
+    fun invidiousStatus(): List<InvHostStatus> {
+        val good = invidiousGoodHost()
+        return invidiousHosts().take(12).map { host ->
+            invidiousHealth[host] ?: InvHostStatus(host, host == good, null, -1L, 0L)
+        }
+    }
+
+    /** Фоновая проверка доступности первых инстансов; onDone вызывается в фоновом потоке. */
+    fun checkInvidiousHostsAsync(onDone: () -> Unit) {
+        Thread {
+            var promoted: String? = null
+            for (host in invidiousHosts().take(8)) {
+                val startedAt = System.currentTimeMillis()
+                val ok = try {
+                    httpGet("$host/api/v1/stats", 4_000).isNotEmpty()
+                } catch (e: Exception) {
+                    false
+                }
+                recordInvHealth(host, ok, startedAt)
+                if (ok) {
+                    invidiousFailedAt.remove(host)
+                    if (promoted == null) promoted = host
+                }
+            }
+            if (promoted != null && invidiousGood == null) {
+                invidiousGood = promoted
+                prefs.edit().putString("inv_host", promoted).apply()
+            }
+            onDone()
+        }.start()
+    }
+
     private fun invidiousGetText(path: String, query: String = ""): String? {
         val now = System.currentTimeMillis()
         val allHosts = invidiousHosts()
@@ -1561,6 +1625,7 @@ object Catalog {
             now - failedAt > 60_000L
         }.ifEmpty { allHosts }.take(5)
         for (host in hosts) {
+            val startedAt = System.currentTimeMillis()
             try {
                 val url = if (query.isEmpty()) "$host/api/v1/$path" else "$host/api/v1/$path?$query"
                 val text = httpGet(url, 10_000)
@@ -1587,6 +1652,7 @@ object Catalog {
                 }
                 if (!usable) {
                     invidiousFailedAt[host] = System.currentTimeMillis()
+                    recordInvHealth(host, false, startedAt)
                     android.util.Log.e(
                         "EngineXInv",
                         "host $host bad payload len=${text.length}: ${trimmed.take(120)}",
@@ -1595,12 +1661,14 @@ object Catalog {
                 }
                 invidiousFailedAt.remove(host)
                 invidiousGood = host
+                recordInvHealth(host, true, startedAt)
                 invidiousLastHostTl.set(host)
                 prefs.edit().putString("inv_host", host).apply()
                 android.util.Log.e("EngineXInv", "ok host=$host path=$path len=${text.length}")
                 return text
             } catch (e: Exception) {
                 invidiousFailedAt[host] = System.currentTimeMillis()
+                recordInvHealth(host, false, startedAt)
                 android.util.Log.e("EngineXInv", "host $host failed: ${e.message}")
                 continue
             }

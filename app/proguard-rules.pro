@@ -64,3 +64,16 @@
 -keep class com.subq.enginex.NowPlayingCarScreen { *; }
 -keep class * extends androidx.car.app.Session { public <init>(); }
 -keep class * extends androidx.car.app.Screen { *; }
+
+# Old Android Auto SDK: CarActivityHostImpl instantiates EngineXVideoCarActivity
+# by reflection (Class.getConstructor) — it is NOT in the manifest, so R8 does not
+# keep it by default: crash "Exception while instantiating class e.aeq /
+# NoSuchMethodException <init>" on video launch in AA/DHU (v120).
+-keep class com.subq.enginex.EngineXVideoCarActivity { *; }
+-keep class * extends com.google.android.apps.auto.sdk.CarActivity { *; }
+
+# WebView JS bridge (NavBridge on the browser start page) resolves by method name.
+-keepattributes JavascriptInterface
+-keepclassmembers class * {
+    @android.webkit.JavascriptInterface <methods>;
+}

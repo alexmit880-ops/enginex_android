@@ -143,8 +143,11 @@ file:// URI на HyperOS не резолвится — нужен content:// и�
 originating: shell вместо kinginstaller). Все три AA-сервиса регистрируются,
 приложение запускается, данные переживают переустановку, force-stop→relaunch чистый,
 юнит-тесты зелёные (нужен JDK 21+: с JAVA_HOME=Android Studio JBR).
-DHU-сервер (5277) на текущем Gearhead из shell не стартует (CarStartupServiceImpl не exported) —
-финальная проверка видимости только в реальной машине.
+DHU-сервер (5277): из shell не стартует (DeveloperHeadUnitNetworkService не exported,
+GearheadCarStartupService заблокирован background-стартом). Рабочий путь: Настройки Android Auto →
+⋮ → Настройки разработчика → «Start head unit server» (руками на телефоне; shell-input HyperOS
+блокирует) → `*:5277 LISTEN` → `adb forward tcp:5277 tcp:5277` → desktop-head-unit.exe (TLS ok).
+Финальная проверка видимости — всё равно только в реальной машине (DHU фильтр установщика не применяет).
 
 Отдельная иконка видео-сервисов и ярлыка «EngineX Видео» (тёмная киноплёнка с перфорацией,
 `ic_video_service`); у Radio остался красный треугольник (v104, на Poco установлено той же

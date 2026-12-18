@@ -1520,6 +1520,16 @@ class EngineXVideoCarActivity : CarActivity() {
             showProPaywall()
             return
         }
+        if (!Pro.videoWarningSeen(this)) {
+            // Первое предупреждение: видео в машине — экспериментальная
+            // функция только для стоянки/пассажира; повторный тап продолжает.
+            Pro.markVideoWarningSeen(this)
+            statusView.text = "Экспериментально: видео в машине — только на стоянке " +
+                "и для пассажира. Не смотрите за рулём в движении. " +
+                "Нажмите ещё раз, чтобы продолжить."
+            showControls()
+            return
+        }
         val token = ++playToken
         index = pos.coerceIn(0, items.size - 1)
         val st = items[index]

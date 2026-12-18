@@ -22,7 +22,7 @@ Download the APK from [Releases](https://github.com/alexmit880-ops/enginex_andro
 
 | | Full | Store |
 | --- | --- | --- |
-| YouTube / NewPipeExtractor | Yes | No |
+| YouTube via NewPipeExtractor | Yes | No — YouTube via Invidious mirrors instead |
 | Source code | Open, GPL-3.0 | Closed source |
 | Android Auto video, IPTV, equalizer | via EngineX Pro license | via EngineX Pro license |
 
@@ -44,7 +44,7 @@ Download the APK from [Releases](https://github.com/alexmit880-ops/enginex_andro
 - **Android Auto**: full browse/search experience in the car — categories, stations, voice search and a now-playing screen
 - **Background playback** with media controls, mini-player and lock-screen/notification controls
 - **Preferred dubbing/track** selection for streams with several audio tracks
-- **EngineX Pro** (one-time license): video on the car display via Android Auto, your own **IPTV playlists (M3U)**, and an **audio equalizer** with presets
+- **EngineX Pro** (one-time license): experimental video on the car display via Android Auto (**parked vehicle / passenger only**), your own **IPTV playlists (M3U)**, and an **audio equalizer** with presets
 
 > **Warning**
 > EngineX (Full build) relies on unofficial public APIs of streaming services. Playback errors can happen when a source changes its format — this is external and usually fixed quickly. Please report issues you find.
@@ -66,9 +66,11 @@ EngineX is free: radio, online sources, local media and books work out of the bo
 
 **EngineX Pro** is a one-time lifetime upgrade — **499 ₽, forever, no subscription**:
 
-- 🚗 **Video in Android Auto** — watch video on your car's display
+- 🚗 **Video in Android Auto** (experimental) — watch video on your car's display **while parked** (passenger use; never watch while driving — the app shows a warning before the first playback)
 - 📺 **IPTV playlists** — load your own M3U playlists, channels grouped by category
 - 🎛 **Audio equalizer** — built-in presets for a richer sound
+
+> ⚠️ In-car video is experimental and intended for a parked vehicle and passengers only. You are responsible for complying with local traffic laws.
 
 Buy it on [Boosty](https://boosty.to/enginex/posts/6a714b37-899b-4051-9745-3082f2a9e172) (one-time payment). After payment you receive a personal activation key by email — open EngineX → Profile → **EngineX Pro** → paste the key. The license is verified offline in native code and never expires.
 
@@ -107,7 +109,7 @@ EngineX does not host, upload or distribute any audio, video or other media. All
 
 ### 2. User responsibility
 
-The software is provided “AS IS”, without warranty of any kind. Users are solely responsible for ensuring their use complies with the laws of their country and the Terms of Service of the platforms they access. The developers do not encourage or condone piracy.
+The software is provided “AS IS”, without warranty of any kind. Users are solely responsible for ensuring their use complies with the laws of their country and the Terms of Service of the platforms they access. In-car video playback is intended for a parked vehicle and passengers only — never use any video feature while driving. The developers do not encourage or condone piracy.
 
 ### 3. Trademarks
 

@@ -70,6 +70,16 @@ object Pro {
         Log.i(TAG, "Pro deactivated")
     }
 
+    private const val PREFS_KEY_VIDEO_WARN = "aa_video_warned"
+
+    /** Видел ли пользователь первое предупреждение о видео в машине. */
+    fun videoWarningSeen(context: Context): Boolean =
+        prefs(context).getBoolean(PREFS_KEY_VIDEO_WARN, false)
+
+    fun markVideoWarningSeen(context: Context) {
+        prefs(context).edit().putBoolean(PREFS_KEY_VIDEO_WARN, true).apply()
+    }
+
     private fun prefs(context: Context): SharedPreferences =
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 

@@ -270,6 +270,14 @@ class CarVideoActivity : Activity() {
             placeholder.visibility = View.VISIBLE
             return
         }
+        if (!Pro.videoWarningSeen(this)) {
+            Pro.markVideoWarningSeen(this)
+            placeholder.text = "Экспериментально: видео в машине — только на стоянке " +
+                "и для пассажира. Не смотрите за рулём в движении.\n" +
+                "Нажмите ещё раз, чтобы продолжить."
+            placeholder.visibility = View.VISIBLE
+            return
+        }
         index = pos
         titleView()?.text = st.title
         val url = st.streamUrl

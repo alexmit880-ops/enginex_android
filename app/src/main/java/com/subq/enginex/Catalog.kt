@@ -2542,17 +2542,20 @@ object Catalog {
         resolvedAudioCache.remove(videoId)
     }
 
-    /** Пометка хоста Invidious как плохого (403 на медиа): следующий resolve выберет другой. */
+    /** Пометка хоста Invidious как плохого (403 на медиа): следующий resolve выберет другой.
+     *  Принимает домен или полный базовый URL; ключи failedAt/good/prefs — полные URL. */
     fun markInvidiousHostFailed(host: String?) {
         if (host.isNullOrEmpty()) return
-        invidiousFailedAt[host] = System.currentTimeMillis()
-        if (invidiousGood == host) {
+        val key = if (host.contains("://")) host.trimEnd('/') else "https://${host.trimEnd('/')}"
+        invidiousFailedAt[key] = System.currentTimeMillis()
+        if (invidiousGood == key) {
             invidiousGood = null
             // иначе invidiousHosts() перечитает плохой хост из prefs первым
-            if (prefs.getString("inv_host", null) == host) {
+            if (prefs.getString("inv_host", null) == key) {
                 prefs.edit().remove("inv_host").apply()
             }
         }
+        android.util.Log.e("EngineXInv", "host marked failed (403): $key")
     }
 
     /** (одиночный URL или только-видео, аудио для мерджа или null, хост инстанса) */

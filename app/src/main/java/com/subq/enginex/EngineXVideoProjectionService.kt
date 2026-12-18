@@ -208,6 +208,8 @@ class EngineXVideoCarActivity : CarActivity() {
     private var shuffle = false
     private var repeatMode = 0
     private var resIndex = 0
+    private lateinit var eqButton: TextView
+    private lateinit var favButton: TextView
     private lateinit var shuffleButton: TextView
     private lateinit var repeatButton: TextView
     private lateinit var resolutionButton: TextView
@@ -326,6 +328,7 @@ class EngineXVideoCarActivity : CarActivity() {
                 if (mode == Mode.PLAYER) {
                     titleView.text = items[i].title
                     subtitleView.text = items[i].subtitle
+                    updateFavButton()
                     videoCover.visibility = View.VISIBLE
                     artView.visibility = View.VISIBLE
                     artView.load(Catalog.posterUrl(items[i]) ?: android.R.drawable.ic_media_play)
@@ -653,7 +656,7 @@ class EngineXVideoCarActivity : CarActivity() {
         resolutionButton = overlayButton("AUTO", 58, 40, 12f) { cycleResolution() }
         secondaryRow.addView(resolutionButton)
         secondaryRow.addView(overlayButton("⇄", 44, 40, 13f) { switchEngine() })
-        secondaryRow.addView(overlayButton("EQ", 44, 40, 12f) {
+        eqButton = overlayButton("EQ", 64, 40, 12f) {
             if (!Pro.isPro(this)) {
                 statusView.text =
                     "Эквалайзер — в EngineX Pro (${Pro.PRICE_LABEL}, активация на телефоне)"
@@ -662,7 +665,19 @@ class EngineXVideoCarActivity : CarActivity() {
             }
             AudioFx.setPreset(this, AudioFx.next())
             statusView.text = "Звук: ${AudioFx.preset.label}"
-        })
+            updateEqButton()
+        }
+        secondaryRow.addView(eqButton)
+        favButton = overlayButton("♡", 52, 40, 16f) {
+            val st = items.getOrNull(index)
+            if (st != null) {
+                val nowFav = Catalog.toggleFavorite(st)
+                updateFavButton()
+                statusView.text = if (nowFav) "В избранном: ${st.title}" else "Убрано из избранного"
+                showControls()
+            }
+        }
+        secondaryRow.addView(favButton)
         speedButton = overlayButton("1x", 52, 40, 13f) { cycleSpeed() }
         secondaryRow.addView(speedButton)
         sleepButton = overlayButton("⏲", 52, 40, 13f) { cycleSleep() }
@@ -1527,6 +1542,8 @@ class EngineXVideoCarActivity : CarActivity() {
         lastAspectH = 0
         titleView.text = st.title
         subtitleView.text = st.subtitle
+        updateEqButton()
+        updateFavButton()
         applyArtworkBackdrop(null)
         statusView.text = ""
         mode = Mode.PLAYER
@@ -1983,6 +2000,8 @@ class EngineXVideoCarActivity : CarActivity() {
         controlsVisible = true
         handler.removeCallbacks(hideControls)
         if (autoHide) handler.postDelayed(hideControls, 4_000)
+        updateEqButton()
+        updateFavButton()
         handler.removeCallbacks(progressTick)
         handler.post(progressTick)
     }
@@ -2183,6 +2202,24 @@ class EngineXVideoCarActivity : CarActivity() {
             handler.postDelayed(sleepAction, m * 60_000L)
         }
         Log.i(TAG, "sleep timer: $m min")
+    }
+
+    /** Подпись кнопки EQ = текущий пресет (или просто «EQ», когда выключен). */
+    private fun updateEqButton() {
+        if (!::eqButton.isInitialized) return
+        val p = AudioFx.preset
+        eqButton.text = if (p == AudioFx.Preset.OFF) "EQ" else p.label
+        eqButton.setTextColor(
+            if (p == AudioFx.Preset.OFF) Color.WHITE else Color.parseColor("#4DD0E1"),
+        )
+    }
+
+    private fun updateFavButton() {
+        if (!::favButton.isInitialized) return
+        val st = items.getOrNull(index)
+        val fav = st != null && Catalog.isFavorite(st.id)
+        favButton.text = if (fav) "♥" else "♡"
+        favButton.setTextColor(if (fav) Color.parseColor("#FF2D55") else Color.WHITE)
     }
 
     private fun updateModeButtons() {        val on = Color.parseColor("#4DD0E1")

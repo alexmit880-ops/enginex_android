@@ -239,14 +239,17 @@ class NowPlayingActivity : Activity() {
             controller?.stop()
             finish()
         }
-        findViewById<Button>(R.id.btn_np_eq).setOnClickListener {
+        val btnEq = findViewById<Button>(R.id.btn_np_eq)
+        AudioFx.load(this)
+        btnEq.text = if (AudioFx.preset == AudioFx.Preset.OFF) "EQ" else AudioFx.preset.label
+        btnEq.setOnClickListener {
             if (!Pro.isPro(this)) {
                 ProUi.show(this) {}
                 return@setOnClickListener
             }
-            AudioFx.load(this)
             val p = AudioFx.next()
             AudioFx.setPreset(this, p)
+            btnEq.text = if (p == AudioFx.Preset.OFF) "EQ" else p.label
             android.widget.Toast.makeText(
                 this, "Эквалайзер: ${p.label}", android.widget.Toast.LENGTH_SHORT,
             ).show()

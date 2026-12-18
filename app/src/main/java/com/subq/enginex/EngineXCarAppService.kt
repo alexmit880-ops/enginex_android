@@ -343,7 +343,9 @@ class NowPlayingCarScreen(carContext: CarContext, private val station: Station) 
             )
             .addAction(
                 Action.Builder()
-                    .setTitle("EQ")
+                    .setTitle(
+                        if (AudioFx.preset == AudioFx.Preset.OFF) "EQ" else AudioFx.preset.label,
+                    )
                     .setOnClickListener {
                         if (Pro.isPro(carContext)) {
                             AudioFx.setPreset(carContext, AudioFx.next())

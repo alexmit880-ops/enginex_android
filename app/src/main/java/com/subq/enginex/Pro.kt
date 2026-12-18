@@ -31,10 +31,9 @@ object Pro {
     const val PRICE_LABEL = "\$5.99"
 
     /**
-     * Ссылка на оплату Pro (Polar / Lemon Squeezy / Ko-fi shop / Gumroad).
-     * Пока пусто — кнопка «Купить» показывает подсказку, что ссылка не настроена.
+     * Ссылка на оплату EngineX Pro (Polar Checkout Link, ручная выдача ключа).
      */
-    const val CHECKOUT_URL = ""
+    const val CHECKOUT_URL = "https://buy.polar.sh/polar_cl_sMYxub3jZLJ23ZHTCgNp3fJ70PSlelx9gsYAs4KmPlK"
 
     private const val TAG = "ExPro"
     private const val PREFS = "enginex"

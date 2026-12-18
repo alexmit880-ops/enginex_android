@@ -115,6 +115,9 @@ class EngineXVideoCarActivity : CarActivity() {
     private lateinit var floatBack: TextView
     private lateinit var miniWidget: TextView
     private lateinit var titleView: TextView
+    private lateinit var subtitleView: TextView
+    private lateinit var elapsedView: TextView
+    private lateinit var remainingView: TextView
     private lateinit var playButton: TextView
     private lateinit var statusView: TextView
     private lateinit var browserPanel: FrameLayout
@@ -282,6 +285,7 @@ class EngineXVideoCarActivity : CarActivity() {
             if (i >= 0 && i != index) {
                 index = i
                 titleView.text = items[i].title
+                subtitleView.text = items[i].subtitle
                 videoCover.visibility = View.VISIBLE
                 artView.visibility = View.VISIBLE
                 artView.load(Catalog.posterUrl(items[i]) ?: android.R.drawable.ic_media_play)
@@ -342,8 +346,9 @@ class EngineXVideoCarActivity : CarActivity() {
         }
         headerView = TextView(this).apply {
             setTextColor(Color.WHITE)
-            textSize = 18f
-            setPadding(dp(16), dp(12), dp(16), dp(12))
+            textSize = 24f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setPadding(dp(20), dp(18), dp(20), dp(10))
             setBackgroundColor(Color.parseColor("#111318"))
         }
         listView.addHeaderView(headerView, null, false)
@@ -402,13 +407,20 @@ class EngineXVideoCarActivity : CarActivity() {
         }
         playerPanel.addView(videoCover)
 
-        // обложка для аудио: видна, пока не появился видео-кадр
+        // карточка обложки (Apple Music): скруглённая, с тенью, по центру;
+        // видна до первого кадра и для аудио-контента
         artView = ImageView(this).apply {
-            layoutParams = FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
-            )
-            scaleType = ImageView.ScaleType.FIT_CENTER
-            setBackgroundColor(Color.BLACK)
+            val artSize = minOf((resources.displayMetrics.widthPixels * 0.62f).toInt(), dp(300))
+            layoutParams = FrameLayout.LayoutParams(artSize, artSize, Gravity.CENTER)
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            clipToOutline = true
+            outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(v: View, outline: android.graphics.Outline) {
+                    outline.setRoundRect(0, 0, v.width, v.height, dp(18).toFloat())
+                }
+            }
+            elevation = dp(12).toFloat()
+            setBackgroundColor(Color.parseColor("#1B1E24"))
         }
         playerPanel.addView(artView)
 
@@ -453,68 +465,114 @@ class EngineXVideoCarActivity : CarActivity() {
                 rightMargin = dp(8)
             }
         }
+        // Apple Music минимализм: сверху только закрыть / список / свернуть;
+        // заголовок и второстепенные режимы — в нижнем блоке плеера
         topBar.addView(overlayButton("✕") { closeVideo() })
-        titleView = TextView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-            setPadding(dp(8), dp(4), dp(8), dp(4))
-            setTextColor(Color.WHITE)
-            textSize = 15f
-            maxLines = 2
-        }
-        topBar.addView(titleView)
-        shuffleButton = overlayButton("S", 44, 44, 15f) {
-            shuffle = !shuffle
-            updateModeButtons()
-        }
-        topBar.addView(shuffleButton)
-        repeatButton = overlayButton("R", 44, 44, 15f) {
-            repeatMode = (repeatMode + 1) % 3
-            updateModeButtons()
-        }
-        topBar.addView(repeatButton)
-        resolutionButton = overlayButton("AUTO", 60, 44, 13f) { cycleResolution() }
-        topBar.addView(resolutionButton)
-        topBar.addView(overlayButton("⇄", 44, 44, 15f) { switchEngine() })
+        topBar.addView(View(this).apply {
+            layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
+        })
         topBar.addView(overlayButton("☰", 44, 44, 15f) { openCurrentList() })
         topBar.addView(overlayButton("–", 44, 44, 18f) { minimizePlayer() })
-        topBar.addView(overlayButton("EQ", 44, 44, 13f) {
-            AudioFx.setPreset(this, AudioFx.next())
-            statusView.text = "Звук: ${AudioFx.preset.label}"
-        })
         playerPanel.addView(topBar)
 
-        // центр: play/pause посередине, по бокам стрелки треков и перемотки
+        // Apple Music: три крупные кнопки — назад / play (белый круг) / вперёд;
+        // перемотка — ползунком в нижнем блоке
         centerControls = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            layoutParams = FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER
-            )
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(6); bottomMargin = dp(4) }
         }
-        centerControls.addView(overlayButton("⏮", 60, 56) { step(-1) })
-        centerControls.addView(overlayButton("◀◀", 60, 56) { seekBy(-10_000) })
-        playButton = overlayButton("▶", 96, 80, 28f) { toggle() }
+        centerControls.addView(overlayButton("⏮", 64, 56, 20f) { step(-1) })
+        playButton = overlayButton("▶", 80, 80, 30f) { toggle() }
+        playButton.apply {
+            background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(Color.WHITE)
+            }
+            setTextColor(Color.parseColor("#111318"))
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+        }
         centerControls.addView(playButton)
-        centerControls.addView(overlayButton("▶▶", 60, 56) { seekBy(10_000) })
-        centerControls.addView(overlayButton("⏭", 60, 56) { step(1) })
-        playerPanel.addView(centerControls)
+        centerControls.addView(overlayButton("⏭", 64, 56, 20f) { step(1) })
 
-        // низ: полоса перемещения по видео + backspace справа
+        // нижний блок (Apple Music): заголовок, подзаголовок, ползунок со временем,
+        // главные кнопки, тихая строка второстепенных режимов
         bottomBar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+            orientation = LinearLayout.VERTICAL
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM
             ).apply {
-                leftMargin = dp(12)
-                rightMargin = dp(12)
-                bottomMargin = dp(10)
+                leftMargin = dp(20)
+                rightMargin = dp(20)
+                bottomMargin = dp(12)
+                topMargin = dp(28)
             }
+            setPadding(dp(8), dp(20), dp(8), dp(10))
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(Color.TRANSPARENT, Color.parseColor("#B3000000")),
+            )
         }
+        titleView = TextView(this).apply {
+            setTextColor(Color.WHITE)
+            textSize = 22f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            maxLines = 2
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        }
+        bottomBar.addView(titleView)
+        subtitleView = TextView(this).apply {
+            setTextColor(Color.parseColor("#C7CEDA"))
+            textSize = 15f
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(2) }
+        }
+        bottomBar.addView(subtitleView)
+        val timeRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(8) }
+        }
+        elapsedView = TextView(this).apply {
+            text = "0:00"
+            setTextColor(Color.parseColor("#C7CEDA"))
+            textSize = 12f
+            minWidth = dp(44)
+        }
+        timeRow.addView(elapsedView)
         seekBar = SeekBar(this).apply {
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             max = 100
             progress = 0
+            val track = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+                cornerRadius = dp(2).toFloat()
+                setColor(Color.parseColor("#66FFFFFF"))
+            }
+            val prog = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+                cornerRadius = dp(2).toFloat()
+                setColor(Color.WHITE)
+            }
+            val layer = android.graphics.drawable.LayerDrawable(arrayOf(track, prog))
+            layer.setId(0, android.R.id.background)
+            layer.setId(1, android.R.id.progress)
+            progressDrawable = layer
+            thumb = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(Color.WHITE)
+                setSize(dp(14), dp(14))
+            }
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) = Unit
                 override fun onStartTrackingTouch(sb: SeekBar?) {
@@ -526,12 +584,47 @@ class EngineXVideoCarActivity : CarActivity() {
                 }
             })
         }
-        bottomBar.addView(seekBar)
-        speedButton = overlayButton("1x", 56, 48) { cycleSpeed() }
-        bottomBar.addView(speedButton)
-        sleepButton = overlayButton("⏲", 56, 48) { cycleSleep() }
-        bottomBar.addView(sleepButton)
-        bottomBar.addView(overlayButton("⌫", 64, 48) { goBack() })
+        timeRow.addView(seekBar)
+        remainingView = TextView(this).apply {
+            text = "-0:00"
+            setTextColor(Color.parseColor("#C7CEDA"))
+            textSize = 12f
+            gravity = Gravity.END
+            minWidth = dp(44)
+        }
+        timeRow.addView(remainingView)
+        bottomBar.addView(timeRow)
+        bottomBar.addView(centerControls)
+        val secondaryRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(2) }
+        }
+        shuffleButton = overlayButton("S", 44, 40, 13f) {
+            shuffle = !shuffle
+            updateModeButtons()
+        }
+        secondaryRow.addView(shuffleButton)
+        repeatButton = overlayButton("R", 44, 40, 13f) {
+            repeatMode = (repeatMode + 1) % 3
+            updateModeButtons()
+        }
+        secondaryRow.addView(repeatButton)
+        resolutionButton = overlayButton("AUTO", 58, 40, 12f) { cycleResolution() }
+        secondaryRow.addView(resolutionButton)
+        secondaryRow.addView(overlayButton("⇄", 44, 40, 13f) { switchEngine() })
+        secondaryRow.addView(overlayButton("EQ", 44, 40, 12f) {
+            AudioFx.setPreset(this, AudioFx.next())
+            statusView.text = "Звук: ${AudioFx.preset.label}"
+        })
+        speedButton = overlayButton("1x", 52, 40, 13f) { cycleSpeed() }
+        secondaryRow.addView(speedButton)
+        sleepButton = overlayButton("⏲", 52, 40, 13f) { cycleSleep() }
+        secondaryRow.addView(sleepButton)
+        secondaryRow.addView(overlayButton("⌫", 52, 40, 13f) { goBack() })
+        bottomBar.addView(secondaryRow)
         playerPanel.addView(bottomBar)
 
         root.addView(playerPanel)
@@ -1007,8 +1100,8 @@ class EngineXVideoCarActivity : CarActivity() {
             override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
                 val v = super.getView(position, convertView, parent) as TextView
                 v.setTextColor(Color.WHITE)
-                v.textSize = 16f
-                v.setPadding(dp(16), dp(12), dp(16), dp(12))
+                v.textSize = 19f
+                v.setPadding(dp(20), dp(16), dp(20), dp(16))
                 return v
             }
         }
@@ -1023,33 +1116,58 @@ class EngineXVideoCarActivity : CarActivity() {
         listView.adapter = object : ArrayAdapter<Station>(this, 0, rows) {
             override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
                 val row = convertView as? FrameLayout ?: FrameLayout(this@EngineXVideoCarActivity).apply {
-                    setPadding(dp(12), dp(6), dp(12), dp(6))
+                    setPadding(dp(16), dp(8), dp(16), dp(8))
                     addView(
                         ImageView(this@EngineXVideoCarActivity).apply {
                             tag = "art"
-                            layoutParams = FrameLayout.LayoutParams(dp(48), dp(48))
+                            layoutParams = FrameLayout.LayoutParams(dp(56), dp(56))
                             scaleType = ImageView.ScaleType.CENTER_CROP
+                            clipToOutline = true
+                            outlineProvider = object : android.view.ViewOutlineProvider() {
+                                override fun getOutline(v: View, outline: android.graphics.Outline) {
+                                    outline.setRoundRect(0, 0, v.width, v.height, dp(10).toFloat())
+                                }
+                            }
+                            background = glassBackground(Color.parseColor("#2A3444"), dp(10))
                         }
                     )
                     addView(
                         TextView(this@EngineXVideoCarActivity).apply {
                             tag = "letter"
-                            textSize = 20f
+                            textSize = 22f
+                            typeface = android.graphics.Typeface.DEFAULT_BOLD
                             setTextColor(Color.WHITE)
                             gravity = Gravity.CENTER
-                            layoutParams = FrameLayout.LayoutParams(dp(48), dp(48))
+                            layoutParams = FrameLayout.LayoutParams(dp(56), dp(56))
                         }
                     )
                     addView(
-                        TextView(this@EngineXVideoCarActivity).apply {
-                            tag = "title"
-                            setTextColor(Color.WHITE)
-                            textSize = 15f
-                            maxLines = 2
+                        LinearLayout(this@EngineXVideoCarActivity).apply {
+                            tag = "texts"
+                            orientation = LinearLayout.VERTICAL
+                            gravity = Gravity.CENTER_VERTICAL
                             layoutParams = FrameLayout.LayoutParams(
                                 ViewGroup.LayoutParams.MATCH_PARENT,
-                                ViewGroup.LayoutParams.WRAP_CONTENT,
-                            ).apply { leftMargin = dp(60) }
+                                dp(56),
+                            ).apply { leftMargin = dp(68) }
+                            addView(
+                                TextView(this@EngineXVideoCarActivity).apply {
+                                    tag = "title"
+                                    setTextColor(Color.WHITE)
+                                    textSize = 17f
+                                    maxLines = 2
+                                    ellipsize = android.text.TextUtils.TruncateAt.END
+                                }
+                            )
+                            addView(
+                                TextView(this@EngineXVideoCarActivity).apply {
+                                    tag = "sub"
+                                    setTextColor(Color.parseColor("#93A0B4"))
+                                    textSize = 13f
+                                    maxLines = 1
+                                    ellipsize = android.text.TextUtils.TruncateAt.END
+                                }
+                            )
                         }
                     )
                 }
@@ -1059,15 +1177,14 @@ class EngineXVideoCarActivity : CarActivity() {
                 val url = Catalog.posterUrl(st)
                 if (url.isNullOrBlank()) {
                     art.setImageDrawable(null)
-                    art.setBackgroundColor(Color.parseColor("#223344"))
                     letter.text = st.title.firstOrNull()?.uppercase() ?: "?"
                     letter.visibility = View.VISIBLE
                 } else {
-                    art.setBackgroundColor(Color.TRANSPARENT)
                     letter.visibility = View.GONE
                     art.load(url)
                 }
                 row.findViewWithTag<TextView>("title").text = st.title
+                row.findViewWithTag<TextView>("sub").text = st.subtitle
                 return row
             }
         }
@@ -1313,6 +1430,8 @@ class EngineXVideoCarActivity : CarActivity() {
         lastAspectW = 0
         lastAspectH = 0
         titleView.text = st.title
+        subtitleView.text = st.subtitle
+        applyArtworkBackdrop(null)
         statusView.text = ""
         mode = Mode.PLAYER
         listView.visibility = View.GONE
@@ -1399,6 +1518,7 @@ class EngineXVideoCarActivity : CarActivity() {
     private fun start(st: Station, url: String, art: ByteArray? = null) {
         Log.i(TAG, "playing: ${st.title}")
         currentUrl = url
+        applyArtworkBackdrop(art)
         startExo(st, url, art)
     }
 
@@ -1652,6 +1772,11 @@ class EngineXVideoCarActivity : CarActivity() {
             scaled.compress(android.graphics.Bitmap.CompressFormat.JPEG, 80, out)
             out.toByteArray()
         }
+        // крошечный JPEG = битая/пустая картинка: не публикуем как обложку (виджет AA пустой)
+        if (bytes.size < 2500) {
+            Log.w(TAG, "poster too small (${bytes.size}b), skip: ${st.title}")
+            return null
+        }
         if (posterCache.size > 100) posterCache.clear()
         posterCache[st.id] = bytes
         Log.i(TAG, "poster: ${st.title} ${bytes.size} bytes")
@@ -1758,13 +1883,25 @@ class EngineXVideoCarActivity : CarActivity() {
         }
     }
 
+    private fun fmtTime(ms: Long): String {
+        val s = (ms.coerceAtLeast(0L) / 1000L).toInt()
+        val h = s / 3600
+        return if (h > 0) "%d:%02d:%02d".format(h, (s % 3600) / 60, s % 60)
+        else "%d:%02d".format(s / 60, s % 60)
+    }
+
     private fun updateProgress() {
         if (mode != Mode.PLAYER || !::seekBar.isInitialized) return
         val dur = durationMs()
+        val pos = positionMs()
+        if (::elapsedView.isInitialized) elapsedView.text = fmtTime(pos)
+        if (::remainingView.isInitialized) {
+            remainingView.text = if (dur > 0) "-" + fmtTime(dur - pos) else "-0:00"
+        }
         if (dur > 0) {
             seekBar.visibility = View.VISIBLE
             seekBar.max = dur.toInt()
-            seekBar.progress = positionMs().toInt()
+            seekBar.progress = pos.toInt()
         } else {
             // live-поток: длительности нет, полоса не имеет смысла
             seekBar.visibility = View.GONE
@@ -1902,6 +2039,50 @@ class EngineXVideoCarActivity : CarActivity() {
             2 -> "R*"
             else -> "R"
         }
+    }
+
+    /** Фон плеера в стиле Apple Music: градиент от доминирующего цвета обложки. */
+    private fun backdropDrawable(top: Int, bottom: Int): android.graphics.drawable.GradientDrawable =
+        android.graphics.drawable.GradientDrawable(
+            android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(top, bottom),
+        )
+
+    private fun applyArtworkBackdrop(art: ByteArray?) {
+        if (!::playerPanel.isInitialized) return
+        var top = Color.parseColor("#1B1E24")
+        val bottom = Color.parseColor("#0B0D10")
+        if (art != null) {
+            try {
+                val opts = android.graphics.BitmapFactory.Options().apply { inSampleSize = 16 }
+                val bmp = android.graphics.BitmapFactory.decodeByteArray(art, 0, art.size, opts)
+                if (bmp != null) {
+                    var r = 0L; var g = 0L; var b = 0L; var n = 0L
+                    val w = bmp.width; val h = bmp.height
+                    var x = 0
+                    while (x < w) {
+                        var y = 0
+                        while (y < h) {
+                            val px = bmp.getPixel(x, y)
+                            val pr = Color.red(px); val pg = Color.green(px); val pb = Color.blue(px)
+                            val mx = maxOf(pr, pg, pb); val mn = minOf(pr, pg, pb)
+                            if (mx - mn > 40 && mx in 24..220) { r += pr; g += pg; b += pb; n++ }
+                            y += 2
+                        }
+                        x += 2
+                    }
+                    bmp.recycle()
+                    if (n > 0) {
+                        val scale = 0.5f
+                        top = Color.rgb((r / n * scale).toInt(), (g / n * scale).toInt(), (b / n * scale).toInt())
+                    }
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "backdrop color failed: ${e.message}")
+            }
+        }
+        playerPanel.background = backdropDrawable(top, bottom)
+        if (::videoCover.isInitialized) videoCover.background = backdropDrawable(top, bottom)
     }
 
     private fun glassBackground(color: Int, radius: Int): android.graphics.drawable.GradientDrawable =

@@ -1420,7 +1420,12 @@ class EngineXVideoCarActivity : CarActivity() {
             val pos = playable.indexOfFirst { it.first == index }
             if (playable.size > 1 && pos >= 0) {
                 Log.i(TAG, "queue ${playable.size} items, start $pos")
-                shared.setMediaItems(playable.map { it.second.toMediaItem() }, pos, 0L)
+                // текущий элемент — с байтами обложки (art уже загружен в playAt):
+                // иначе карточка медиа в AA пустая, если хост не дотянулся до artworkUri
+                val mediaItems = playable.mapIndexed { qp, pair ->
+                    if (qp == pos) pair.second.toMediaItem(art) else pair.second.toMediaItem()
+                }
+                shared.setMediaItems(mediaItems, pos, 0L)
                 shared.prepare()
                 shared.play()
                 return

@@ -27,7 +27,7 @@ data class Station(
         if (subtitle.isEmpty()) title else "$title · $subtitle"
 }
 
-fun Station.toMediaItem(): MediaItem {
+fun Station.toMediaItem(artworkData: ByteArray? = null): MediaItem {
     val meta = MediaMetadata.Builder()
         .setTitle(title)
         .setArtist(subtitle.ifEmpty { null })
@@ -35,6 +35,8 @@ fun Station.toMediaItem(): MediaItem {
         .setIsPlayable(true)
         .setIsBrowsable(false)
     artworkUrl?.takeIf { it.isNotBlank() }?.let { meta.setArtworkUri(Uri.parse(it)) }
+    // байты обложки: виджет AA не зависит от того, дотянется ли хост до artworkUri
+    artworkData?.let { meta.setArtworkData(it, MediaMetadata.PICTURE_TYPE_FRONT_COVER) }
     return MediaItem.Builder()
         .setMediaId(id)
         .setUri(streamUrl)

@@ -914,6 +914,7 @@ class EngineXVideoCarActivity : CarActivity() {
             settings.builtInZoomControls = true
             settings.displayZoomControls = false
             settings.databaseEnabled = true
+            addJavascriptInterface(NavBridge(), "EngineXNav")
             // встраиваемые плееры (VK/OK/RuTube/YouTube) требуют сторонних cookie и http-вставок
             settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
             val wv = this
@@ -2255,11 +2256,39 @@ class EngineXVideoCarActivity : CarActivity() {
     }
 
     /** Домашняя: лёгкая DDG-страница; быстрые ссылки - нативные плитки над WebView. */
+    /** Мост стартовой страницы (локальные плитки) с нативным браузером. */
+    inner class NavBridge {
+        @android.webkit.JavascriptInterface
+        fun openWeb(url: String) {
+            handler.post {
+                webStart = url
+                searchBox.setText("")
+                browserBookmarks.visibility = View.GONE
+                webView.visibility = View.VISIBLE
+                webView.loadUrl(url)
+            }
+        }
+
+        @android.webkit.JavascriptInterface
+        fun searchNative(kind: String) {
+            handler.post {
+                webStart = if (kind == "youtube") "https://m.youtube.com/" else "https://rutube.ru/"
+                searchBox.setText("")
+                searchBox.requestFocus()
+                keyboard.visibility = View.VISIBLE
+                browserStatus.text =
+                    if (kind == "youtube") "Поиск на YouTube: запрос и ➜" else "Поиск на RuTube: запрос и ➜"
+                browserStatus.visibility = View.VISIBLE
+            }
+        }
+    }
+
     private fun loadHome() {
         searchBox.setText("")
         if (::browserBookmarks.isInitialized) browserBookmarks.visibility = View.GONE
         webView.visibility = View.VISIBLE
-        webView.loadUrl("https://lite.duckduckgo.com/lite/")
+        // локальная стартовая страница: поиск один — верхняя строка браузера
+        webView.loadDataWithBaseURL(null, START_PAGE_HTML, "text/html", "utf-8", null)
     }
 
     // ---------------- избранное браузера ----------------
@@ -2693,5 +2722,27 @@ class EngineXVideoCarActivity : CarActivity() {
 
     companion object {
         private const val TAG = "EngineXVideo"
+
+        /** Локальная стартовая страница браузера: плитки вместо чужой формы поиска. */
+        private const val START_PAGE_HTML = """
+<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+html,body{margin:0;background:#111318;color:#fff;font-family:system-ui,sans-serif}
+.wrap{padding:20px}
+h1{font-size:22px;margin:4px 0 14px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.tile{background:#1B1E24;border:1px solid #2A3444;border-radius:16px;padding:18px 14px;font-size:17px;font-weight:600}
+.tile small{display:block;color:#93A0B4;font-weight:400;font-size:12px;margin-top:4px}
+</style></head><body><div class="wrap">
+<h1>Старт</h1><div class="grid">
+<div class="tile" onclick="EngineXNav.openWeb('https://lite.duckduckgo.com/lite/')">DuckDuckGo<small>поиск в интернете</small></div>
+<div class="tile" onclick="EngineXNav.searchNative('youtube')">YouTube<small>поиск видео</small></div>
+<div class="tile" onclick="EngineXNav.searchNative('rutube')">RuTube<small>поиск видео</small></div>
+<div class="tile" onclick="EngineXNav.openWeb('https://zonafilms.digital/')">Зона<small>фильмы и сериалы</small></div>
+<div class="tile" onclick="EngineXNav.openWeb('https://a-knigi.com/')">a-knigi<small>аудиокниги</small></div>
+<div class="tile" onclick="EngineXNav.openWeb('https://www.litres.ru/')">Litres<small>книги</small></div>
+<div class="tile" onclick="EngineXNav.openWeb('https://open.spotify.com/')">Spotify<small>музыка</small></div>
+</div></div></body></html>
+"""
     }
 }

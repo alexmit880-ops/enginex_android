@@ -289,11 +289,15 @@ class EngineXVideoCarActivity : CarActivity() {
             if (videoSize.width > 0 && videoSize.height > 0) {
                 artView.visibility = View.GONE
                 videoCover.visibility = View.GONE
+                surfaceView.visibility = View.VISIBLE
                 applyAspect(videoSize.width, videoSize.height)
             } else {
-                // аудио: показываем обложку вместо чёрного экрана
+                // аудио: обложка вместо чёрного экрана; поверхность прячем и отвязываем —
+                // иначе на ней остаётся последний кадр предыдущего видео (книги поверх видео)
                 artView.visibility = View.VISIBLE
                 videoCover.visibility = View.GONE
+                surfaceView.visibility = View.GONE
+                if (!usingVlc) (activePlayer())?.clearVideoSurface()
             }
         }
 
@@ -1528,6 +1532,9 @@ class EngineXVideoCarActivity : CarActivity() {
         mode = Mode.PLAYER
         listView.visibility = View.GONE
         playerPanel.visibility = View.VISIBLE
+        // аудио-типы сразу без поверхности: иначе на ней остаётся кадр прошлого видео
+        surfaceView.visibility =
+            if (st.id.startsWith("bookfile:") || st.id.startsWith("local:")) View.GONE else View.VISIBLE
         miniWidget.visibility = View.GONE
         videoCover.visibility = View.VISIBLE
         floatBack.visibility = View.GONE
@@ -1714,6 +1721,7 @@ class EngineXVideoCarActivity : CarActivity() {
             player?.clearVideoSurface()
             PlaybackService.playerRef?.clearVideoSurface()
             usingVlc = true
+            surfaceView.visibility = View.VISIBLE
             val vlc = libVlc ?: LibVLC(
                 applicationContext,
                 arrayListOf("--codec=avcodec", "--avcodec-hw=none", "--aout=opensles"),

@@ -17,7 +17,6 @@
     <uses-permission android:name="androidx.car.app.NAVIGATION_TEMPLATES" />
 
     <application
-        android:appCategory="video"
         tools:ignore="MissingIntentFilterForMediaSearch"
         android:label="EngineX Radio"
         android:icon="@mipmap/ic_launcher"
@@ -33,6 +32,9 @@
         <meta-data
             android:name="androidx.car.app.TintableAttributionIcon"
             android:resource="@drawable/ic_attribution" />
+        <meta-data
+            android:name="androidx.car.app.minCarApiLevel"
+            android:value="1" />
 
         <activity
             android:name=".MainActivity"

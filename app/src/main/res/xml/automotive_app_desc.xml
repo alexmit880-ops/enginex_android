@@ -3,6 +3,7 @@
     xmlns:tools="http://schemas.android.com/tools">
     <!-- Android Auto (projection): gearhead ищет именно <uses name="media"/> -->
     <uses name="media" />
+    <uses name="template" />
     <!-- Видео/зеркало в AA: projection-сервис требует этих объявлений (как у Fermata).
          Официальная схема дескриптора знает только media/notification/sms/template,
          но gearhead принимает service/projection для проекционных приложений. -->

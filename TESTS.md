@@ -119,3 +119,30 @@ adb shell am instrument -w com.subq.enginex.test/androidx.test.runner.AndroidJUn
 
 Полная функциональная проверка на эмуляторах не делалась — только установка, запуск и отсутствие краша при старте на каждой версии.
 
+## Android Auto: видимость EngineX Видео (18.12.2026, v103)
+
+Диагноз по сравнению с видимыми в машине Fermata/AA Browser (сняты их манифесты с телефона):
+у них нет `android:appCategory`, в automotive-дескрипторе есть `<uses name="template"/>`,
+у Fermata — метадата `androidx.car.app.minCarApiLevel`. У EngineX было наоборот. Приведено к образцу.
+
+Атрибуция установки: Gearhead показывает проекционные приложения только если
+`installerPackageName=com.android.vending` (как ставит KingInstaller через
+`Intent.EXTRA_INSTALLER_PACKAGE_NAME` системному установщику). Рабочая установка с adb:
+
+```
+adb push app-release.apk /sdcard/Download/enginex.apk
+# MediaStore id файла -> content://media/external/file/<id>
+adb shell am start -a android.intent.action.INSTALL_PACKAGE \
+  -d content://media/external/file/<id> -t application/vnd.android.package-archive \
+  --es android.intent.extra.INSTALLER_PACKAGE_NAME com.android.vending -f 0x10000001
+```
+
+file:// URI на HyperOS не резолвится — нужен content:// из MediaStore.
+Итог на Poco (aff312be, v103): `installer=com.android.vending`,
+`initiating=com.google.android.packageinstaller` (у Fermata так же; отличается только
+originating: shell вместо kinginstaller). Все три AA-сервиса регистрируются,
+приложение запускается, данные переживают переустановку, force-stop→relaunch чистый,
+юнит-тесты зелёные (нужен JDK 21+: с JAVA_HOME=Android Studio JBR).
+DHU-сервер (5277) на текущем Gearhead из shell не стартует (CarStartupServiceImpl не exported) —
+финальная проверка видимости только в реальной машине.
+

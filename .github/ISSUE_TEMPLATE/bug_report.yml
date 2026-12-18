@@ -1,0 +1,64 @@
+name: 🐞 Bug report
+description: Something doesn't work as expected
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! Please fill in as much as you can — it makes fixing much faster.
+        **Never paste license keys or personal data here.**
+  - type: dropdown
+    id: build
+    attributes:
+      label: Which build are you using?
+      options:
+        - Full (with YouTube / NewPipeExtractor)
+        - Store (no NewPipeExtractor)
+        - I don't know
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: App version
+      description: Shown in Profile → About (e.g. 0.2.0, versionCode 120)
+      placeholder: "0.2.0 (120)"
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device and Android version
+      placeholder: "e.g. Xiaomi 23124RA7EO, Android 15 / HyperOS 2"
+    validations:
+      required: true
+  - type: input
+    id: car
+    attributes:
+      label: Android Auto / head unit (if relevant)
+      placeholder: "e.g. phone projection, car screen, AAOS"
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: Steps to reproduce, expected result, actual result.
+      placeholder: |
+        1. Open ...
+        2. Tap ...
+        3. The app shows ...
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs / screenshots (optional)
+      description: A screen recording or logcat excerpt helps a lot.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: I'm using the latest release from GitHub Releases
+          required: false
+        - label: I searched existing issues and discussions
+          required: false

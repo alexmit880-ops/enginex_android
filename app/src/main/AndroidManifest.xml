@@ -99,20 +99,6 @@
         </service>
 
         <service
-            android:name=".EngineXVideoCarAppService"
-            android:exported="true"
-            android:label="EngineX Видео"
-            android:icon="@drawable/ic_video_service">
-            <intent-filter>
-                <action android:name="androidx.car.app.CarAppService" />
-                <category android:name="androidx.car.app.category.NAVIGATION" />
-            </intent-filter>
-            <meta-data
-                android:name="com.google.android.gms.car.application"
-                android:resource="@xml/automotive_app_desc" />
-        </service>
-
-        <service
             android:name=".PlaybackService"
             android:exported="true"
             android:foregroundServiceType="mediaPlayback">

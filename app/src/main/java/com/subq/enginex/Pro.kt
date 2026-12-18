@@ -28,12 +28,12 @@ import java.util.Base64
  * приложения не используется).
  */
 object Pro {
-    const val PRICE_LABEL = "\$5.99"
+    const val PRICE_LABEL = "499 ₽"
 
     /**
-     * Ссылка на оплату EngineX Pro (Polar Checkout Link, ручная выдача ключа).
+     * Ссылка на оплату EngineX Pro (Boosty: разовый пост-продукт, ручная выдача ключа).
      */
-    const val CHECKOUT_URL = "https://buy.polar.sh/polar_cl_sMYxub3jZLJ23ZHTCgNp3fJ70PSlelx9gsYAs4KmPlK"
+    const val CHECKOUT_URL = "https://boosty.to/enginex/posts/6a714b37-899b-4051-9745-3082f2a9e172"
 
     private const val TAG = "ExPro"
     private const val PREFS = "enginex"

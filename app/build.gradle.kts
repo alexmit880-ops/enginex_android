@@ -21,7 +21,7 @@ android {
         applicationId = "com.subq.enginex"
         minSdk = 26
         targetSdk = 36
-        versionCode = 115
+        versionCode = 116
         versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

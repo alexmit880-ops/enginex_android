@@ -726,7 +726,19 @@ class EngineXVideoCarActivity : CarActivity() {
                     setOnClickListener {
                         browserBookmarks.visibility = View.GONE
                         webView.visibility = View.VISIBLE
-                        webView.loadUrl(url)
+                        if (url.contains("youtube") || url.contains("rutube")) {
+                            // нативный поиск через API: тяжёлый сайт в WebView на ГУ не тянет,
+                            // а его рендерер идёт мимо per-app VPN и часто пустой
+                            webStart = url
+                            searchBox.setText("")
+                            searchBox.requestFocus()
+                            keyboard.visibility = View.VISIBLE
+                            browserStatus.text = if (url.contains("youtube"))
+                                "Поиск на YouTube: запрос и ➜" else "Поиск на RuTube: запрос и ➜"
+                            browserStatus.visibility = View.VISIBLE
+                        } else {
+                            webView.loadUrl(url)
+                        }
                     }
                 }
             )
@@ -905,7 +917,7 @@ class EngineXVideoCarActivity : CarActivity() {
                         loadRetryCount++
                         val target = failed
                         handler.postDelayed({
-                            if (::webView.isInitialized && webView.url == target) webView.loadUrl(target)
+                            if (::webView.isInitialized && mode == Mode.BROWSER) webView.loadUrl(target)
                         }, 1500L * loadRetryCount)
                         return
                     }
@@ -959,7 +971,7 @@ class EngineXVideoCarActivity : CarActivity() {
                         val target = req.url?.toString().orEmpty()
                         if (target.isNotEmpty()) {
                             handler.postDelayed({
-                                if (::webView.isInitialized && webView.url == target) webView.loadUrl(target)
+                                if (::webView.isInitialized && mode == Mode.BROWSER) webView.loadUrl(target)
                             }, 1500L * loadRetryCount)
                         }
                     }
@@ -1003,6 +1015,14 @@ class EngineXVideoCarActivity : CarActivity() {
                 }
             }
             setBackgroundColor(Color.WHITE)
+            // тап в поле ввода страницы: показать экранную клавиатуру (фокус
+            // с searchBox уходит в WebView, и клавиатура раньше гасла)
+            setOnTouchListener { _, ev ->
+                if (ev.action == android.view.MotionEvent.ACTION_DOWN) {
+                    pageEditableFocused { inPage -> if (inPage) keyboard.visibility = View.VISIBLE }
+                }
+                false
+            }
         }
 
     /** Система убила рендерер WebView (OOM): иначе экран чёрный и не реагирует. */
@@ -2246,11 +2266,19 @@ class EngineXVideoCarActivity : CarActivity() {
 
     private fun refreshBookmarks() {
         if (!::bookmarksList.isInitialized) return
-        bookmarksList.adapter = ArrayAdapter(
+        bookmarksList.adapter = object : ArrayAdapter<String>(
             this,
             android.R.layout.simple_list_item_1,
             bookmarks.map { it.first },
-        )
+        ) {
+            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+                val v = super.getView(position, convertView, parent) as TextView
+                v.setTextColor(Color.WHITE)
+                v.textSize = 17f
+                v.setPadding(dp(16), dp(14), dp(16), dp(14))
+                return v
+            }
+        }
     }
 
     private fun updateStar() {
@@ -2385,8 +2413,13 @@ class EngineXVideoCarActivity : CarActivity() {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) !=
             android.content.pm.PackageManager.PERMISSION_GRANTED
         ) {
-            browserStatus.text = "Нет разрешения на микрофон"
+            browserStatus.text = "Разрешите микрофон на телефоне"
             browserStatus.visibility = View.VISIBLE
+            try {
+                requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 7707)
+            } catch (e: Exception) {
+                Log.w(TAG, "mic permission request failed: ${e.message}")
+            }
             return
         }
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
@@ -2430,6 +2463,19 @@ class EngineXVideoCarActivity : CarActivity() {
         r.startListening(intent)
     }
 
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 7707 &&
+            grantResults.firstOrNull() == android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            startVoiceSearch()
+        }
+    }
+
     private fun buildKeyboard() {
         keyboard.removeAllViews()
         fun key(label: String, weight: Float, onClick: () -> Unit): TextView =
@@ -2460,7 +2506,9 @@ class EngineXVideoCarActivity : CarActivity() {
                 buildKeyboard()
             }
         )
-        bottom.addView(key("␣", 4f) { appendToSearch(" ") })
+        bottom.addView(key(".", 1.2f) { appendToSearch(".") })
+        bottom.addView(key("␣", 3f) { appendToSearch(" ") })
+        bottom.addView(key("/", 1.2f) { appendToSearch("/") })
         bottom.addView(key("⌫", 1.2f) { backspaceSearch() })
         bottom.addView(key("▾", 1.2f) { keyboard.visibility = View.GONE })
         bottom.addView(key("➜", 1.2f) { submit() })

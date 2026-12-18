@@ -566,25 +566,10 @@ class EngineXVideoCarActivity : CarActivity() {
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             max = 100
             progress = 0
-            val track = android.graphics.drawable.GradientDrawable().apply {
-                shape = android.graphics.drawable.GradientDrawable.RECTANGLE
-                cornerRadius = dp(2).toFloat()
-                setColor(Color.parseColor("#66FFFFFF"))
-            }
-            val prog = android.graphics.drawable.GradientDrawable().apply {
-                shape = android.graphics.drawable.GradientDrawable.RECTANGLE
-                cornerRadius = dp(2).toFloat()
-                setColor(Color.WHITE)
-            }
-            val layer = android.graphics.drawable.LayerDrawable(arrayOf(track, prog))
-            layer.setId(0, android.R.id.background)
-            layer.setId(1, android.R.id.progress)
-            progressDrawable = layer
-            thumb = android.graphics.drawable.GradientDrawable().apply {
-                shape = android.graphics.drawable.GradientDrawable.OVAL
-                setColor(Color.WHITE)
-                setSize(dp(14), dp(14))
-            }
+            // стандартный тонкий сикбар с белым тинтом (кастомный LayerDrawable давал толстую полосу)
+            progressTintList = android.content.res.ColorStateList.valueOf(Color.WHITE)
+            backgroundTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#66FFFFFF"))
+            thumbTintList = android.content.res.ColorStateList.valueOf(Color.WHITE)
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) = Unit
                 override fun onStartTrackingTouch(sb: SeekBar?) {

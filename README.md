@@ -118,6 +118,10 @@ Android Auto, YouTube, SomaFM and other named services are trademarks of their r
 - **Full build** — [GPL-3.0](LICENSE) (includes [NewPipeExtractor](https://github.com/TeamNewPipe/NewPipeExtractor), GPL-3.0).
 - **Store build** — closed source; third-party components are listed in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
 
+## Community
+
+Have a question, an idea or a bug to report? Join [GitHub Discussions](https://github.com/alexmit880-ops/enginex_android/discussions) — or open an [issue](https://github.com/alexmit880-ops/enginex_android/issues).
+
 ## Support
 
 If EngineX is useful to you, [buying Pro](https://boosty.to/enginex/posts/6a714b37-899b-4051-9745-3082f2a9e172) is the best way to support development. Thank you! ❤️

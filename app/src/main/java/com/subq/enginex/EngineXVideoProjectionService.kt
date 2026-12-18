@@ -212,8 +212,27 @@ class EngineXVideoCarActivity : CarActivity() {
     /** Один listener и для своего, и для общего плеера PlaybackService. */
     private val videoListener = object : Player.Listener {
         override fun onPlayerError(error: PlaybackException) {
-            statusView.text = "Ошибка источника: ${error.errorCodeName}"
             Log.e(TAG, "player error: ${error.errorCodeName} ${error.message}")
+            // 403 от источника (Invidious/Rutube отклонили URL: протух/привязан к IP):
+            // помечаем хост плохим, сбрасываем кеш и резолвим заново — один раз на элемент.
+            val cur = items.getOrNull(index)
+            if (!usingVlc && cur != null && httpRetryForId != cur.id &&
+                (cur.id.startsWith("yt:") || cur.id.startsWith("rutube:")) &&
+                error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS
+            ) {
+                httpRetryForId = cur.id
+                statusView.text = "Источник отклонил запрос, обновляю адрес…"
+                Log.w(TAG, "http 403 -> re-resolve once: ${cur.id}")
+                if (cur.id.startsWith("yt:")) {
+                    Catalog.markInvidiousHostFailed(android.net.Uri.parse(currentUrl).host)
+                    Catalog.invalidateYouTubeTracks(cur.id.removePrefix("yt:"))
+                }
+                handler.postDelayed({
+                    if (mode == Mode.PLAYER && items.getOrNull(index)?.id == cur.id) playAt(index)
+                }, 800)
+                return
+            }
+            statusView.text = "Ошибка источника: ${error.errorCodeName}"
             // per-file fallback: Exo не осилил -> VLC, один раз (без цикла).
             // Только для локальных/IPTV: YouTube/RuTube URL VLC всё равно не откроет.
             val st = items.getOrNull(index)
@@ -1239,6 +1258,8 @@ class EngineXVideoCarActivity : CarActivity() {
 
     @Volatile private var groupLoadToken: Long = 0L
     @Volatile private var playToken: Long = 0L
+    /** Элемент, для которого уже был повторный резолв после HTTP 403 (анти-цикл). */
+    @Volatile private var httpRetryForId: String? = null
     @Volatile private var catalogLoadToken: Long = 0L
     @Volatile private var rutubeToken: Long = 0L
 
@@ -1268,6 +1289,7 @@ class EngineXVideoCarActivity : CarActivity() {
         val token = ++playToken
         index = pos.coerceIn(0, items.size - 1)
         val st = items[index]
+        if (httpRetryForId != null && httpRetryForId != st.id) httpRetryForId = null
         if (st.id.startsWith("bookfile:")) {
             val identifier = st.id.removePrefix("bookfile:").substringBefore('/')
             BookMemory.record(

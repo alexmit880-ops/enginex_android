@@ -1373,6 +1373,8 @@ object Catalog {
             val vid = o.optString("id")
             val title = o.optString("title").trim()
             if (vid.isEmpty() || title.isEmpty()) continue
+            // скрытые автором видео в выдаче есть, но потока у них нет (play/options -> 244)
+            if (o.optBoolean("is_hidden")) continue
             val author = o.optJSONObject("author")?.optString("name").orEmpty()
             val thumb = o.optString("thumbnail_url").ifEmpty { null }
             out.add(
@@ -2295,6 +2297,7 @@ object Catalog {
             val vid = o.optString("id")
             val title = o.optString("title").trim()
             if (vid.isEmpty() || title.isEmpty()) continue
+            if (o.optBoolean("is_hidden")) continue
             val author = o.optJSONObject("author")?.optString("name").orEmpty()
             val thumb = o.optString("thumbnail_url").ifEmpty { null }
             out.add(
@@ -2314,7 +2317,13 @@ object Catalog {
     /** Прямой HLS-поток Rutube: api/play/options -> video_balancer (m3u8). */
     fun resolveRutubeAudio(videoId: String): String? {
         val text = httpGet("https://rutube.ru/api/play/options/$videoId/?format=json&no_404=true")
-        val vb = JSONObject(text).optJSONObject("video_balancer") ?: return null
+        val root = JSONObject(text)
+        val vb = root.optJSONObject("video_balancer")
+        if (vb == null) {
+            val detail = root.optJSONObject("detail")?.optString("name")
+            android.util.Log.w("EngineXRu", "rutube $videoId: no video_balancer detail=$detail")
+            return null
+        }
         for (key in listOf("m3u8", "default")) {
             val v = vb.optString(key)
             if (v.isNotEmpty()) return v

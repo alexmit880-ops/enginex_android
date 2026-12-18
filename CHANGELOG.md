@@ -32,7 +32,10 @@
 
 ### EngineX Pro
 - Офлайн-лицензия ECDSA P-256 с нативной проверкой (libexguard), гейты IPTV/видео AA/EQ/браузера.
-- Две дистрибуции из одного кода: full (sideload, NewPipe) и store (без GPL).
+- Видео в машине: первое предупреждение «экспериментально, только на стоянке и для пассажира»
+  (повторный тап продолжает); формулировки experimental/parked-only в README.
+- Две дистрибуции из одного кода: full (sideload, GPL/NewPipeExtractor) и store
+  (без NewPipeExtractor/GPL; YouTube — через Invidious).
 
 ### Исправления
 - R8-краш открытия видео в AA (keep для CarActivity, создаваемой хостом по рефлексии).

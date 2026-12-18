@@ -13,7 +13,11 @@ license texts are those of the respective projects.
 
 ## Bundled native/media components
 
-- **libVLC / VLC** (VideoLAN) — LGPL-2.1-or-later for libVLC as distributed
+- **micro-ecc** (Kenneth MacKay) - BSD-2-Clause; P-256 ECDSA verification
+  in `app/src/main/cpp/third_party/uecc` (used for offline Pro license keys).
+- **NewPipeExtractor** (Team NewPipe) - GPL-3.0; used **only** in the
+  `full` flavor (`app/src/full`). The `store` flavor does not include it.
+- **libVLC / VLC** (VideoLAN) - LGPL-2.1-or-later for libVLC as distributed
   by VideoLAN; used for software decoding of legacy codecs (e.g. XviD/AVI)
   that platform decoders corrupt.
 - **SMARTBOX / Android Auto SDK (aauto.aar)** — Google Android Auto SDK,

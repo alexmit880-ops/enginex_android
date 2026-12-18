@@ -639,6 +639,10 @@ class MainActivity : Activity() {
     // ---------------- режимы и списки ----------------
 
     private fun setMode(newMode: Mode) {
+        if (newMode == Mode.IPTV && !Pro.isPro(this)) {
+            showProPaywall()
+            return
+        }
         mode = newMode
         if (newMode == Mode.RADIO || newMode == Mode.HOME) {
             if (videoFullscreen) exitVideoFullscreen()
@@ -1332,7 +1336,20 @@ class MainActivity : Activity() {
         status.text = "Играет: ${st.title}"
     }
 
+    private fun showProPaywall() {
+        ProUi.show(this) {
+            if (mode == Mode.IPTV) {
+                // Лицензия могла быть активирована или деактивирована из диалога.
+                if (Pro.isPro(this)) refreshList() else setMode(Mode.RADIO)
+            }
+        }
+    }
+
     private fun playStation(st: Station) {
+        if (st.id.startsWith("iptv:") && !Pro.isPro(this)) {
+            showProPaywall()
+            return
+        }
         status.text = "Играет: ${st.title}"
         setNowPlaying(st)
         markStarted(st)
@@ -1347,6 +1364,10 @@ class MainActivity : Activity() {
 
     private fun playAt(position: Int) {
         val st = items.getOrNull(position) ?: return
+        if (st.id.startsWith("iptv:") && !Pro.isPro(this)) {
+            showProPaywall()
+            return
+        }
         if (st.id == "libback") {
             libGroupKind = 0
             libGroupKey = ""
@@ -1512,16 +1533,18 @@ class MainActivity : Activity() {
     private fun showProfileMenu(anchor: View) {
         val popup = android.widget.PopupMenu(this, anchor)
         val hasStored = storedSyncUri() != null
+        popup.menu.add(0, 5, 0, if (Pro.isPro(this)) "EngineX Pro ✓" else "EngineX Pro")
         popup.menu.add(
-            0, 1, 0,
+            0, 1, 1,
             if (hasStored) "Синхронизация OneDrive (авто)" else "Синхронизация OneDrive",
         )
-        var nextOrder = 1
+        var nextOrder = 2
         if (hasStored) popup.menu.add(0, 3, nextOrder++, "Отключить автосинхронизацию")
         popup.menu.add(0, 4, nextOrder++, "Состояние источников YouTube")
         popup.menu.add(0, 2, nextOrder, "О приложении")
         popup.setOnMenuItemClickListener { item ->
             when (item.itemId) {
+                5 -> showProPaywall()
                 1 -> pickSyncFile()
                 4 -> showSourcesStatus()
                 3 -> {

@@ -263,6 +263,15 @@ class PlaybackService : MediaLibraryService() {
             startIndex: Int,
             startPositionMs: Long,
         ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+            // IPTV — только с лицензией EngineX Pro (в т.ч. при запуске из Android Auto).
+            if (!Pro.isPro(this@PlaybackService)) {
+                mediaItems.removeAll { it.mediaId.startsWith("iptv:") }
+                if (mediaItems.isEmpty()) {
+                    return Futures.immediateFuture(
+                        MediaSession.MediaItemsWithStartPosition(mediaItems, 0, 0)
+                    )
+                }
+            }
             val hasRemote = mediaItems.any { Catalog.isRemoteId(it.mediaId) }
             if (!hasRemote) {
                 // резюме аудиокниг: продолжаем с сохранённой позиции

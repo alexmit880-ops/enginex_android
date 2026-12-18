@@ -6,69 +6,18 @@ import okhttp3.MediaType
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.OkHttpClient
 import okhttp3.RequestBody.Companion.toRequestBody
-import org.json.JSONArray
-import org.json.JSONObject
 import org.schabi.newpipe.extractor.NewPipe
 import org.schabi.newpipe.extractor.downloader.Downloader
 import org.schabi.newpipe.extractor.downloader.Request
 import org.schabi.newpipe.extractor.downloader.Response
 import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
-import java.net.InetAddress
-import java.net.URL
 import java.util.concurrent.TimeUnit
 
-/**
- * DNS через DoH (dns.google): мобильные/провайдерские DNS в этой сети
- * youtube.com не резолвят вовсе, а системный ДэНС-фильтр / троттлинг
- * ломает запросы. Если DoH недоступен — откат на системный DNS.
- * Для не-YouTube хостов сразу используется системный DNS (латентность
- * на каждый сегмент потока не нужна), ответы кэшируются.
- */
-internal class DohDns : Dns {
-    private val cache = java.util.concurrent.ConcurrentHashMap<String, List<InetAddress>>()
-
-    override fun lookup(hostname: String): List<InetAddress> {
-        cache[hostname]?.let { return it }
-        val needsDoh = hostname.contains("googlevideo") || hostname.contains("youtube") ||
-            hostname.contains("ytimg") || hostname.contains("ggpht") || hostname.contains("google")
-        if (!needsDoh) return Dns.SYSTEM.lookup(hostname)
-        try {
-            val url = URL("https://dns.google/resolve?name=$hostname&type=A")
-            val conn = url.openConnection() as java.net.HttpURLConnection
-            conn.connectTimeout = 8_000
-            conn.readTimeout = 8_000
-            val text = conn.inputStream.bufferedReader().use { it.readText() }
-            val answer = JSONObject(text).optJSONArray("Answer") ?: JSONArray()
-            val out = mutableListOf<InetAddress>()
-            for (i in 0 until answer.length()) {
-                val data = answer.optJSONObject(i)?.optString("data").orEmpty()
-                val ip = parseIpv4(data) ?: continue
-                out.add(InetAddress.getByAddress(hostname, ip))
-            }
-            if (out.isNotEmpty()) {
-                cache[hostname] = out
-                return out
-            }
-        } catch (e: Exception) {
-            Log.e("EngineXYT", "DoH lookup $hostname failed: ${e.message}")
-        }
-        return Dns.SYSTEM.lookup(hostname)
-    }
-
-    private fun parseIpv4(text: String): ByteArray? {
-        val parts = text.trim().split(".")
-        if (parts.size != 4) return null
-        val nums = parts.map { it.toIntOrNull() ?: return null }
-        if (nums.any { it !in 0..255 }) return null
-        return ByteArray(4) { nums[it].toByte() }
-    }
-}
-
-/** Downloader для NewPipeExtractor поверх OkHttp с DoH-DNS. */
+/** Downloader для NewPipeExtractor поверх OkHttp. */
 private class OkHttpDownloader : Downloader() {
     private val client = OkHttpClient.Builder()
-        // системный DNS: DoH-ответы dns.google в туннеле дают IP, которые режутся (ECONNREFUSED)
+        // Системный DNS: DoH-ответы dns.google в крупных сетях IP, бывает режутся (ECONNREFUSED)
         .dns(Dns.SYSTEM)
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
@@ -77,7 +26,7 @@ private class OkHttpDownloader : Downloader() {
         .build()
 
     override fun execute(request: Request): Response {
-        // без query-строки: в ней бывают подписи и токены
+        // Без query-параметров: в лог пишется только путь к токену
         Log.e("EngineXYT", "REQ ${request.httpMethod()} ${request.url().substringBefore('?').take(110)}")
         val urlStr = request.url()
         val isDomainCheck = request.httpMethod() == "GET" && (
@@ -86,9 +35,9 @@ private class OkHttpDownloader : Downloader() {
                 urlStr.startsWith("https://www.youtube.com/results?search_query=&ucbcb=1")
             )
         if (isDomainCheck) {
-            // NewPipe качает главную страницу для проверки custom-domain
-            // и версии клиента; в этой сети она ползёт минутами. Отдаём
-            // минимальный валидный ответ (версия клиента — из ytInitialData).
+            // NewPipe делает проверку доступности через проверку custom-domain
+            // и поиска ссылки; у нас оба запроса легальны. Отдаём
+            // минимальный ответ-заглушку (дальше парсинг - из ytInitialData).
             Log.e("EngineXYT", "SHORTCIRCUIT root fetch")
             val headers = mapOf(
                 "set-cookie" to listOf("VISITOR_INFO1_LIVE=EngineXFake; path=/; domain=.youtube.com"),
@@ -107,7 +56,7 @@ private class OkHttpDownloader : Downloader() {
             return Response(200, "OK", headers, body, urlStr)
         }
         try {
-            // innertube на www.youtube.com в этой сети режут по SNI;
+            // innertube на www.youtube.com с этого региона не роутится по SNI;
             // тот же API живёт на youtubei.googleapis.com
             val effectiveUrl = urlStr.replace(
                 "https://www.youtube.com/youtubei/",
@@ -144,9 +93,12 @@ private class OkHttpDownloader : Downloader() {
 }
 
 /**
- * Резолвер YouTube без посредников: поиск и аудио-стримы через
- * NewPipeExtractor (как в NewPipe/LibreTube). Публичные инстансы
- * Invidious/Piped из сети телефона часто недоступны — это запасной путь.
+ * Обёртка над YouTube через NewPipeExtractor (форк-совместимо с NewPipe/LibreTube).
+ * Резолв только этого Invidious/Piped-источника — на поиск и не влияет:
+ * поиск уходит в Catalog через innertube/Invidious/Rutube.
+ *
+ * Только для flavor `full` (GPL-3.0). В flavor `store` используется заглушка
+ * из src/store (без NewPipeExtractor в зависимостях).
  */
 object YoutubeResolver {
 

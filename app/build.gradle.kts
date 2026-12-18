@@ -15,15 +15,37 @@ val hasReleaseSigning = releaseKeystoreProps.containsKey("storeFile")
 android {
     namespace = "com.subq.enginex"
     compileSdk = 37
+    ndkVersion = "28.2.13676358"
     useLibrary("android.car")
 
     defaultConfig {
         applicationId = "com.subq.enginex"
         minSdk = 26
         targetSdk = 36
-        versionCode = 118
-        versionName = "0.1.0"
+        versionCode = 119
+        versionName = "0.2.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    // Две дистрибуции из одного кода:
+    //  full  — sideload/полная: YouTube через NewPipeExtractor (GPL-3.0, исходники открыты);
+    //  store — закрытая сборка без GPL-кода и YouTube-экстрактора (радио, IPTV, локальные файлы).
+    flavorDimensions += "dist"
+    productFlavors {
+        create("full") {
+            dimension = "dist"
+        }
+        create("store") {
+            dimension = "dist"
+        }
+    }
+
+    // Нативный слой лицензии Pro (libexguard.so): SHA-256 + micro-ecc P-256.
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "4.1.2"
+        }
     }
 
     // инструментальные тесты гоняем на release-подписи, чтобы ставить только
@@ -42,7 +64,12 @@ android {
     }
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
             if (hasReleaseSigning) signingConfig = signingConfigs.getByName("release")
         }
     }
@@ -75,7 +102,8 @@ dependencies {
     implementation("org.videolan.android:libvlc-all:3.7.8")
     implementation("androidx.car.app:app:1.4.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
-    implementation("com.github.TeamNewPipe:NewPipeExtractor:v0.24.8")
+    // NewPipeExtractor (GPL-3.0) — только в full; store-сборка без него.
+    add("fullImplementation", "com.github.TeamNewPipe:NewPipeExtractor:v0.24.8")
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
     androidTestImplementation(libs.androidx.test.junit)

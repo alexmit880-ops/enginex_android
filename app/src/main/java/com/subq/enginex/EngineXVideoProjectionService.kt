@@ -645,6 +645,12 @@ class EngineXVideoCarActivity : CarActivity() {
         secondaryRow.addView(resolutionButton)
         secondaryRow.addView(overlayButton("⇄", 44, 40, 13f) { switchEngine() })
         secondaryRow.addView(overlayButton("EQ", 44, 40, 12f) {
+            if (!Pro.isPro(this)) {
+                statusView.text =
+                    "Эквалайзер — в EngineX Pro (${Pro.PRICE_LABEL}, активация на телефоне)"
+                showControls()
+                return@overlayButton
+            }
             AudioFx.setPreset(this, AudioFx.next())
             statusView.text = "Звук: ${AudioFx.preset.label}"
         })
@@ -1476,6 +1482,11 @@ class EngineXVideoCarActivity : CarActivity() {
 
     private fun playAt(pos: Int) {
         if (items.isEmpty()) return
+        if (!Pro.isPro(this)) {
+            // Видео в Android Auto — платная функция Pro.
+            showProPaywall()
+            return
+        }
         val token = ++playToken
         index = pos.coerceIn(0, items.size - 1)
         val st = items[index]
@@ -1914,6 +1925,26 @@ class EngineXVideoCarActivity : CarActivity() {
         showStationList(groupTitle, items)
     }
 
+    /** Заглушка вместо платного контента: экран в машине с подсказкой, как активировать ключ. */
+    private fun showProPaywall() {
+        player?.pause()
+        vlcPlayer?.pause()
+        mode = Mode.PLAYER
+        listView.visibility = View.GONE
+        browserPanel.visibility = View.GONE
+        miniWidget.visibility = View.GONE
+        floatBack.visibility = View.GONE
+        playerPanel.visibility = View.VISIBLE
+        artView.visibility = View.GONE
+        videoCover.visibility = View.GONE
+        titleView.text = "EngineX Pro"
+        subtitleView.text = "Видео в Android Auto, IPTV и эквалайзер"
+        statusView.text = "Функция EngineX Pro — ${Pro.PRICE_LABEL} навсегда.\n" +
+            "Активируйте ключ на телефоне: Профиль → EngineX Pro,\n" +
+            "затем откройте этот раздел заново."
+        showControls()
+    }
+
     /** Панель как у Apple TV: тап по видео показывает/скрывает, автоскрытие 4 с. */
     private fun showControls(autoHide: Boolean = true) {
         if (!::topBar.isInitialized) return
@@ -2236,6 +2267,10 @@ class EngineXVideoCarActivity : CarActivity() {
     private var lastQuery = ""
 
     private fun openBrowser(startUrl: String) {
+        if (!Pro.isPro(this)) {
+            showProPaywall()
+            return
+        }
         mode = Mode.BROWSER
         webStart = startUrl
         player?.pause()

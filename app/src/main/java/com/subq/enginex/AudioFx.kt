@@ -42,10 +42,16 @@ object AudioFx {
 
     fun load(context: Context) {
         val name = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null)
-        preset = runCatching { Preset.valueOf(name ?: "") }.getOrDefault(Preset.OFF)
+        val stored = runCatching { Preset.valueOf(name ?: "") }.getOrDefault(Preset.OFF)
+        // Эквалайзер — функция Pro: после деактивации лицензии пресет не применяется.
+        preset = if (stored != Preset.OFF && !Pro.isPro(context)) Preset.OFF else stored
     }
 
     fun setPreset(context: Context, p: Preset) {
+        if (p != Preset.OFF && !Pro.isPro(context)) {
+            Log.i(TAG, "preset ${p.label} blocked: EngineX Pro required")
+            return
+        }
         preset = p
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit().putString(KEY, p.name).apply()

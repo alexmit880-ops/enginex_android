@@ -84,6 +84,9 @@ object Catalog {
         loadIptvCache()
     }
 
+    /** IPTV — функция EngineX Pro: без лицензии каналы не отдаются ни в UI, ни в Android Auto. */
+    private fun proUnlocked(): Boolean = Pro.isPro(appContext)
+
     val somaFm: List<Station> = listOf(
         Station("somafm:groovesalad", "SomaFM Groove Salad", "SomaFM · электроника", "https://ice1.somafm.com/groovesalad-128-mp3", null, group = "Электроника"),
         Station("somafm:lush", "SomaFM Lush", "SomaFM · чил", "https://ice1.somafm.com/lush-128-mp3", null, group = "Электроника"),
@@ -2887,7 +2890,9 @@ object Catalog {
             categoryItem(CAT_SOMA, "SomaFM"),
         )
         if (recentStations().isNotEmpty()) out.add(categoryItem(CAT_RECENT, "Недавние"))
-        if (iptvChannels.isNotEmpty()) out.add(categoryItem(CAT_IPTV, "IPTV"))
+        if (proUnlocked() && iptvChannels.isNotEmpty()) {
+            out.add(categoryItem(CAT_IPTV, "IPTV"))
+        }
         if (favorites().isNotEmpty()) out.add(categoryItem(CAT_FAVS, "Избранное"))
         return out
     }
@@ -2907,31 +2912,46 @@ object Catalog {
         CAT_RADIO_RU -> radioStationsNow().filter { "Russian Federation" in it.subtitle }
             .map { it.toMediaItem() }
         CAT_SOMA -> somaFm.map { it.toMediaItem() }
-        CAT_IPTV -> iptvGroups().map { g ->
-            categoryItem(
-                IPTV_GROUP_PREFIX + g,
-                g.ifEmpty { "Без жанра" },
-            )
+        CAT_IPTV -> if (!proUnlocked()) {
+            emptyList()
+        } else {
+            iptvGroups().map { g ->
+                categoryItem(
+                    IPTV_GROUP_PREFIX + g,
+                    g.ifEmpty { "Без жанра" },
+                )
+            }
         }
-        CAT_RECENT -> recentStations().map { st ->
-            if (isRemoteId(st.id)) st.toMetadataItem() else st.toMediaItem()
-        }
-        CAT_FAVS -> favoriteStations().map { st ->
-            if (isRemoteId(st.id)) st.toMetadataItem() else st.toMediaItem()
-        }
+        CAT_RECENT -> recentStations()
+            .filter { proUnlocked() || !it.id.startsWith("iptv:") }
+            .map { st ->
+                if (isRemoteId(st.id)) st.toMetadataItem() else st.toMediaItem()
+            }
+        CAT_FAVS -> favoriteStations()
+            .filter { proUnlocked() || !it.id.startsWith("iptv:") }
+            .map { st ->
+                if (isRemoteId(st.id)) st.toMetadataItem() else st.toMediaItem()
+            }
         else -> {
             if (mediaId.startsWith(RADIO_GENRE_PREFIX)) {
                 val g = mediaId.removePrefix(RADIO_GENRE_PREFIX)
                 radioStationsNow().filter { radioGroupOf(it) == g }.map { it.toMediaItem() }
             } else if (mediaId.startsWith(IPTV_GROUP_PREFIX)) {
-                iptvInGroup(mediaId.removePrefix(IPTV_GROUP_PREFIX)).map { it.toMediaItem() }
+                if (!proUnlocked()) emptyList()
+                else iptvInGroup(mediaId.removePrefix(IPTV_GROUP_PREFIX)).map { it.toMediaItem() }
             } else {
                 emptyList()
             }
         }
     }
 
-    fun itemById(mediaId: String): MediaItem? = when (mediaId) {
+    fun itemById(mediaId: String): MediaItem? {
+        if (!proUnlocked() &&
+            (mediaId.startsWith("iptv:") || mediaId.startsWith(IPTV_GROUP_PREFIX))
+        ) {
+            return null
+        }
+        return when (mediaId) {
         ROOT_ID -> rootItem()
         CAT_RADIO, CAT_SOMA, CAT_IPTV, CAT_FAVS, CAT_WAVE, CAT_YTM, CAT_CHART, CAT_RECENT ->
             rootChildren().firstOrNull { it.mediaId == mediaId }
@@ -2952,12 +2972,14 @@ object Catalog {
                 }
             }
         }
+        }
     }
 
     fun search(query: String): List<MediaItem> {
         val q = query.trim().lowercase()
         if (q.isEmpty()) return emptyList()
-        val local = (radioTop + somaFm + iptvChannels)
+        val pool = if (proUnlocked()) radioTop + somaFm + iptvChannels else radioTop + somaFm
+        val local = pool
             .filter { it.title.lowercase().contains(q) || it.subtitle.lowercase().contains(q) }
             .map { it.toMediaItem() }
         val yt = try {

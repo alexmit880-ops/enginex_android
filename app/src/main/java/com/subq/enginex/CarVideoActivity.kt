@@ -263,6 +263,13 @@ class CarVideoActivity : Activity() {
 
     private fun playAt(pos: Int) {
         val st = items.getOrNull(pos) ?: return
+        if (!Pro.isPro(this)) {
+            // Видео в машине — платная функция Pro.
+            placeholder.text = "Видео в машине — EngineX Pro (${Pro.PRICE_LABEL}).\n" +
+                "Активируйте ключ на телефоне: Профиль → EngineX Pro."
+            placeholder.visibility = View.VISIBLE
+            return
+        }
         index = pos
         titleView()?.text = st.title
         val url = st.streamUrl

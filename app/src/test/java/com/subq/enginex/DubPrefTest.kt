@@ -7,6 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 /**
  * Таблица случаев для выбора русской дорожки: нормализация языка, бейдж и
@@ -14,6 +15,7 @@ import org.robolectric.RobolectricTestRunner
  * память по серии, каналы/кодек как tie-break).
  */
 @RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
 class DubPrefTest {
 
     private fun fmt(

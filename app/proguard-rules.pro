@@ -53,3 +53,14 @@
 -keep class com.subq.enginex.EngineXCarAppService { *; }
 -keep class com.subq.enginex.EngineXVideoProjectionService { *; }
 -keep class com.subq.enginex.PlaybackService { *; }
+
+# AndroidX Car App: head-unit host instantiates Session by reflection
+# (public no-arg ctor) and screens are restored by class name (saved state).
+# Without these keeps R8 renames EngineXCarSession and strips its ctor
+# -> NoSuchMethodException in CarActivityHostImpl on launch.
+-keep class com.subq.enginex.EngineXCarSession { *; }
+-keep class com.subq.enginex.CategoryScreen { *; }
+-keep class com.subq.enginex.FolderScreen { *; }
+-keep class com.subq.enginex.NowPlayingCarScreen { *; }
+-keep class * extends androidx.car.app.Session { public <init>(); }
+-keep class * extends androidx.car.app.Screen { *; }

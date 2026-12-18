@@ -60,6 +60,14 @@ class EngineXVideoProjectionService : CarActivityService() {
     override fun onCreate() {
         super.onCreate()
         Catalog.init(applicationContext)
+        // Гарантируем общую сессию PlaybackService: без неё видео играет локальным
+        // плеером без MediaSession — виджет AA пустой, контролы на дашборде мертвы.
+        // Подключение MediaController запускает сервис и ставит playerRef (как в Radio CarApp).
+        try {
+            EngineXCarAppService.controller(applicationContext)
+        } catch (e: Exception) {
+            Log.w("EngineXVideo", "shared session warmup failed: ${e.message}")
+        }
     }
 
     override fun getCarActivity(): Class<out CarActivity> = EngineXVideoCarActivity::class.java
@@ -1521,6 +1529,10 @@ class EngineXVideoCarActivity : CarActivity() {
 
     private fun startExo(st: Station, url: String, art: ByteArray? = null) {
         stopVlc()
+        if (PlaybackService.playerRef == null) {
+            // сессия умерла/не поднялась — перезапускаем; этот старт будет локальным плеером
+            try { EngineXCarAppService.controller(applicationContext) } catch (_: Exception) {}
+        }
         val shared = PlaybackService.playerRef
         usingShared = shared != null
         val p = shared ?: ensurePlayer()

@@ -139,6 +139,30 @@ class EngineXVideoCarActivity : CarActivity() {
     private lateinit var webView: WebView
 
     private var loadRetryCount = 0
+    private var pageLoading = false
+    private var loadWatchdogFired = 0
+
+    /** Анти-зависание браузера: страница не завершилась за 20 c — reload,
+     *  ещё 20 c без финиша — пересоздание WebView (рендерер мог зависнуть без краша). */
+    private val pageWatchdog = object : Runnable {
+        override fun run() {
+            if (mode != Mode.BROWSER || !pageLoading || !::webView.isInitialized) return
+            Log.w(TAG, "page load watchdog: stage=$loadWatchdogFired url=${webView.url}")
+            if (loadWatchdogFired == 0) {
+                loadWatchdogFired = 1
+                browserStatus.text = "Страница не отвечает, перезагружаю…"
+                browserStatus.visibility = View.VISIBLE
+                webView.reload()
+                handler.postDelayed(this, 20_000)
+            } else {
+                loadWatchdogFired = 0
+                pageLoading = false
+                browserStatus.text = "Страница зависла, пересоздаю…"
+                browserStatus.visibility = View.VISIBLE
+                recoverWebView()
+            }
+        }
+    }
     private var webViewRecoverCount = 0
     private var loadRetryUrl = ""
 
@@ -904,6 +928,10 @@ class EngineXVideoCarActivity : CarActivity() {
                         loadRetryUrl = url
                         loadRetryCount = 0
                     }
+                    pageLoading = true
+                    loadWatchdogFired = 0
+                    handler.removeCallbacks(pageWatchdog)
+                    handler.postDelayed(pageWatchdog, 20_000)
                 }
 
                 override fun onReceivedError(
@@ -938,6 +966,9 @@ class EngineXVideoCarActivity : CarActivity() {
 
                 override fun onPageFinished(view: WebView?, url: String?) {
                     super.onPageFinished(view, url)
+                    pageLoading = false
+                    loadWatchdogFired = 0
+                    handler.removeCallbacks(pageWatchdog)
                     // WebView на виртуальном дисплее не перерисовывается после навигации
                     view?.invalidate()
                     view?.postInvalidateOnAnimation()
@@ -2315,6 +2346,8 @@ class EngineXVideoCarActivity : CarActivity() {
 
     private fun leaveBrowser() {
         Log.i(TAG, "leave browser")
+        pageLoading = false
+        handler.removeCallbacks(pageWatchdog)
         keyboard.visibility = View.GONE
         webView.stopLoading()
         browserPanel.visibility = View.GONE
@@ -2413,13 +2446,10 @@ class EngineXVideoCarActivity : CarActivity() {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) !=
             android.content.pm.PackageManager.PERMISSION_GRANTED
         ) {
-            browserStatus.text = "Разрешите микрофон на телефоне"
+            // CarActivity — не Activity, системный диалог из машины не показать:
+            // разрешение запрашивается в телефонном приложении (REQ_LOCAL)
+            browserStatus.text = "Нет доступа к микрофону: разрешите его в приложении на телефоне"
             browserStatus.visibility = View.VISIBLE
-            try {
-                requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 7707)
-            } catch (e: Exception) {
-                Log.w(TAG, "mic permission request failed: ${e.message}")
-            }
             return
         }
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
@@ -2461,19 +2491,6 @@ class EngineXVideoCarActivity : CarActivity() {
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ru-RU")
         r.startListening(intent)
-    }
-
-    override fun onRequestPermissionsResult(
-        requestCode: Int,
-        permissions: Array<out String>,
-        grantResults: IntArray,
-    ) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == 7707 &&
-            grantResults.firstOrNull() == android.content.pm.PackageManager.PERMISSION_GRANTED
-        ) {
-            startVoiceSearch()
-        }
     }
 
     private fun buildKeyboard() {
@@ -2528,13 +2545,19 @@ class EngineXVideoCarActivity : CarActivity() {
 
     /** В странице ли сейчас фокус в поле ввода (input/textarea/contenteditable). */
     private fun pageEditableFocused(cb: (Boolean) -> Unit) {
+        // зависший JS страницы не должен хоронить клавиатуру: таймаут 800 мс → «не в поле»
+        val answered = java.util.concurrent.atomic.AtomicBoolean(false)
+        fun done(v: Boolean) {
+            if (answered.compareAndSet(false, true)) cb(v)
+        }
+        handler.postDelayed({ done(false) }, 800)
         try {
             webView.evaluateJavascript(
                 "(function(){var e=document.activeElement;if(!e)return false;" +
                     "var t=e.tagName;return (t=='INPUT'&&e.type!='hidden')||t=='TEXTAREA'||e.isContentEditable;})()",
-            ) { v -> cb(v == "true") }
+            ) { v -> done(v == "true") }
         } catch (e: Exception) {
-            cb(false)
+            done(false)
         }
     }
 
@@ -2627,6 +2650,12 @@ class EngineXVideoCarActivity : CarActivity() {
             return true
         }
         return super.onKeyDown(keyCode, event)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // пара к onPause: без onResume WebView замерзает после сворачивания/возврата
+        if (::webView.isInitialized) webView.onResume()
     }
 
     override fun onPause() {

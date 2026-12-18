@@ -1853,7 +1853,8 @@ class MainActivity : Activity() {
         checkSelfPermission(localPermission()) == PackageManager.PERMISSION_GRANTED
 
     private fun requestLocalPermission() {
-        requestPermissions(arrayOf(localPermission()), REQ_LOCAL)
+        // RECORD_AUDIO здесь же: голосовой поиск браузера в Android Auto
+        requestPermissions(arrayOf(localPermission(), Manifest.permission.RECORD_AUDIO), REQ_LOCAL)
     }
 
     override fun onRequestPermissionsResult(

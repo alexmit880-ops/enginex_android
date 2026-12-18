@@ -213,24 +213,30 @@ class EngineXVideoCarActivity : CarActivity() {
     private val videoListener = object : Player.Listener {
         override fun onPlayerError(error: PlaybackException) {
             Log.e(TAG, "player error: ${error.errorCodeName} ${error.message}")
-            // 403 от источника (Invidious/Rutube отклонили URL: протух/привязан к IP):
-            // помечаем хост плохим, сбрасываем кеш и резолвим заново — один раз на элемент.
+            // 403 от источника (URL привязан к IP/протух; выход прокси ротируется):
+            // сначала свежий резолв с ТОГО ЖЕ хоста (новый подписанный URL под текущий IP,
+            // ~2 c) — помечать хост плохим сразу нельзя: остальные инстансы могут не ответить
+            // за дедлайн, и экран висит 20 c. Пометка — только после второго 403 подряд.
             val cur = items.getOrNull(index)
-            if (!usingVlc && cur != null && httpRetryForId != cur.id &&
+            if (!usingVlc && cur != null &&
                 (cur.id.startsWith("yt:") || cur.id.startsWith("rutube:")) &&
                 error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS
             ) {
-                httpRetryForId = cur.id
-                statusView.text = "Источник отклонил запрос, обновляю адрес…"
-                Log.w(TAG, "http 403 -> re-resolve once: ${cur.id}")
+                if (httpRetryForId != cur.id) {
+                    httpRetryForId = cur.id
+                    statusView.text = "Источник отклонил запрос, обновляю адрес…"
+                    Log.w(TAG, "http 403 -> fresh re-resolve once: ${cur.id}")
+                    if (cur.id.startsWith("yt:")) {
+                        Catalog.invalidateYouTubeTracks(cur.id.removePrefix("yt:"))
+                    }
+                    handler.postDelayed({
+                        if (mode == Mode.PLAYER && items.getOrNull(index)?.id == cur.id) playAt(index)
+                    }, 800)
+                    return
+                }
                 if (cur.id.startsWith("yt:")) {
                     Catalog.markInvidiousHostFailed(android.net.Uri.parse(currentUrl).host)
-                    Catalog.invalidateYouTubeTracks(cur.id.removePrefix("yt:"))
                 }
-                handler.postDelayed({
-                    if (mode == Mode.PLAYER && items.getOrNull(index)?.id == cur.id) playAt(index)
-                }, 800)
-                return
             }
             statusView.text = "Ошибка источника: ${error.errorCodeName}"
             // per-file fallback: Exo не осилил -> VLC, один раз (без цикла).

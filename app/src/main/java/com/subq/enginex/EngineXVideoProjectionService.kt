@@ -307,7 +307,9 @@ class EngineXVideoCarActivity : CarActivity() {
         }
 
         override fun onPlaybackStateChanged(state: Int) {
-            if (state == Player.STATE_ENDED) step(1)
+            // автопереход только пока пользователь в плеере: иначе конец трека
+            // насильно возвращал на экран плеера из списков/меню («Моя волна»)
+            if (state == Player.STATE_ENDED && mode == Mode.PLAYER) step(1)
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
@@ -316,11 +318,13 @@ class EngineXVideoCarActivity : CarActivity() {
             val i = items.indexOfFirst { it.id == id }
             if (i >= 0 && i != index) {
                 index = i
-                titleView.text = items[i].title
-                subtitleView.text = items[i].subtitle
-                videoCover.visibility = View.VISIBLE
-                artView.visibility = View.VISIBLE
-                artView.load(Catalog.posterUrl(items[i]) ?: android.R.drawable.ic_media_play)
+                if (mode == Mode.PLAYER) {
+                    titleView.text = items[i].title
+                    subtitleView.text = items[i].subtitle
+                    videoCover.visibility = View.VISIBLE
+                    artView.visibility = View.VISIBLE
+                    artView.load(Catalog.posterUrl(items[i]) ?: android.R.drawable.ic_media_play)
+                }
             }
         }
     }
@@ -1144,7 +1148,8 @@ class EngineXVideoCarActivity : CarActivity() {
         listParent = Mode.GROUPS
         playerPanel.visibility = View.GONE
         miniWidget.visibility = View.GONE
-        player?.pause()
+        (activePlayer())?.pause()
+        (activePlayer())?.clearVideoSurface()
         showList("Видео", groups.map { it.title })
     }
 
@@ -1181,6 +1186,10 @@ class EngineXVideoCarActivity : CarActivity() {
         listView.visibility = View.VISIBLE
         listView.requestFocus()
         floatBack.visibility = View.VISIBLE
+        // виртуальный дисплей AA может не перерисоваться сам: форсим кадр,
+        // иначе поверх списка остаётся последний кадр видео
+        listView.rootView?.invalidate()
+        listView.postInvalidateOnAnimation()
     }
 
     private fun showStationList(title: String, stations: List<Station>) {
@@ -1264,6 +1273,10 @@ class EngineXVideoCarActivity : CarActivity() {
         listView.visibility = View.VISIBLE
         listView.requestFocus()
         floatBack.visibility = View.VISIBLE
+        // виртуальный дисплей AA может не перерисоваться сам: форсим кадр,
+        // иначе поверх списка остаётся последний кадр видео
+        listView.rootView?.invalidate()
+        listView.postInvalidateOnAnimation()
     }
 
     private fun onListClick(pos: Int) {
@@ -1696,7 +1709,7 @@ class EngineXVideoCarActivity : CarActivity() {
      *  Рецепт из рабочей сборки: софтовый avcodec-декодер + setVideoView(SurfaceView). */
     private fun playVlc(url: String) {
         try {
-            player?.pause()
+            (activePlayer())?.pause()
             player?.clearVideoSurface()
             PlaybackService.playerRef?.clearVideoSurface()
             usingVlc = true
@@ -1919,6 +1932,7 @@ class EngineXVideoCarActivity : CarActivity() {
     private fun closeVideo() {
         Log.i(TAG, "close video")
         if (usingVlc) vlcPlayer?.pause() else (activePlayer())?.pause()
+        if (!usingVlc) (activePlayer())?.clearVideoSurface()
         mode = Mode.LIST
         playerPanel.visibility = View.GONE
         miniWidget.visibility = View.VISIBLE
@@ -1927,7 +1941,8 @@ class EngineXVideoCarActivity : CarActivity() {
 
     /** Заглушка вместо платного контента: экран в машине с подсказкой, как активировать ключ. */
     private fun showProPaywall() {
-        player?.pause()
+        (activePlayer())?.pause()
+        (activePlayer())?.clearVideoSurface()
         vlcPlayer?.pause()
         mode = Mode.PLAYER
         listView.visibility = View.GONE
@@ -2097,6 +2112,11 @@ class EngineXVideoCarActivity : CarActivity() {
                 val startIdx = items.size
                 items = items + fresh
                 Log.i(TAG, "radio extended: +${fresh.size} (total ${items.size})")
+                if (mode != Mode.PLAYER) {
+                    // пользователь уже вышел из плеера — насильно не возвращаем
+                    Log.i(TAG, "radio extended while not in player, skip autoplay")
+                    return@post
+                }
                 playAt(startIdx)
             }
         }.start()
@@ -2213,7 +2233,8 @@ class EngineXVideoCarActivity : CarActivity() {
     private fun goBack() {
         when (mode) {
             Mode.PLAYER -> {
-                player?.pause()
+                (activePlayer())?.pause()
+                (activePlayer())?.clearVideoSurface()
                 vlcPlayer?.pause()
                 mode = Mode.LIST
                 playerPanel.visibility = View.GONE
@@ -2259,7 +2280,7 @@ class EngineXVideoCarActivity : CarActivity() {
 
     private fun exitToMenu() {
         Log.i(TAG, "exit to AA menu")
-        player?.pause()
+        (activePlayer())?.pause()
         super.onBackPressed()
     }
 
@@ -2273,7 +2294,7 @@ class EngineXVideoCarActivity : CarActivity() {
         }
         mode = Mode.BROWSER
         webStart = startUrl
-        player?.pause()
+        (activePlayer())?.pause()
         playerPanel.visibility = View.GONE
         miniWidget.visibility = View.GONE
         listView.visibility = View.GONE
@@ -2438,7 +2459,7 @@ class EngineXVideoCarActivity : CarActivity() {
         val token = ++rutubeToken
         mode = Mode.COLLECTIONS
         listParent = Mode.COLLECTIONS
-        player?.pause()
+        (activePlayer())?.pause()
         playerPanel.visibility = View.GONE
         miniWidget.visibility = View.GONE
         browserPanel.visibility = View.GONE

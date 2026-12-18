@@ -26,6 +26,12 @@ Download the APK from [Releases](https://github.com/alexmit880-ops/enginex_andro
 | Source code | Open, GPL-3.0 | Closed source |
 | Android Auto video, IPTV, equalizer | via EngineX Pro license | via EngineX Pro license |
 
+## Demo
+
+<p align="center">
+  <img src="asset/demo.gif" alt="EngineX demo" width="760">
+</p>
+
 ## Features ✨
 
 - **Internet radio** from all over the world — genres, countries and search (Radio Browser), plus all SomaFM channels

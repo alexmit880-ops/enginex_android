@@ -51,6 +51,7 @@
             android:name=".CarVideoActivity"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|uiMode"
             android:exported="true"
+            android:icon="@drawable/ic_video_service"
             android:label="EngineX Видео"
             android:theme="@android:style/Theme.Material.NoActionBar">
             <intent-filter>
@@ -89,7 +90,7 @@
             android:name=".EngineXVideoProjectionService"
             android:exported="true"
             android:label="EngineX Видео"
-            android:icon="@mipmap/ic_launcher">
+            android:icon="@drawable/ic_video_service">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="com.google.android.gms.car.category.CATEGORY_PROJECTION" />
@@ -101,7 +102,7 @@
             android:name=".EngineXVideoCarAppService"
             android:exported="true"
             android:label="EngineX Видео"
-            android:icon="@mipmap/ic_launcher">
+            android:icon="@drawable/ic_video_service">
             <intent-filter>
                 <action android:name="androidx.car.app.CarAppService" />
                 <category android:name="androidx.car.app.category.NAVIGATION" />

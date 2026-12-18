@@ -288,6 +288,7 @@ class EngineXVideoCarActivity : CarActivity() {
         override fun onVideoSizeChanged(videoSize: VideoSize) {
             if (videoSize.width > 0 && videoSize.height > 0) {
                 artView.visibility = View.GONE
+                videoCover.visibility = View.GONE
                 applyAspect(videoSize.width, videoSize.height)
             } else {
                 // аудио: показываем обложку вместо чёрного экрана
@@ -1723,7 +1724,11 @@ class EngineXVideoCarActivity : CarActivity() {
                     MediaPlayer.Event.Vout -> {
                         vlcGotVout = true
                         handler.removeCallbacks(vlcWatchdog)
-                        handler.post { videoCover.visibility = View.GONE }
+                        // карточку тоже прячем: иначе обложка остаётся поверх VLC-видео
+                        handler.post {
+                            videoCover.visibility = View.GONE
+                            artView.visibility = View.GONE
+                        }
                     }
                     MediaPlayer.Event.EncounteredError -> {
                         handler.removeCallbacks(vlcWatchdog)
@@ -1933,6 +1938,7 @@ class EngineXVideoCarActivity : CarActivity() {
         Log.i(TAG, "close video")
         if (usingVlc) vlcPlayer?.pause() else (activePlayer())?.pause()
         if (!usingVlc) (activePlayer())?.clearVideoSurface()
+        artView.visibility = View.GONE
         mode = Mode.LIST
         playerPanel.visibility = View.GONE
         miniWidget.visibility = View.VISIBLE
@@ -2127,6 +2133,8 @@ class EngineXVideoCarActivity : CarActivity() {
         if (items.isEmpty()) return
         listParent = Mode.PLAYER
         mode = Mode.LIST
+        (activePlayer())?.clearVideoSurface()
+        artView.visibility = View.GONE
         playerPanel.visibility = View.GONE
         miniWidget.visibility = View.VISIBLE
         showStationList(groupTitle, items)
@@ -2236,6 +2244,7 @@ class EngineXVideoCarActivity : CarActivity() {
                 (activePlayer())?.pause()
                 (activePlayer())?.clearVideoSurface()
                 vlcPlayer?.pause()
+                artView.visibility = View.GONE
                 mode = Mode.LIST
                 playerPanel.visibility = View.GONE
                 miniWidget.visibility = View.VISIBLE

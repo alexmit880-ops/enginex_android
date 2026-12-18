@@ -405,6 +405,16 @@
             android:text="■"
             android:textColor="#ffffff"
             android:textSize="18sp" />
+
+        <Button
+            android:id="@+id/btn_np_eq"
+            android:layout_width="52dp"
+            android:layout_height="52dp"
+            android:layout_marginStart="28dp"
+            android:background="@drawable/bg_circle_dark"
+            android:text="EQ"
+            android:textColor="#ffffff"
+            android:textSize="14sp" />
     </LinearLayout>
 
     <LinearLayout

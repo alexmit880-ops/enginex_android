@@ -341,6 +341,17 @@ class NowPlayingCarScreen(carContext: CarContext, private val station: Station) 
                     }
                     .build()
             )
+            .addAction(
+                Action.Builder()
+                    .setTitle("EQ")
+                    .setOnClickListener {
+                        if (Pro.isPro(carContext)) {
+                            AudioFx.setPreset(carContext, AudioFx.next())
+                        }
+                        invalidate()
+                    }
+                    .build()
+            )
             .build()
         val pane = Pane.Builder()
             .addRow(

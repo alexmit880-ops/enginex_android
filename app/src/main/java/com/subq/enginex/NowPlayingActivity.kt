@@ -239,6 +239,18 @@ class NowPlayingActivity : Activity() {
             controller?.stop()
             finish()
         }
+        findViewById<Button>(R.id.btn_np_eq).setOnClickListener {
+            if (!Pro.isPro(this)) {
+                ProUi.show(this) {}
+                return@setOnClickListener
+            }
+            AudioFx.load(this)
+            val p = AudioFx.next()
+            AudioFx.setPreset(this, p)
+            android.widget.Toast.makeText(
+                this, "Эквалайзер: ${p.label}", android.widget.Toast.LENGTH_SHORT,
+            ).show()
+        }
 
         btnClose.setOnClickListener { finish() }
         findViewById<Button>(R.id.btn_np_prev).setOnClickListener {

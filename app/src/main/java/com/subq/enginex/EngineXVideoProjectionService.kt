@@ -932,7 +932,7 @@ class EngineXVideoCarActivity : CarActivity() {
                     pageLoading = true
                     loadWatchdogFired = 0
                     handler.removeCallbacks(pageWatchdog)
-                    handler.postDelayed(pageWatchdog, 20_000)
+                    handler.postDelayed(pageWatchdog, 30_000)
                 }
 
                 override fun onReceivedError(
@@ -1023,6 +1023,16 @@ class EngineXVideoCarActivity : CarActivity() {
             setLayerType(View.LAYER_TYPE_SOFTWARE, null)
             // без WebChromeClient видео на страницах не разворачивается на весь экран
             webChromeClient = object : WebChromeClient() {
+                override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                    super.onProgressChanged(view, newProgress)
+                    // страница фактически загрузилась (SPA/long-polling могут задерживать
+                    // onPageFinished): watchdog больше не нужен
+                    if (newProgress >= 100) {
+                        pageLoading = false
+                        loadWatchdogFired = 0
+                        handler.removeCallbacks(pageWatchdog)
+                    }
+                }
                 override fun onShowCustomView(view: View, callback: CustomViewCallback?) {
                     if (browserFullscreen != null) {
                         callback?.onCustomViewHidden()
@@ -2688,8 +2698,10 @@ class EngineXVideoCarActivity : CarActivity() {
     }
 
     override fun onPause() {
-        // музыка должна продолжать играть, когда приложение скрыто
-        webView.onPause()
+        // музыка должна продолжать играть, когда приложение скрыто.
+        // Но при играющем fullscreen-видео WebView НЕ паузим: onPause ставит
+        // HTML5-видео на паузу (фильмы на Зоне «сразу паузились» при потере фокуса)
+        if (::webView.isInitialized && browserFullscreen == null) webView.onPause()
         super.onPause()
     }
 

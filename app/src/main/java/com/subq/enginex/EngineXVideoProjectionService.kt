@@ -404,13 +404,21 @@ class EngineXVideoCarActivity : CarActivity() {
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
             )
+            setOnClickListener { toggleControls() }
         }
         playerPanel.addView(videoCover)
 
         // карточка обложки (Apple Music): скруглённая, с тенью, по центру;
         // видна до первого кадра и для аудио-контента
         artView = ImageView(this).apply {
-            val artSize = minOf((resources.displayMetrics.widthPixels * 0.62f).toInt(), dp(300))
+            // размер ограничен и по высоте: на плотных экранах (DHU/авто) 300dp может
+            // превысить высоту панели и закрыть контролы
+            val dm = resources.displayMetrics
+            val artSize = minOf(
+                (dm.widthPixels * 0.58f).toInt(),
+                (dm.heightPixels * 0.42f).toInt(),
+                dp(280),
+            )
             layoutParams = FrameLayout.LayoutParams(artSize, artSize, Gravity.CENTER)
             scaleType = ImageView.ScaleType.CENTER_CROP
             clipToOutline = true
@@ -419,8 +427,10 @@ class EngineXVideoCarActivity : CarActivity() {
                     outline.setRoundRect(0, 0, v.width, v.height, dp(18).toFloat())
                 }
             }
-            elevation = dp(12).toFloat()
+            elevation = dp(6).toFloat()
             setBackgroundColor(Color.parseColor("#1B1E24"))
+            // тап по обложке — как тап по видео: показать/скрыть контролы
+            setOnClickListener { toggleControls() }
         }
         playerPanel.addView(artView)
 
@@ -455,6 +465,7 @@ class EngineXVideoCarActivity : CarActivity() {
 
         // верхняя строка: закрыть слева, по центру заголовок, справа режимы
         topBar = LinearLayout(this).apply {
+            elevation = dp(16).toFloat()
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             layoutParams = FrameLayout.LayoutParams(
@@ -509,6 +520,7 @@ class EngineXVideoCarActivity : CarActivity() {
                 bottomMargin = dp(12)
                 topMargin = dp(28)
             }
+            elevation = dp(16).toFloat()
             setPadding(dp(8), dp(20), dp(8), dp(10))
             background = android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
@@ -2130,7 +2142,11 @@ class EngineXVideoCarActivity : CarActivity() {
                 else -> showGroups()
             }
             Mode.FOLDERS, Mode.COLLECTIONS, Mode.BOOKGENRES -> showGroups()
-            Mode.BROWSER -> if (webView.canGoBack()) webView.goBack() else leaveBrowser()
+            Mode.BROWSER -> if (webView.visibility != View.VISIBLE) {
+                // ручной поиск книг: WebView скрыт, его история не видна — сразу выход,
+                // иначе ⌫ бесконечно «назад» по невидимой истории (ловушка)
+                leaveBrowser()
+            } else if (webView.canGoBack()) webView.goBack() else leaveBrowser()
             Mode.GROUPS -> exitToMenu()
         }
     }

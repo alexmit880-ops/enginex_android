@@ -1560,7 +1560,7 @@ class EngineXVideoCarActivity : CarActivity() {
                 val mediaItems = playable.mapIndexed { qp, pair ->
                     if (qp == pos) pair.second.toMediaItem(art) else pair.second.toMediaItem()
                 }
-                shared.setMediaItems(mediaItems, pos, 0L)
+                shared.setMediaItems(mediaItems, pos, savedPosFor(st))
                 shared.prepare()
                 shared.play()
                 return
@@ -1587,7 +1587,23 @@ class EngineXVideoCarActivity : CarActivity() {
                 .build()
         )
         p.prepare()
+        val savedPos = savedPosFor(st)
+        if (savedPos > 5_000) {
+            p.seekTo(savedPos)
+            Log.i(TAG, "resume ${st.id} at ${savedPos / 1000}s")
+        }
         p.play()
+    }
+
+    /** Сохранённая позиция книги/песни: те же prefs, что читает PlaybackService
+     *  в onSetMediaItems — но видео ставит очередь напрямую в плеер, мимо колбэка сессии. */
+    private fun savedPosFor(st: Station): Long {
+        if (!st.id.startsWith("bookfile:") && !st.id.startsWith("local:")) return 0L
+        return try {
+            getSharedPreferences("enginex_progress", MODE_PRIVATE).getLong("pos:${st.id}", 0L)
+        } catch (e: Exception) {
+            0L
+        }
     }
 
     /** Ручной выбор движка для текущего файла (артефакты не ловятся как ошибка). */

@@ -314,8 +314,7 @@ class EngineXVideoCarActivity : CarActivity() {
                 videoCover.visibility = View.GONE
                 val curId = items.getOrNull(index)?.id.orEmpty()
                 if (curId.startsWith("bookfile:") || curId.startsWith("local:")) {
-                    surfaceView.visibility = View.GONE
-                    if (!usingVlc) (activePlayer())?.clearVideoSurface()
+                    items.getOrNull(index)?.let { applySurfaceForItem(it) }
                 }
             }
         }
@@ -350,6 +349,7 @@ class EngineXVideoCarActivity : CarActivity() {
                     videoCover.visibility = View.VISIBLE
                     artView.visibility = View.VISIBLE
                     artView.load(Catalog.posterUrl(items[i]) ?: android.R.drawable.ic_media_play)
+                    applySurfaceForItem(items[i])
                 }
             }
         }
@@ -1901,6 +1901,15 @@ class EngineXVideoCarActivity : CarActivity() {
         }.start()
     }
 
+    /** Видимость поверхности по типу элемента: аудио — прячем и отвязываем (иначе остаётся
+     *  последний кадр предыдущего видео), видео-адаптивные — INVISIBLE до первого кадра (w>0 покажет). */
+    private fun applySurfaceForItem(st: Station) {
+        val audioOnly = st.id.startsWith("bookfile:") || st.id.startsWith("local:") ||
+            st.id.startsWith("radio:") || st.id.startsWith("somafm:") || st.id.startsWith("soundcloud:")
+        surfaceView.visibility = if (audioOnly) View.GONE else View.INVISIBLE
+        if (audioOnly && !usingVlc) (activePlayer())?.clearVideoSurface()
+    }
+
     private fun playAt(pos: Int) {
         if (items.isEmpty()) return
         if (!Pro.isPro(this)) {
@@ -1965,8 +1974,7 @@ class EngineXVideoCarActivity : CarActivity() {
         listView.visibility = View.GONE
         playerPanel.visibility = View.VISIBLE
         // аудио-типы сразу без поверхности: иначе на ней остаётся кадр прошлого видео
-        surfaceView.visibility =
-            if (st.id.startsWith("bookfile:") || st.id.startsWith("local:")) View.GONE else View.VISIBLE
+        applySurfaceForItem(st)
         miniWidget.visibility = View.GONE
         videoCover.visibility = View.VISIBLE
         floatBack.visibility = View.GONE

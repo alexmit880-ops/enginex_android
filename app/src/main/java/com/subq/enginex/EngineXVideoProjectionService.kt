@@ -1882,6 +1882,12 @@ class EngineXVideoCarActivity : CarActivity() {
             statusView.text = "Экспериментально: видео в машине — только на стоянке " +
                 "и для пассажира. Не смотрите за рулём в движении. " +
                 "Нажмите ещё раз, чтобы продолжить."
+            // панель открываем сразу: иначе statusView в скрытой панели и тап выглядит мёртвым
+            mode = Mode.PLAYER
+            listView.visibility = View.GONE
+            playerPanel.visibility = View.VISIBLE
+            miniWidget.visibility = View.GONE
+            floatBack.visibility = View.GONE
             showControls()
             return
         }

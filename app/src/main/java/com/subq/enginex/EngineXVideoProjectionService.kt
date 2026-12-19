@@ -209,6 +209,7 @@ class EngineXVideoCarActivity : CarActivity() {
     private var repeatMode = 0
     private var resIndex = 0
     private lateinit var eqButton: TextView
+    private lateinit var subButton: TextView
     private lateinit var favButton: TextView
     private lateinit var shuffleButton: TextView
     private lateinit var repeatButton: TextView
@@ -329,6 +330,7 @@ class EngineXVideoCarActivity : CarActivity() {
                     titleView.text = items[i].title
                     subtitleView.text = items[i].subtitle
                     updateFavButton()
+                    updateSubButton()
                     videoCover.visibility = View.VISIBLE
                     artView.visibility = View.VISIBLE
                     artView.load(Catalog.posterUrl(items[i]) ?: android.R.drawable.ic_media_play)
@@ -678,6 +680,23 @@ class EngineXVideoCarActivity : CarActivity() {
             }
         }
         secondaryRow.addView(favButton)
+        subButton = overlayButton("👤", 52, 40, 16f) {
+            val st = items.getOrNull(index)
+            val sub = st?.let { AuthorSubscriptions.subFromStation(it) }
+            if (st == null || sub == null) {
+                statusView.text = "Автор не определён"
+            } else {
+                val (newSubs, added) =
+                    AuthorSubscriptions.toggle(storedAuthorSubs(), sub)
+                saveAuthorSubs(newSubs)
+                updateSubButton()
+                statusView.text =
+                    if (added) "Подписка на автора «${sub.name}»"
+                    else "Отписка от автора «${sub.name}»"
+            }
+            showControls()
+        }
+        secondaryRow.addView(subButton)
         speedButton = overlayButton("1x", 52, 40, 13f) { cycleSpeed() }
         secondaryRow.addView(speedButton)
         sleepButton = overlayButton("⏲", 52, 40, 13f) { cycleSleep() }
@@ -1140,22 +1159,26 @@ class EngineXVideoCarActivity : CarActivity() {
             handler.post {
                 if (token != catalogLoadToken) return@post
                 val list = mutableListOf<Group>()
+                // Структура корня — как в радио-версии (CategoryScreen):
+                // Моя волна → YouTube Music → Радио Live → SomaFM → IPTV → Избранное → Подписки;
+                // ниже — видео-специфичные разделы.
                 if (BookMemory.list(this@EngineXVideoCarActivity).isNotEmpty()) {
                     list.add(Group("Продолжить слушать", memory = true) { emptyList() })
                 }
-                if (iptv.isNotEmpty()) list.add(Group("IPTV · ${iptv.size} каналов") { iptv })
-                if (local.isNotEmpty()) {
-                    list.add(Group("Локальные видео · ${local.size} файлов", byFolder = true) { local })
-                }
-                list.add(Group("Локальные песни", byFolder = true) { Catalog.loadLocalSongs() })
-                list.add(Group("Аудиокниги", books = true) { emptyList() })
                 list.add(Group("Моя волна") { Catalog.waveQueueCached() })
                 list.add(Group("YouTube Music") { Catalog.youtubeMusicTop() })
                 list.add(Group("Радио Live") { Catalog.radioStationsNow() })
-                list.add(Group("RuTube", rutube = true) { emptyList() })
-                list.add(Group("YouTube", web = "https://m.youtube.com/") { emptyList() })
+                list.add(Group("SomaFM") { Catalog.somaFm })
+                if (iptv.isNotEmpty()) list.add(Group("IPTV", byFolder = true) { iptv })
                 list.add(Group("Избранное") { Catalog.favoriteStations() })
                 list.add(Group("Подписки") { Catalog.authorSubscriptionStations(storedAuthorSubs()) })
+                if (local.isNotEmpty()) {
+                    list.add(Group("Локальные видео", byFolder = true) { local })
+                }
+                list.add(Group("Локальные песни", byFolder = true) { Catalog.loadLocalSongs() })
+                list.add(Group("Аудиокниги", books = true) { emptyList() })
+                list.add(Group("RuTube", rutube = true) { emptyList() })
+                list.add(Group("YouTube", web = "https://m.youtube.com/") { emptyList() })
                 list.add(Group("Браузер", web = "home") { emptyList() })
                 groups = list
                 Log.i(TAG, "groups: ${groups.map { it.title }}")
@@ -1718,6 +1741,7 @@ class EngineXVideoCarActivity : CarActivity() {
         subtitleView.text = st.subtitle
         updateEqButton()
         updateFavButton()
+        updateSubButton()
         applyArtworkBackdrop(null)
         statusView.text = ""
         mode = Mode.PLAYER
@@ -2176,6 +2200,7 @@ class EngineXVideoCarActivity : CarActivity() {
         if (autoHide) handler.postDelayed(hideControls, 4_000)
         updateEqButton()
         updateFavButton()
+        updateSubButton()
         handler.removeCallbacks(progressTick)
         handler.post(progressTick)
     }
@@ -2393,6 +2418,21 @@ class EngineXVideoCarActivity : CarActivity() {
         eqButton.text = if (p == AudioFx.Preset.OFF) "EQ" else p.label
         eqButton.setTextColor(
             if (p == AudioFx.Preset.OFF) Color.WHITE else Color.parseColor("#4DD0E1"),
+        )
+    }
+
+    private fun updateSubButton() {
+        if (!::subButton.isInitialized) return
+        val st = items.getOrNull(index)
+        val sub = st?.let { AuthorSubscriptions.subFromStation(it) }
+        val subscribed =
+            sub != null && storedAuthorSubs().any { AuthorSubscriptions.matches(it, sub) }
+        subButton.setTextColor(
+            when {
+                subscribed -> Color.parseColor("#4DD0E1")
+                sub != null -> Color.WHITE
+                else -> Color.parseColor("#93A0B4")
+            },
         )
     }
 

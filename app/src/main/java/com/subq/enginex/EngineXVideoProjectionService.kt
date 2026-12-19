@@ -2284,7 +2284,8 @@ class EngineXVideoCarActivity : CarActivity() {
                     .setUsage(androidx.media3.common.C.USAGE_MEDIA)
                     .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
                     .build(),
-                true,
+                // handleAudioFocus=false: отказ фокуса в DHU/AA не должен ставить паузу на старте
+                false,
             )
             .build()
         p.addListener(videoListener)

@@ -96,7 +96,7 @@ class PlaybackService : MediaLibraryService() {
                     .setUsage(androidx.media3.common.C.USAGE_MEDIA)
                     .setContentType(androidx.media3.common.C.AUDIO_CONTENT_TYPE_MUSIC)
                     .build(),
-                true, // handleAudioFocus: пауза при звонке/навигация, resume после
+                false, // фокус в AA ведёт Gearhead; телефонный DENIED не должен паузить машину
             )
             .build()
         player.trackSelectionParameters = player.trackSelectionParameters

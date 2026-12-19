@@ -72,6 +72,11 @@ object Catalog {
     const val IPTV_GROUP_PREFIX = "iptvgrp:"
     const val CAT_RADIO_ALL = "cat:radio_all"
     const val CAT_RADIO_RU = "cat:radio_ru"
+    const val CAT_HOME = "cat:home"
+    const val CAT_SUBS = "cat:subs"
+    const val CAT_LOCAL_SONGS = "cat:local_songs"
+    const val CAT_LOCAL_VIDEOS = "cat:local_videos"
+    const val CAT_BOOKGENRE_PREFIX = "cat:bookgenre:"
     const val RADIO_GENRE_PREFIX = "radiogenre:"
 
     private lateinit var appContext: Context
@@ -1135,6 +1140,32 @@ object Catalog {
             }
         }.start()
     }
+
+    /** Подписки авторов: prefs (тот же ключ, что у телефона/видео) + метка изменения для синка. */
+    fun storedAuthorSubs(): List<AuthorSub> =
+        AuthorSubscriptions.parse(prefs.getString("author_subscriptions", null))
+
+    fun saveAuthorSubs(subs: List<AuthorSub>) {
+        prefs.edit()
+            .putString("author_subscriptions", AuthorSubscriptions.toJson(subs))
+            .putLong("author_subs_ts", System.currentTimeMillis())
+            .apply()
+    }
+
+    /** Книги «Продолжить слушать» как Station (id book:... → главы по тапу). */
+    fun memoryBookStations(): List<Station> = BookMemory.list(appContext).map {
+        Station(
+            id = "book:" + it.identifier,
+            title = it.title,
+            subtitle = it.lastFileTitle +
+                if (it.positionMs > 0) " · ${it.positionMs / 60_000} мин" else "",
+            streamUrl = "",
+            artworkUrl = it.artwork,
+        )
+    }
+
+    /** Главная: история треков/радио + книги «продолжить». */
+    fun homeStations(): List<Station> = dedupStations(memoryBookStations() + recentStations())
 
     fun stationById(id: String): Station? =
         (radioTop + somaFm + iptvChannels + localSongs + localVideos).firstOrNull { it.id == id }

@@ -140,6 +140,7 @@ class EngineXCarSession : Session() {
 }
 
 private fun categoryTitle(id: String): String = when (id) {
+    Catalog.CAT_HOME -> "Главная"
     Catalog.CAT_WAVE -> "Моя волна"
     Catalog.CAT_YTM -> "YouTube Music"
     Catalog.CAT_CHART -> "Чарты"
@@ -147,27 +148,40 @@ private fun categoryTitle(id: String): String = when (id) {
     Catalog.CAT_SOMA -> "SomaFM"
     Catalog.CAT_IPTV -> "IPTV"
     Catalog.CAT_FAVS -> "Избранное"
-    else -> id.removePrefix(Catalog.IPTV_GROUP_PREFIX).ifEmpty { "Без жанра" }
+    Catalog.CAT_SUBS -> "Подписки"
+    Catalog.CAT_LOCAL_SONGS -> "Аудио"
+    Catalog.CAT_LOCAL_VIDEOS -> "Видео"
+    else -> when {
+        id.startsWith(Catalog.CAT_BOOKGENRE_PREFIX) ->
+            id.removePrefix(Catalog.CAT_BOOKGENRE_PREFIX).replaceFirstChar { it.uppercase() }
+        else -> id.removePrefix(Catalog.IPTV_GROUP_PREFIX).ifEmpty { "Без жанра" }
+    }
 }
 
 class CategoryScreen(carContext: CarContext) : Screen(carContext) {
 
     override fun onGetTemplate(): Template {
         val list = ItemList.Builder()
-        fun row(id: String) {
+        fun row(title: String, make: () -> Screen) {
             list.addItem(
                 Row.Builder()
-                    .setTitle(categoryTitle(id))
-                    .setOnClickListener { screenManager.push(FolderScreen(carContext, id)) }
+                    .setTitle(title)
+                    .setOnClickListener { screenManager.push(make()) }
                     .build()
             )
         }
-        row(Catalog.CAT_WAVE)
-        row(Catalog.CAT_YTM)
-        row(Catalog.CAT_RADIO)
-        row(Catalog.CAT_SOMA)
-        if (Catalog.iptvChannels.isNotEmpty()) row(Catalog.CAT_IPTV)
-        if (Catalog.favorites().isNotEmpty()) row(Catalog.CAT_FAVS)
+        // единая структура с видео-версией: Главная → Радио и ТВ → Медиатека →
+        // Аудиокниги → Избранное → Подписки
+        row("Главная") { FolderScreen(carContext, Catalog.CAT_HOME) }
+        row("Радио и ТВ") { TilesCarScreen(carContext, "radiotv") }
+        row("Медиатека") { TilesCarScreen(carContext, "library") }
+        row("Аудиокниги") { BooksCarScreen(carContext) }
+        if (Catalog.favorites().isNotEmpty()) {
+            row("Избранное") { FolderScreen(carContext, Catalog.CAT_FAVS) }
+        }
+        if (Catalog.storedAuthorSubs().isNotEmpty()) {
+            row("Подписки") { FolderScreen(carContext, Catalog.CAT_SUBS) }
+        }
         return ListTemplate.Builder()
             .setTitle("EngineX Radio")
             .setSingleList(list.build())
@@ -187,7 +201,15 @@ class FolderScreen(carContext: CarContext, private val categoryId: String) : Scr
         Catalog.CAT_YTM -> Catalog.youtubeMusicTop()
         Catalog.CAT_CHART -> Catalog.youtubeChartsTop()
         Catalog.CAT_RADIO -> Catalog.radioTop
-        else -> stations
+        Catalog.CAT_HOME -> Catalog.homeStations()
+        Catalog.CAT_SUBS -> Catalog.authorSubscriptionStations(Catalog.storedAuthorSubs())
+        Catalog.CAT_LOCAL_SONGS -> Catalog.loadLocalSongs()
+        Catalog.CAT_LOCAL_VIDEOS -> Catalog.loadLocalVideos()
+        else -> if (categoryId.startsWith(Catalog.CAT_BOOKGENRE_PREFIX)) {
+            Catalog.archiveAudioSearch(categoryId.removePrefix(Catalog.CAT_BOOKGENRE_PREFIX))
+        } else {
+            stations
+        }
     }
 
     private fun startLoad() {
@@ -203,6 +225,10 @@ class FolderScreen(carContext: CarContext, private val categoryId: String) : Scr
                     Catalog.CAT_RADIO -> Catalog.radioStationsNow()
                     Catalog.CAT_SOMA -> Catalog.somaFm
                     Catalog.CAT_FAVS -> Catalog.favoriteStations()
+                    Catalog.CAT_HOME -> Catalog.homeStations()
+                    Catalog.CAT_SUBS -> Catalog.authorSubscriptionStations(Catalog.storedAuthorSubs())
+                    Catalog.CAT_LOCAL_SONGS -> Catalog.loadLocalSongs()
+                    Catalog.CAT_LOCAL_VIDEOS -> Catalog.loadLocalVideos()
                     Catalog.CAT_IPTV -> emptyList()
                     else -> if (categoryId.startsWith(Catalog.IPTV_GROUP_PREFIX)) {
                         Catalog.iptvInGroup(categoryId.removePrefix(Catalog.IPTV_GROUP_PREFIX))
@@ -259,8 +285,12 @@ class FolderScreen(carContext: CarContext, private val categoryId: String) : Scr
                         .setTitle(st.title)
                         .addText(st.subtitle)
                         .setOnClickListener {
-                            EngineXCarAppService.playList(carContext, stations, index)
-                            screenManager.push(NowPlayingCarScreen(carContext, st))
+                            if (st.id.startsWith("book:")) {
+                                screenManager.push(ChaptersCarScreen(carContext, st))
+                            } else {
+                                EngineXCarAppService.playList(carContext, stations, index)
+                                screenManager.push(NowPlayingCarScreen(carContext, st))
+                            }
                         }
                         .build()
                 )
@@ -268,6 +298,128 @@ class FolderScreen(carContext: CarContext, private val categoryId: String) : Scr
         }
         return ListTemplate.Builder()
             .setTitle(categoryTitle(categoryId))
+            .setHeaderAction(Action.BACK)
+            .setSingleList(list.build())
+            .build()
+    }
+}
+
+/** Плиточный промежуточный экран корня радио: «Радио и ТВ» / «Радио» / «Медиатека». */
+class TilesCarScreen(carContext: CarContext, private val kind: String) : Screen(carContext) {
+
+    override fun onGetTemplate(): Template {
+        val list = ItemList.Builder()
+        fun row(title: String, subtitle: String = "", make: () -> Screen) {
+            list.addItem(
+                Row.Builder()
+                    .setTitle(title)
+                    .addText(subtitle)
+                    .setOnClickListener { screenManager.push(make()) }
+                    .build()
+            )
+        }
+        val title = when (kind) {
+            "radiotv" -> {
+                row("📻 Радио", "Моя волна, YouTube Music, Radio Live, SomaFM") {
+                    TilesCarScreen(carContext, "radio")
+                }
+                row("📺 IPTV", "каналы по группам плейлистов") {
+                    FolderScreen(carContext, Catalog.CAT_IPTV)
+                }
+                "Радио и ТВ"
+            }
+            "radio" -> {
+                row("Моя волна") { FolderScreen(carContext, Catalog.CAT_WAVE) }
+                row("YouTube Music") { FolderScreen(carContext, Catalog.CAT_YTM) }
+                row("Радио Live") { FolderScreen(carContext, Catalog.CAT_RADIO) }
+                row("SomaFM") { FolderScreen(carContext, Catalog.CAT_SOMA) }
+                "Радио"
+            }
+            else -> {
+                row("Аудио", "локальные песни") { FolderScreen(carContext, Catalog.CAT_LOCAL_SONGS) }
+                if (Catalog.localVideos.isNotEmpty()) {
+                    row("Видео", "локальные видео") { FolderScreen(carContext, Catalog.CAT_LOCAL_VIDEOS) }
+                }
+                "Медиатека"
+            }
+        }
+        return ListTemplate.Builder()
+            .setTitle(title)
+            .setHeaderAction(Action.BACK)
+            .setSingleList(list.build())
+            .build()
+    }
+}
+
+/** Жанры аудиокниг (как в видео-версии, но шаблоном Car App). */
+class BooksCarScreen(carContext: CarContext) : Screen(carContext) {
+
+    override fun onGetTemplate(): Template {
+        val genres = listOf(
+            "Популярное", "Детектив", "Фантастика", "Классика",
+            "Детские", "Ужасы", "Приключения", "История",
+        )
+        val list = ItemList.Builder()
+        for (g in genres) {
+            val key = if (g == "Популярное") "" else g.lowercase()
+            list.addItem(
+                Row.Builder()
+                    .setTitle(g)
+                    .setOnClickListener {
+                        screenManager.push(FolderScreen(carContext, Catalog.CAT_BOOKGENRE_PREFIX + key))
+                    }
+                    .build()
+            )
+        }
+        return ListTemplate.Builder()
+            .setTitle("Аудиокниги")
+            .setHeaderAction(Action.BACK)
+            .setSingleList(list.build())
+            .build()
+    }
+}
+
+/** Главы аудиокниги: загрузка в фоне, дальше общий Now Playing радио. */
+class ChaptersCarScreen(carContext: CarContext, private val book: Station) : Screen(carContext) {
+
+    private var chapters: List<Station> = emptyList()
+    private var loaded = false
+
+    override fun onGetTemplate(): Template {
+        if (!loaded && chapters.isEmpty()) {
+            Thread {
+                chapters = try {
+                    Catalog.archiveChapters(book.id.removePrefix("book:"))
+                } catch (e: Exception) {
+                    Log.e("EngineXCar", "chapters load failed: ${e.message}")
+                    emptyList()
+                }
+                loaded = true
+                invalidate()
+            }.start()
+        }
+        if (!loaded) {
+            return ListTemplate.Builder()
+                .setTitle(book.title)
+                .setHeaderAction(Action.BACK)
+                .setLoading(true)
+                .build()
+        }
+        val list = ItemList.Builder()
+        chapters.forEachIndexed { index, ch ->
+            list.addItem(
+                Row.Builder()
+                    .setTitle(ch.title)
+                    .addText(ch.subtitle)
+                    .setOnClickListener {
+                        EngineXCarAppService.playList(carContext, chapters, index)
+                        screenManager.push(NowPlayingCarScreen(carContext, ch))
+                    }
+                    .build()
+            )
+        }
+        return ListTemplate.Builder()
+            .setTitle(book.title)
             .setHeaderAction(Action.BACK)
             .setSingleList(list.build())
             .build()

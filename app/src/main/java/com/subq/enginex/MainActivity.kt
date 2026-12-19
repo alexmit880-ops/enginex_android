@@ -1604,6 +1604,7 @@ class MainActivity : Activity() {
     private fun saveAuthorSubs(subs: List<AuthorSub>) {
         getSharedPreferences("enginex", MODE_PRIVATE).edit()
             .putString("author_subscriptions", AuthorSubscriptions.toJson(subs))
+            .putLong("author_subs_ts", System.currentTimeMillis())
             .apply()
     }
 
@@ -1731,23 +1732,9 @@ class MainActivity : Activity() {
         if (!auto) status.text = "Синхронизация…"
         Thread {
             val result = runCatching {
-                val text = contentResolver.openInputStream(uri)
-                    ?.bufferedReader()?.use { it.readText() }
-                // Файл будущей версии формата не перезаписываем: только сообщение.
-                val fileVersion = LibrarySync.fileVersion(text)
-                require(fileVersion == null || fileVersion <= LibrarySync.VERSION) {
-                    "Файл синхронизации версии $fileVersion: обновите приложение"
-                }
-                val local = Catalog.favSyncEntries()
-                val remote = LibrarySync.parse(text)
-                val merged = LibrarySync.merge(local, remote)
-                val applied = Catalog.applySyncState(merged)
-                val writeError = runCatching {
-                    contentResolver.openOutputStream(uri, "wt")
-                        ?.bufferedWriter()?.use { it.write(LibrarySync.build(merged)) }
-                        ?: error("поток не открылся")
-                }.exceptionOrNull()
-                Triple(merged.size, applied, writeError)
+                // общее ядро синка (лайки + подписки) живёт в Catalog
+                val o = Catalog.syncNowFile(applicationContext, uri)
+                Triple(o.total, o.applied, o.writeError)
             }
             runOnUiThread {
                 syncRunning = false

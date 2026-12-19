@@ -60,6 +60,7 @@ class EngineXVideoProjectionService : CarActivityService() {
     override fun onCreate() {
         super.onCreate()
         Catalog.init(applicationContext)
+        Catalog.syncNow(applicationContext)
         // Гарантируем общую сессию PlaybackService: без неё видео играет локальным
         // плеером без MediaSession — виджет AA пустой, контролы на дашборде мертвы.
         // Подключение MediaController запускает сервис и ставит playerRef (как в Radio CarApp).
@@ -1590,7 +1591,9 @@ class EngineXVideoCarActivity : CarActivity() {
 
     private fun saveAuthorSubs(subs: List<AuthorSub>) {
         getSharedPreferences("enginex", MODE_PRIVATE).edit()
-            .putString("author_subscriptions", AuthorSubscriptions.toJson(subs)).apply()
+            .putString("author_subscriptions", AuthorSubscriptions.toJson(subs))
+            .putLong("author_subs_ts", System.currentTimeMillis())
+            .apply()
     }
 
     private fun menuButton(label: String, onClick: () -> Unit): TextView =

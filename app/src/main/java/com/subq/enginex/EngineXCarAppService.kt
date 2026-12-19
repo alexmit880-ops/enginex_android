@@ -38,6 +38,7 @@ class EngineXCarAppService : CarAppService() {
     override fun onCreate() {
         super.onCreate()
         Catalog.init(applicationContext)
+        Catalog.syncNow(applicationContext)
         Catalog.prewarmAutoBrowse()
     }
 

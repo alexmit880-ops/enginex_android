@@ -1061,6 +1061,81 @@ object Catalog {
         return applied
     }
 
+    // ---------------- Синхронизация подписок (тот же файл OneDrive) ----------------
+
+    /** Локальные подписки + метка последнего сохранения (LWW целиком). */
+    fun subsSyncState(): Pair<Long, List<AuthorSub>> =
+        prefs.getLong("author_subs_ts", 0L) to
+            AuthorSubscriptions.parse(prefs.getString("author_subscriptions", null))
+
+    /** Применяет слитые подписки, если метка свежее локальной. Возвращает 1 при изменении списка. */
+    fun applySubsSync(state: Pair<Long, List<AuthorSub>>): Int {
+        val cur = subsSyncState()
+        if (state.first <= cur.first) return 0
+        prefs.edit()
+            .putString("author_subscriptions", AuthorSubscriptions.toJson(state.second))
+            .putLong("author_subs_ts", state.first)
+            .apply()
+        android.util.Log.i("EngineXSync", "subs applied: ${state.second.size} (ts=${state.first})")
+        return if (state.second != cur.second) 1 else 0
+    }
+
+    data class SyncOutcome(val total: Int, val applied: Int, val writeError: Throwable?)
+
+    /** Один проход синка файла: чтение → версия → лайки+подписки merge/apply → запись. */
+    fun syncNowFile(context: Context, uri: Uri): SyncOutcome {
+        val text = context.contentResolver.openInputStream(uri)
+            ?.bufferedReader()?.use { it.readText() }
+        val fileVersion = LibrarySync.fileVersion(text)
+        require(fileVersion == null || fileVersion <= LibrarySync.VERSION) {
+            "Файл синхронизации версии $fileVersion: обновите приложение"
+        }
+        val merged = LibrarySync.merge(favSyncEntries(), LibrarySync.parse(text))
+        var applied = applySyncState(merged)
+        val mergedSubs = LibrarySubsMerge(subsSyncState(), LibrarySync.parseSubs(text))
+        applied += applySubsSync(mergedSubs)
+        val writeError = runCatching {
+            context.contentResolver.openOutputStream(uri, "wt")
+                ?.bufferedWriter()?.use { it.write(LibrarySync.build(merged, subs = mergedSubs)) }
+                ?: error("поток не открылся")
+        }.exceptionOrNull()
+        return SyncOutcome(merged.size, applied, writeError)
+    }
+
+    private fun LibrarySubsMerge(
+        local: Pair<Long, List<AuthorSub>>,
+        remote: Pair<Long, List<AuthorSub>>?,
+    ): Pair<Long, List<AuthorSub>> = LibrarySync.mergeSubs(local, remote)
+
+    /** Автосинк без UI (сервисы/машина): sync_uri из sync_prefs, троттлинг 60 с. */
+    fun syncNow(context: Context) {
+        val cfg = context.applicationContext
+            .getSharedPreferences("sync_prefs", Context.MODE_PRIVATE)
+        val uriStr = cfg.getString("sync_uri", null) ?: return
+        if (System.currentTimeMillis() - cfg.getLong("sync_last_ms", 0L) < 60_000) return
+        val uri = try {
+            Uri.parse(uriStr)
+        } catch (e: Exception) {
+            return
+        }
+        Thread {
+            try {
+                val out = syncNowFile(context.applicationContext, uri)
+                cfg.edit().putLong("sync_last_ms", System.currentTimeMillis()).apply()
+                android.util.Log.i(
+                    "EngineXSync",
+                    "auto sync: total=${out.total} applied=${out.applied} " +
+                        "writeError=${out.writeError?.message}",
+                )
+            } catch (e: SecurityException) {
+                cfg.edit().remove("sync_uri").apply()
+                android.util.Log.w("EngineXSync", "auto sync: доступ к файлу потерян: ${e.message}")
+            } catch (e: Exception) {
+                android.util.Log.w("EngineXSync", "auto sync failed: ${e.message}")
+            }
+        }.start()
+    }
+
     fun stationById(id: String): Station? =
         (radioTop + somaFm + iptvChannels + localSongs + localVideos).firstOrNull { it.id == id }
 

@@ -75,6 +75,7 @@ class PlaybackService : MediaLibraryService() {
     override fun onCreate() {
         super.onCreate()
         Catalog.init(this)
+        Catalog.syncNow(this)
         // UA как у ffmpeg/mpv: часть стримов (SomaFM) режет запросы с чужими UA (403).
         // DNS через DoH: в этой сети системный DNS не резолвит youtube/googlevideo.
         val okClient = okhttp3.OkHttpClient.Builder().dns(DohDns()).build()

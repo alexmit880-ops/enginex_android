@@ -133,4 +133,37 @@ class LibrarySyncTest {
         assertEquals("dislike", parsed.getValue("youtube:contract002").state)
         assertEquals("none", parsed.getValue("youtube:contract003").state)
     }
+
+    @Test
+    fun subs_roundtrip_in_build() {
+        val subs = 1_700_000_000_000L to listOf(
+            AuthorSub("youtube", "Artist One", ""),
+            AuthorSub("rutube", "Artist Two", "rutube:42"),
+        )
+        val text = LibrarySync.build(emptyMap(), subs = subs)
+        assertEquals(subs, LibrarySync.parseSubs(text))
+    }
+
+    @Test
+    fun subs_absent_returns_null() {
+        org.junit.Assert.assertNull(LibrarySync.parseSubs(null))
+        org.junit.Assert.assertNull(LibrarySync.parseSubs("junk"))
+        org.junit.Assert.assertNull(LibrarySync.parseSubs(LibrarySync.build(emptyMap())))
+    }
+
+    @Test
+    fun subs_merge_newer_wins() {
+        val local = 100L to listOf(AuthorSub("youtube", "Local", ""))
+        val newer = 200L to listOf(AuthorSub("youtube", "Remote", ""))
+        val older = 50L to listOf(AuthorSub("youtube", "Old", ""))
+        assertEquals(newer, LibrarySync.mergeSubs(local, newer))
+        assertEquals(local, LibrarySync.mergeSubs(local, older))
+        assertEquals(local, LibrarySync.mergeSubs(local, null))
+    }
+
+    @Test
+    fun build_without_subs_omits_section() {
+        val text = LibrarySync.build(emptyMap())
+        org.junit.Assert.assertFalse(text.contains("\"subs\""))
+    }
 }

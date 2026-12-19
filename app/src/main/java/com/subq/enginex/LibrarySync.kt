@@ -165,8 +165,43 @@ object LibrarySync {
         return merged
     }
 
+    /** Подписки одним списком с меткой времени (LWW целиком). null — секции нет/битая. */
+    fun parseSubs(text: String?): Pair<Long, List<AuthorSub>>? {
+        if (text.isNullOrBlank()) return null
+        val root = try {
+            JSONObject(text)
+        } catch (e: Exception) {
+            return null
+        }
+        val subs = root.optJSONObject("subs") ?: return null
+        val ts = subs.optLong("ts", 0L)
+        val arr = subs.optJSONArray("items") ?: return ts to emptyList()
+        val items = mutableListOf<AuthorSub>()
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val name = o.optString("name").trim()
+            val id = o.optString("id").trim()
+            if (name.isEmpty() && id.isEmpty()) continue
+            items.add(AuthorSub(o.optString("source").ifEmpty { "youtube" }, name, id))
+        }
+        return ts to items
+    }
+
+    /** Слияние подписок: побеждает список с большим ts; при равенстве — локальный. */
+    fun mergeSubs(
+        local: Pair<Long, List<AuthorSub>>,
+        remote: Pair<Long, List<AuthorSub>>?,
+    ): Pair<Long, List<AuthorSub>> {
+        if (remote == null) return local
+        return if (remote.first > local.first) remote else local
+    }
+
     /** Сборка файла в том же формате, что пишет десктоп. */
-    fun build(merged: Map<String, Entry>, updatedAt: String = now()): String {
+    fun build(
+        merged: Map<String, Entry>,
+        updatedAt: String = now(),
+        subs: Pair<Long, List<AuthorSub>>? = null,
+    ): String {
         val likes = JSONObject()
         for (key in merged.keys.sorted()) {
             val e = merged.getValue(key)
@@ -181,10 +216,19 @@ object LibrarySync {
             for ((extraKey, extraValue) in e.extra) obj.put(extraKey, extraValue)
             likes.put(key, obj)
         }
-        return JSONObject()
+        val root = JSONObject()
             .put("version", VERSION)
             .put("updated_at", updatedAt)
             .put("likes", likes)
-            .toString(1)
+        if (subs != null) {
+            val items = org.json.JSONArray()
+            for (s in subs.second) {
+                items.put(
+                    JSONObject().put("source", s.source).put("name", s.name).put("id", s.id),
+                )
+            }
+            root.put("subs", JSONObject().put("ts", subs.first).put("items", items))
+        }
+        return root.toString(1)
     }
 }

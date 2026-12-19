@@ -136,7 +136,26 @@ class EngineXCarAppService : CarAppService() {
 }
 
 class EngineXCarSession : Session() {
-    override fun onCreateScreen(intent: Intent): Screen = CategoryScreen(carContext)
+    override fun onCreateScreen(intent: Intent): Screen {
+        // Тап по медиа-карточке/иконке в компактном режиме AA: сразу Now Playing,
+        // если в общем плеере что-то загружено; иначе корень библиотеки.
+        val item = EngineXCarAppService.mediaController?.currentMediaItem
+            ?: PlaybackService.playerRef?.currentMediaItem
+        val id = item?.mediaId
+        if (item != null && !id.isNullOrEmpty() && !id.startsWith("cat:") && id != Catalog.ROOT_ID) {
+            val md = item.mediaMetadata
+            val st = Station(
+                id = id,
+                title = md.title?.toString()?.takeIf { it.isNotBlank() }
+                    ?: md.displayTitle?.toString()?.takeIf { it.isNotBlank() } ?: id,
+                subtitle = md.artist?.toString() ?: "",
+                streamUrl = "",
+                artworkUrl = md.artworkUri?.toString(),
+            )
+            return NowPlayingCarScreen(carContext, st)
+        }
+        return CategoryScreen(carContext)
+    }
 }
 
 private fun categoryTitle(id: String): String = when (id) {

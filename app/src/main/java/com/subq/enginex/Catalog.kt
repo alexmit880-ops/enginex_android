@@ -1170,7 +1170,8 @@ object Catalog {
     }
 
     /** Главная: история треков/радио + книги «продолжить». */
-    fun homeStations(): List<Station> = dedupStations(memoryBookStations() + recentStations())
+    fun homeStations(): List<Station> =
+        dedupStations(recentStations().take(10) + memoryBookStations()).take(10)
 
     fun stationById(id: String): Station? =
         (radioTop + somaFm + iptvChannels + localSongs + localVideos).firstOrNull { it.id == id }
@@ -1552,7 +1553,9 @@ object Catalog {
 
     // ---------------- Недавние (узел «Продолжить слушать») ----------------
 
-    fun recentIds(): List<String> {
+    /** Недавние как станции: новый формат — объекты {id,title,subtitle,artwork},
+     *  легаси — plain id строки (метаданные тогда только из stationById/избранного). */
+    fun recentEntries(): List<Station> {
         val raw = try {
             prefs.getString("recent_json", null)
         } catch (e: Exception) {
@@ -1561,21 +1564,51 @@ object Catalog {
         return try {
             val arr = JSONArray(raw)
             (0 until arr.length()).mapNotNull { i ->
-                arr.optString(i).takeIf { it.isNotEmpty() }
+                val o = arr.optJSONObject(i)
+                if (o != null) {
+                    val id = o.optString("id")
+                    if (id.isEmpty()) null else Station(
+                        id,
+                        o.optString("title").ifEmpty { id },
+                        o.optString("subtitle"),
+                        "",
+                        o.optString("artwork").ifEmpty { null },
+                    )
+                } else {
+                    arr.optString(i).takeIf { it.isNotEmpty() }
+                        ?.let { Station(it, it, "", "", null) }
+                }
             }
         } catch (e: Exception) {
             emptyList()
         }
     }
 
-    fun recordRecent(mediaId: String) {
-        if (mediaId.isEmpty()) return
-        val ids = recentIds().toMutableList()
-        ids.remove(mediaId)
-        ids.add(0, mediaId)
-        val trimmed = ids.take(20)
+    fun recentIds(): List<String> = recentEntries().map { it.id }
+
+    fun recordRecent(st: Station) {
+        if (st.id.isEmpty() || st.id.startsWith("cat:") || st.id == ROOT_ID) return
+        val entries = recentEntries().toMutableList()
+        val old = entries.firstOrNull { it.id == st.id }
+        entries.removeAll { it.id == st.id }
+        val merged = Station(
+            st.id,
+            st.title.takeIf { it.isNotBlank() && it != st.id } ?: old?.title ?: st.id,
+            st.subtitle.takeIf { it.isNotBlank() } ?: old?.subtitle ?: "",
+            "",
+            st.artworkUrl ?: old?.artworkUrl,
+        )
+        entries.add(0, merged)
         val arr = JSONArray()
-        trimmed.forEach { arr.put(it) }
+        entries.take(10).forEach { e ->
+            arr.put(
+                JSONObject()
+                    .put("id", e.id)
+                    .put("title", e.title)
+                    .put("subtitle", e.subtitle)
+                    .put("artwork", e.artworkUrl ?: "")
+            )
+        }
         try {
             prefs.edit().putString("recent_json", arr.toString()).apply()
         } catch (e: Exception) {
@@ -1583,11 +1616,37 @@ object Catalog {
         }
     }
 
-    fun recentStations(): List<Station> = recentIds().mapNotNull { id ->
-        stationById(id)
-            ?: favorites().firstOrNull { it.id == id }?.let {
+    fun recordRecent(mediaId: String) {
+        if (mediaId.isEmpty()) return
+        val st = stationById(mediaId)
+            ?: favorites().firstOrNull { it.id == mediaId }?.let {
                 Station(it.id, it.title, it.subtitle, "", it.artwork)
             }
+            ?: Station(mediaId, mediaId, "", "", null)
+        recordRecent(st)
+    }
+
+    fun recordRecentItem(item: MediaItem) {
+        val md = item.mediaMetadata
+        recordRecent(
+            Station(
+                item.mediaId,
+                md.title?.toString()?.takeIf { it.isNotBlank() }
+                    ?: md.displayTitle?.toString()?.takeIf { it.isNotBlank() }
+                    ?: item.mediaId,
+                md.artist?.toString() ?: "",
+                "",
+                md.artworkUri?.toString(),
+            )
+        )
+    }
+
+    fun recentStations(): List<Station> = recentEntries().mapNotNull { entry ->
+        stationById(entry.id)
+            ?: favorites().firstOrNull { it.id == entry.id }?.let {
+                Station(it.id, it.title, it.subtitle, "", it.artwork)
+            }
+            ?: entry.takeIf { it.title.isNotBlank() && it.title != it.id }
     }
 
     fun isRemoteId(id: String): Boolean = id.startsWith("yt:") || id.startsWith("rutube:") || id.startsWith("yandex:")

@@ -471,6 +471,8 @@ class MainActivity : Activity() {
         gvCollections.setOnItemClickListener { _, _, position, _ ->
             filteredCollections.getOrNull(position)?.let { openCollection(it) }
         }
+        // Back обрабатывает override onBackPressed() ниже (класс — обычный Activity,
+        // onBackPressedDispatcher недоступен)
         val libSearch = findViewById<EditText>(R.id.ed_lib_search)
         libSearch.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
@@ -867,6 +869,18 @@ class MainActivity : Activity() {
         5 -> akListingCache
         6 -> akSongs
         else -> emptyList()
+    }
+
+    private fun libBackStep(): Boolean {
+        if (mode != Mode.LIBRARY || libGroupKind == 0) return false
+        if (libTab == 6 && libGroupKind == 6) {
+            libGroupKind = 5
+        } else {
+            libGroupKind = 0
+            libGroupKey = ""
+        }
+        refreshList()
+        return true
     }
 
     private fun backLabel(): String = when (libGroupKind) {
@@ -1503,7 +1517,7 @@ class MainActivity : Activity() {
         }
         status.text = "Играет: ${st.title}"
         setNowPlaying(st)
-        markStarted(st)
+        markStarted(st); Catalog.recordRecent(st)
         if (Catalog.isRemoteId(st.id)) {
             playWithVideo(st, listOf(st), 0)
         } else if (st.id.startsWith("iptv:")) {
@@ -1520,13 +1534,7 @@ class MainActivity : Activity() {
             return
         }
         if (st.id == "libback") {
-            if (libTab == 6 && libGroupKind == 6) {
-                libGroupKind = 5
-            } else {
-                libGroupKind = 0
-                libGroupKey = ""
-            }
-            refreshList()
+            libBackStep()
             return
         }
         if (st.id.startsWith("libgroup:")) {
@@ -1553,7 +1561,7 @@ class MainActivity : Activity() {
         }
         if (Catalog.isRemoteId(st.id)) {
             setNowPlaying(st)
-            markStarted(st)
+            markStarted(st); Catalog.recordRecent(st)
             // резолв — лениво внутри NP-видео (гонка NewPipe∥Invidious + кэш)
             playWithVideo(st, items, position)
             return
@@ -1561,7 +1569,7 @@ class MainActivity : Activity() {
         val direct = items.filter { it.streamUrl.isNotEmpty() }
         val idx = direct.indexOf(st)
         if (idx < 0) return
-        markStarted(st)
+        markStarted(st); Catalog.recordRecent(st)
         if (mode == Mode.IPTV || (mode == Mode.LIBRARY && libraryVideo) ||
             st.id.startsWith("iptv:") || st.id.startsWith("localvideo:")
         ) {
@@ -2355,6 +2363,11 @@ class MainActivity : Activity() {
         WindowCompat.getInsetsController(window, window.decorView)
             .show(WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.navigationBars())
         applyLandscapeLayout()
+    }
+
+    override fun onBackPressed() {
+        // В группе библиотеки Back = шаг назад по спискам, как строка «libback»
+        if (!libBackStep()) super.onBackPressed()
     }
 
     override fun onResume() {

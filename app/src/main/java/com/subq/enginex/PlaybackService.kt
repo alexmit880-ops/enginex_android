@@ -136,7 +136,7 @@ class PlaybackService : MediaLibraryService() {
                 override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                     val id = mediaItem?.mediaId
                     if (!id.isNullOrEmpty() && !id.startsWith("cat:") && id != Catalog.ROOT_ID) {
-                        Catalog.recordRecent(id)
+                        mediaItem?.let { Catalog.recordRecentItem(it) }
                         session?.notifyChildrenChanged(Catalog.CAT_RECENT, 0, null)
                     }
                 }

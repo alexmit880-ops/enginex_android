@@ -1500,20 +1500,8 @@ class EngineXVideoCarActivity : CarActivity() {
         showList("Аудиокниги", bookGenres)
     }
 
-    /** Главная-история: книги из памяти + недавние треки/радио. */
-    private fun homeStations(): List<Station> {
-        val books = BookMemory.list(this).map {
-            Station(
-                id = "book:" + it.identifier,
-                title = it.title,
-                subtitle = it.lastFileTitle +
-                    if (it.positionMs > 0) " · ${it.positionMs / 60_000} мин" else "",
-                streamUrl = "",
-                artworkUrl = it.artwork,
-            )
-        }
-        return Catalog.dedupStations(books + Catalog.recentStations())
-    }
+    /** Главная: последние 10 медиа + книги из памяти (Catalog.homeStations). */
+    private fun homeStations(): List<Station> = Catalog.homeStations()
 
     private fun showMemoryBooks() {
         items = BookMemory.list(this).map {
@@ -1890,6 +1878,7 @@ class EngineXVideoCarActivity : CarActivity() {
     private fun start(st: Station, url: String, art: ByteArray? = null) {
         Log.i(TAG, "playing: ${st.title}")
         currentUrl = url
+        Catalog.recordRecent(st)
         applyArtworkBackdrop(art)
         startExo(st, url, art)
     }

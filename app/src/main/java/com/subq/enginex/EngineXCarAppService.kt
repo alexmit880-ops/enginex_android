@@ -101,6 +101,7 @@ class EngineXCarAppService : CarAppService() {
                         index, 0,
                     )
                     c.prepare()
+                    PlaybackService.requestAudioFocus(context)
                     c.play()
                 } catch (e: Exception) {
                     Log.e("EngineXCar", "play failed: ${e.message}")
@@ -112,7 +113,10 @@ class EngineXCarAppService : CarAppService() {
             Thread {
                 try {
                     val c = controller(context).get(5, TimeUnit.SECONDS)
-                    if (c.isPlaying) c.pause() else c.play()
+                    if (c.isPlaying) c.pause() else {
+                        PlaybackService.requestAudioFocus(context)
+                        c.play()
+                    }
                 } catch (e: Exception) {
                     Log.e("EngineXCar", "toggle failed: ${e.message}")
                 }

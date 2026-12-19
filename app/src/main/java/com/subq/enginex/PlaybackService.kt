@@ -1,5 +1,6 @@
 package com.subq.enginex
 
+import android.content.Context
 import android.content.Intent
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
@@ -43,6 +44,27 @@ class PlaybackService : MediaLibraryService() {
             "com.android.systemui",
             "com.android.bluetooth",
         )
+
+        /**
+         * Ручной запрос аудиофокуса (результат игнорируем): с handleAudioFocus=false
+         * плеер не встаёт на паузу при DENIED, но без держателя фокуса Gearhead/AA
+         * не открывает аудиоканал в машине (тишина при играющем видео).
+         */
+        fun requestAudioFocus(context: Context) {
+            try {
+                val am = context.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
+                val attrs = android.media.AudioAttributes.Builder()
+                    .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .build()
+                val req = android.media.AudioFocusRequest.Builder(android.media.AudioManager.AUDIOFOCUS_GAIN)
+                    .setAudioAttributes(attrs)
+                    .build()
+                am.requestAudioFocus(req)
+            } catch (e: Exception) {
+                android.util.Log.w("EngineXAudio", "focus request failed: ${e.message}")
+            }
+        }
     }
 
     private val handler = android.os.Handler(android.os.Looper.getMainLooper())
@@ -273,6 +295,7 @@ class PlaybackService : MediaLibraryService() {
             startIndex: Int,
             startPositionMs: Long,
         ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+            requestAudioFocus(this@PlaybackService)
             // IPTV — только с лицензией EngineX Pro (в т.ч. при запуске из Android Auto).
             if (!Pro.isPro(this@PlaybackService)) {
                 mediaItems.removeAll { it.mediaId.startsWith("iptv:") }

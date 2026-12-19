@@ -2066,6 +2066,7 @@ class EngineXVideoCarActivity : CarActivity() {
     private fun start(st: Station, url: String, art: ByteArray? = null) {
         Log.i(TAG, "playing: ${st.title}")
         currentUrl = url
+        PlaybackService.requestAudioFocus(applicationContext)
         Catalog.recordRecent(st)
         // нет настоящей обложки — генерируем синтетическую, чтобы виджет AA не был пустым
         val effArt = art ?: Catalog.fallbackArtworkBytes(st)
@@ -2407,11 +2408,17 @@ class EngineXVideoCarActivity : CarActivity() {
     private fun toggle() {
         if (usingVlc) {
             val mp = vlcPlayer ?: return
-            if (mp.isPlaying) mp.pause() else mp.play()
+            if (mp.isPlaying) mp.pause() else {
+                PlaybackService.requestAudioFocus(applicationContext)
+                mp.play()
+            }
             return
         }
         val p = activePlayer() ?: return
-        if (p.isPlaying) p.pause() else p.play()
+        if (p.isPlaying) p.pause() else {
+            PlaybackService.requestAudioFocus(applicationContext)
+            p.play()
+        }
     }
 
     private fun closeVideo() {

@@ -2381,6 +2381,10 @@ class EngineXVideoCarActivity : CarActivity() {
         updateSubButton()
         handler.removeCallbacks(progressTick)
         handler.post(progressTick)
+        // виртуальный дисплей DHU/AA не перерисовывается от одной смены видимости:
+        // одноразовый invalidate (предыдущий бесконечный цикл убран в v143)
+        playerPanel.rootView?.invalidate()
+        playerPanel.postInvalidateOnAnimation()
     }
 
     private fun toggleControls() {

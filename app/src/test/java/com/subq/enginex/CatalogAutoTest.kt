@@ -106,7 +106,7 @@ class CatalogAutoTest {
         Catalog.recordRecent("radio:ru1")
         assertEquals(listOf("radio:ru1", "radio:us1"), Catalog.recentIds().take(2))
         for (i in 0 until 25) Catalog.recordRecent("radio:x$i")
-        assertEquals(20, Catalog.recentIds().size)
+        assertEquals(10, Catalog.recentIds().size)
         assertTrue(Catalog.recentStations().isEmpty() || Catalog.recentStations().first().id.startsWith("radio:"))
     }
 

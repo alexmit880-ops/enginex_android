@@ -3437,6 +3437,12 @@ class EngineXVideoCarActivity : CarActivity() {
         super.onResume()
         // пара к onPause: без onResume WebView замерзает после сворачивания/возврата
         if (::webView.isInitialized) webView.onResume()
+        // возврат тапом по карточке/иконке виджета: свёрнутый плеер показываем сразу
+        if (mode == Mode.PLAYER && ::playerPanel.isInitialized &&
+            playerPanel.visibility != View.VISIBLE
+        ) {
+            restorePlayer()
+        }
     }
 
     override fun onPause() {

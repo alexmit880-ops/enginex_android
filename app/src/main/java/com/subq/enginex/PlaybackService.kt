@@ -148,7 +148,16 @@ class PlaybackService : MediaLibraryService() {
                 }
             }
         )
-        session = MediaLibrarySession.Builder(this, player, LibraryCallback()).build()
+        val sessionIntent = android.app.PendingIntent.getActivity(
+            this, 0,
+            android.content.Intent(this, MainActivity::class.java)
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+            android.app.PendingIntent.FLAG_UPDATE_CURRENT or
+                android.app.PendingIntent.FLAG_IMMUTABLE,
+        )
+        session = MediaLibrarySession.Builder(this, player, LibraryCallback())
+            .setSessionActivity(sessionIntent)
+            .build()
         playerRef = player
         AudioFx.load(this)
         AudioFx.attach(player)

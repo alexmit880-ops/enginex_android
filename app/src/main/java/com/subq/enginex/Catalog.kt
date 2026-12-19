@@ -1698,7 +1698,8 @@ object Catalog {
             ?: entry.takeIf { it.title.isNotBlank() && it.title != it.id }
     }
 
-    fun isRemoteId(id: String): Boolean = id.startsWith("yt:") || id.startsWith("rutube:") || id.startsWith("yandex:")
+    fun isRemoteId(id: String): Boolean =
+        id.startsWith("yt:") || id.startsWith("rutube:") || id.startsWith("yandex:") || id.startsWith("soundcloud:")
 
     fun favoriteStations(): List<Station> {
         val favs = favorites()
@@ -1706,6 +1707,7 @@ object Catalog {
         // молча выпадает из списка (вызывающие в машине зовут это из фоновых потоков)
         if (favs.any { it.id.startsWith("local:") }) loadLocalSongs()
         if (favs.any { it.id.startsWith("localvideo:") }) loadLocalVideos()
+        if (favs.any { it.id.startsWith("radio:") }) radioStationsNow()
         return favs.mapNotNull { fav ->
             stationById(fav.id)
                 ?: when {
@@ -2693,9 +2695,43 @@ object Catalog {
             resolveRutubeAudio(id.removePrefix("rutube:"))
         } else if (id.startsWith("yandex:")) {
             resolveYandexAudio(id.removePrefix("yandex:"))
+        } else if (id.startsWith("soundcloud:")) {
+            resolveSoundCloudId(id.removePrefix("soundcloud:"))
+        } else if (id.startsWith("radio:")) {
+            // избранное с пустым url (синк с десктопа / старые записи): ищем станцию в загруженном списке радио
+            radioStationsNow().firstOrNull { it.id == id }?.streamUrl?.takeIf { it.isNotEmpty() }
         } else {
             resolveYouTubeAudio(id.removePrefix("yt:"))
         }
+
+    /** Прямой поток трека SoundCloud по id (как резолв внутри searchSoundCloud). */
+    fun resolveSoundCloudId(trackId: String): String? {
+        val cid = soundcloudClientId()
+        if (cid.isEmpty() || trackId.isBlank()) return null
+        return try {
+            val text = httpGetBrowser("https://api-v2.soundcloud.com/tracks/$trackId?client_id=$cid")
+            val transc = JSONObject(text).optJSONObject("media")?.optJSONArray("transcodings")
+                ?: return null
+            var chosen = ""
+            var fallback = ""
+            for (j in 0 until transc.length()) {
+                val tr = transc.optJSONObject(j) ?: continue
+                val proto = tr.optJSONObject("format")?.optString("protocol").orEmpty()
+                val u = tr.optString("url")
+                if (u.isEmpty()) continue
+                if (fallback.isEmpty()) fallback = u
+                if (proto == "progressive") { chosen = u; break }
+            }
+            val withCid = (chosen.ifEmpty { fallback }).let { base ->
+                if (base.contains("?")) "$base&client_id=$cid" else "$base?client_id=$cid"
+            }
+            if (withCid.isEmpty()) null
+            else JSONObject(httpGetBrowser(withCid)).optString("url").takeIf { it.isNotEmpty() }
+        } catch (e: Exception) {
+            android.util.Log.w("EngineXSC", "resolveSoundCloudId $trackId failed: ${e.message}")
+            null
+        }
+    }
 
     private val resolvedAudioCache = java.util.concurrent.ConcurrentHashMap<String, String>()
 

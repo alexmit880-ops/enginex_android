@@ -331,6 +331,8 @@ class FolderScreen(carContext: CarContext, private val categoryId: String) : Scr
                         .setOnClickListener {
                             if (st.id.startsWith("book:")) {
                                 screenManager.push(ChaptersCarScreen(carContext, st))
+                            } else if (st.id.startsWith("akbook:")) {
+                                screenManager.push(AkChaptersCarScreen(carContext, st))
                             } else {
                                 EngineXCarAppService.playList(carContext, stations, index)
                                 screenManager.push(NowPlayingCarScreen(carContext, st))

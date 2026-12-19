@@ -1322,6 +1322,15 @@ class EngineXVideoCarActivity : CarActivity() {
                     showRowMenu(st)
                     true
                 }
+                // DHU/виртуальный дисплей: клик ListView по кастомным строкам не доходит —
+                // вешаем обработчик прямо на строку, дети делаем некликабельными
+                art.isClickable = false
+                letter.isClickable = false
+                row.findViewWithTag<View>("texts").isClickable = false
+                row.findViewWithTag<TextView>("title").isClickable = false
+                row.findViewWithTag<TextView>("sub").isClickable = false
+                row.isClickable = true
+                row.setOnClickListener { onListClick(position) }
                 return row
             }
         }

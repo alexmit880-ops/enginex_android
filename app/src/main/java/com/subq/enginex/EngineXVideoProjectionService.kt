@@ -272,10 +272,13 @@ class EngineXVideoCarActivity : CarActivity() {
                     cur.id.startsWith("soundcloud:") || cur.id.startsWith("zona:")) &&
                 error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS
             ) {
-                if (httpRetryForId != cur.id) {
+                val isZona = cur.id.startsWith("zona:")
+                val zonaAllowed = isZona && zonaRetryCount < 3
+                if (httpRetryForId != cur.id || zonaAllowed) {
                     httpRetryForId = cur.id
+                    if (isZona) zonaRetryCount++
                     statusView.text = "Источник отклонил запрос, обновляю адрес…"
-                    Log.w(TAG, "http 403 -> fresh re-resolve once: ${cur.id}")
+                    Log.w(TAG, "http 403 -> fresh re-resolve: ${cur.id} zonaTry=$zonaRetryCount")
                     if (cur.id.startsWith("yt:")) {
                         Catalog.invalidateYouTubeTracks(cur.id.removePrefix("yt:"))
                     }
@@ -288,7 +291,12 @@ class EngineXVideoCarActivity : CarActivity() {
                     Catalog.markInvidiousHostFailed(android.net.Uri.parse(currentUrl).host)
                 }
             }
-            statusView.text = "Ошибка источника: ${error.errorCodeName}"
+            val httpCode = generateSequence<Throwable>(error.cause) { it.cause }
+                .filterIsInstance<androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException>()
+                .firstOrNull()
+                ?.let { Regex("""\d{3}""").find(it.message ?: "")?.value }
+            statusView.text = "Ошибка источника: ${error.errorCodeName}" +
+                (httpCode?.let { " · HTTP $it" } ?: "")
             // per-file fallback: Exo не осилил -> VLC, один раз (без цикла).
             // Только для локальных/IPTV: YouTube/RuTube URL VLC всё равно не откроет.
             val st = items.getOrNull(index)
@@ -1728,6 +1736,8 @@ class EngineXVideoCarActivity : CarActivity() {
     @Volatile private var playToken: Long = 0L
     /** Элемент, для которого уже был повторный резолв после HTTP 403 (анти-цикл). */
     @Volatile private var httpRetryForId: String? = null
+    /** Zona URL подписаны под IP: даём до 3 свежих резолвов подряд (ротация VPN-выхода). */
+    @Volatile private var zonaRetryCount: Int = 0
     @Volatile private var catalogLoadToken: Long = 0L
     @Volatile private var rutubeToken: Long = 0L
 
@@ -1974,7 +1984,10 @@ class EngineXVideoCarActivity : CarActivity() {
                 .apply()
         } catch (_: Exception) {}
         loadSbSegments(st.id)
-        if (httpRetryForId != null && httpRetryForId != st.id) httpRetryForId = null
+        if (httpRetryForId != null && httpRetryForId != st.id) {
+            httpRetryForId = null
+            zonaRetryCount = 0
+        }
         if (st.id.startsWith("bookfile:")) {
             val identifier = st.id.removePrefix("bookfile:").substringBefore('/')
             BookMemory.record(

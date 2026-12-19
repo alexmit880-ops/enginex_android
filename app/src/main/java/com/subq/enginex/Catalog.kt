@@ -2323,34 +2323,45 @@ object Catalog {
     }
 
     private fun zonaParseListing(html: String): List<Station> {
+        // Карточка: <article class="card"><a class="card__poster" title="…"><img …>
+        // <span class="badge">7.20</span><span class="card__genres">…</span></a>
+        // <a class="card__title" title="…">Название</a><div class="card__meta">2026</div>
+        // Постер-ссылка содержит рейтинг+жанры — название брать из card__title/title.
         val out = mutableListOf<Station>()
         val seen = HashSet<String>()
-        val linkRe = Regex(
-            """href="((?:https://zonafilms\.digital)?/\d+-[^"/]+\.html)"[^>]*>(.*?)</a>""",
+        val cardRe = Regex(
+            """<article class="card">(.*?)</article>""",
             setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE),
         )
-        val posterRe = Regex("""data-src="([^"]+)"|src="(/uploads/[^"]+)"""", RegexOption.IGNORE_CASE)
-        var prevEnd = 0
-        for (m in linkRe.findAll(html)) {
-            val rawPath = m.groupValues[1]
+        val hrefRe = Regex("""href="((?:https://zonafilms\.digital)?/\d+-[^"/]+\.html)"""", RegexOption.IGNORE_CASE)
+        val titleRe = Regex(
+            """class="card__title"[^>]*>(.*?)</a>""",
+            setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE),
+        )
+        val titleAttrRe = Regex("""title="([^"]+)\"""", RegexOption.IGNORE_CASE)
+        val imgRe = Regex("""<img[^>]+(?:data-src|src)="([^"]+)"""", RegexOption.IGNORE_CASE)
+        fun clean(s: String): String = s
+            .replace(Regex("<[^>]+>"), " ")
+            .replace("&nbsp;", " ").replace("&amp;", "&")
+            .replace("&quot;", "\"").replace("&#39;", "'").replace("&lt;", "<").replace("&gt;", ">")
+            .replace(Regex("\\s+"), " ").trim()
+        for (card in cardRe.findAll(html)) {
+            val body = card.groupValues[1]
+            val rawPath = hrefRe.find(body)?.groupValues?.getOrNull(1) ?: continue
             val path = rawPath.removePrefix("https://zonafilms.digital")
             if (!seen.add(path)) continue
-            // постер: последний data-src/src в окне от предыдущего якоря до этого
-            val window = html.substring(prevEnd, m.range.first)
-            val posterMatch = posterRe.findAll(window).lastOrNull()
-            var poster = posterMatch?.groupValues?.getOrElse(1) { "" }?.takeIf { it.isNotEmpty() }
-                ?: posterMatch?.groupValues?.getOrElse(2) { "" } ?: ""
-            if (poster.startsWith("/")) poster = "https://zonafilms.digital$poster"
-            var title = m.groupValues[2]
-                .replace(Regex("<[^>]+>"), " ")
-                .replace("&nbsp;", " ").replace("&amp;", "&")
-                .replace("&quot;", "\"").replace("&#39;", "'")
-                .replace(Regex("\\s+"), " ").trim()
+            var title = titleRe.find(body)?.groupValues?.getOrNull(1)?.let { clean(it) } ?: ""
+            if (title.isBlank()) {
+                title = titleAttrRe.find(body)?.groupValues?.getOrNull(1)?.let { clean(it) } ?: ""
+            }
             if (title.isBlank()) {
                 title = path.substringAfter("/").substringBefore(".html")
                     .substringAfter("-", "").replace("-", " ").trim()
             }
             if (title.isBlank()) title = path
+            var poster = imgRe.find(body)?.groupValues?.getOrNull(1) ?: ""
+            if (poster.startsWith("/")) poster = "https://zonafilms.digital$poster"
+            if (poster.startsWith("//")) poster = "https:$poster"
             out += Station(
                 id = "zona:$path",
                 title = title,
@@ -2358,7 +2369,22 @@ object Catalog {
                 streamUrl = "",
                 artworkUrl = poster.ifEmpty { null },
             )
-            prevEnd = m.range.last + 1
+            if (out.size >= 40) break
+        }
+        if (out.isNotEmpty()) return out
+        // Фолбэк для страниц без article.card (поиск и т.п.): ссылки вида /123-slug.html
+        val linkRe = Regex("""href="((?:https://zonafilms\.digital)?/\d+-[^"/]+\.html)"[^>]*title="([^"]+)"""", RegexOption.IGNORE_CASE)
+        for (m in linkRe.findAll(html)) {
+            val path = m.groupValues[1].removePrefix("https://zonafilms.digital")
+            if (!seen.add(path)) continue
+            val title = clean(m.groupValues[2]).ifEmpty { path }
+            out += Station(
+                id = "zona:$path",
+                title = title,
+                subtitle = "Зона",
+                streamUrl = "",
+                artworkUrl = null,
+            )
             if (out.size >= 40) break
         }
         return out
@@ -2395,8 +2421,35 @@ object Catalog {
                 apiHeaders,
             )
             val sources = JSONObject(videoText).optJSONObject("sources") ?: return null
-            listOf("hlsUrl", "mpegFullHdUrl", "mpegHighUrl", "mpegMediumUrl")
-                .firstNotNullOfOrNull { k -> sources.optString(k).takeIf { it.isNotBlank() } }
+            val candidates = listOf("hlsUrl", "mpegFullHdUrl", "mpegHighUrl", "mpegMediumUrl")
+                .mapNotNull { k -> sources.optString(k).takeIf { it.isNotBlank() } }
+            if (candidates.isEmpty()) return null
+            // URL подписаны под IP резолва: проверяем манифест/диапазон тем же
+            // HttpURLConnection путём; если HLS не открывается с этого IP —
+            // отдаём MP4 (один запрос вместо цепочки сегментов).
+            fun probe(u: String, isHls: Boolean): Boolean = try {
+                val c = URL(u).openConnection() as HttpURLConnection
+                c.connectTimeout = 15_000
+                c.readTimeout = 15_000
+                c.instanceFollowRedirects = true
+                if (!isHls) c.setRequestProperty("Range", "bytes=0-2047")
+                val code = c.responseCode
+                if (code !in 200..299) {
+                    false
+                } else if (isHls) {
+                    val head = c.inputStream.bufferedReader().use { it.readLine() ?: "" }
+                    head.contains("#EXTM3U")
+                } else {
+                    c.inputStream.read(ByteArray(64)) > 0
+                }
+            } catch (e: Exception) {
+                false
+            }
+            val hls = candidates.firstOrNull { it.contains(".m3u8") || it.contains("video.m3u8") }
+            val mp4 = candidates.firstOrNull { it !== hls }
+            if (hls != null && probe(hls, true)) return hls
+            if (mp4 != null && probe(mp4, false)) return mp4
+            hls ?: mp4 ?: candidates.firstOrNull()
         } catch (e: Exception) {
             android.util.Log.e("EngineXZona", "resolve $pagePath failed: ${e.message}")
             null

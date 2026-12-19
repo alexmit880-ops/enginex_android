@@ -268,17 +268,13 @@ class EngineXVideoCarActivity : CarActivity() {
             // за дедлайн, и экран висит 20 c. Пометка — только после второго 403 подряд.
             val cur = items.getOrNull(index)
             if (!usingVlc && cur != null &&
-                (cur.id.startsWith("yt:") || cur.id.startsWith("rutube:") ||
-                    cur.id.startsWith("soundcloud:") || cur.id.startsWith("zona:")) &&
+                (cur.id.startsWith("yt:") || cur.id.startsWith("rutube:") || cur.id.startsWith("soundcloud:")) &&
                 error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS
             ) {
-                val isZona = cur.id.startsWith("zona:")
-                val zonaAllowed = isZona && zonaRetryCount < 3
-                if (httpRetryForId != cur.id || zonaAllowed) {
+                if (httpRetryForId != cur.id) {
                     httpRetryForId = cur.id
-                    if (isZona) zonaRetryCount++
                     statusView.text = "Источник отклонил запрос, обновляю адрес…"
-                    Log.w(TAG, "http 403 -> fresh re-resolve: ${cur.id} zonaTry=$zonaRetryCount")
+                    Log.w(TAG, "http 403 -> fresh re-resolve once: ${cur.id}")
                     if (cur.id.startsWith("yt:")) {
                         Catalog.invalidateYouTubeTracks(cur.id.removePrefix("yt:"))
                     }
@@ -291,12 +287,7 @@ class EngineXVideoCarActivity : CarActivity() {
                     Catalog.markInvidiousHostFailed(android.net.Uri.parse(currentUrl).host)
                 }
             }
-            val httpCode = generateSequence<Throwable>(error.cause) { it.cause }
-                .filterIsInstance<androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException>()
-                .firstOrNull()
-                ?.let { Regex("""\d{3}""").find(it.message ?: "")?.value }
-            statusView.text = "Ошибка источника: ${error.errorCodeName}" +
-                (httpCode?.let { " · HTTP $it" } ?: "")
+            statusView.text = "Ошибка источника: ${error.errorCodeName}"
             // per-file fallback: Exo не осилил -> VLC, один раз (без цикла).
             // Только для локальных/IPTV: YouTube/RuTube URL VLC всё равно не откроет.
             val st = items.getOrNull(index)
@@ -1197,7 +1188,6 @@ class EngineXVideoCarActivity : CarActivity() {
                 list.add(Group("Подписки") { Catalog.authorSubscriptionStations(storedAuthorSubs()) })
                 list.add(Group("YouTube", tiles = "youtube") { emptyList() })
                 list.add(Group("RuTube", rutube = true) { emptyList() })
-                list.add(Group("Зона", tiles = "zona") { emptyList() })
                 list.add(Group("SoundCloud", tiles = "soundcloud") { emptyList() })
                 list.add(Group("Аудиокниги", books = true) { emptyList() })
                 // Internet Archive теперь папкой внутри «Аудиокниги» (audiokniga_root)
@@ -1507,7 +1497,6 @@ class EngineXVideoCarActivity : CarActivity() {
                             "ak_continue" -> Catalog.akInProgressStations()
                             "ia_continue" -> Catalog.memoryBookStations()
                             "ak" -> Audiokniga.listingStations(Audiokniga.BASE + c.key)
-                            "zona_cat" -> Catalog.zonaListing(c.key)
                             "local_songs" -> Catalog.loadLocalSongs()
                             "local_videos" -> Catalog.localVideos.toList()
                             else -> Catalog.rutubeCategorySongs(c.key)
@@ -1736,8 +1725,6 @@ class EngineXVideoCarActivity : CarActivity() {
     @Volatile private var playToken: Long = 0L
     /** Элемент, для которого уже был повторный резолв после HTTP 403 (анти-цикл). */
     @Volatile private var httpRetryForId: String? = null
-    /** Zona URL подписаны под IP: даём до 3 свежих резолвов подряд (ротация VPN-выхода). */
-    @Volatile private var zonaRetryCount: Int = 0
     @Volatile private var catalogLoadToken: Long = 0L
     @Volatile private var rutubeToken: Long = 0L
 
@@ -1984,10 +1971,7 @@ class EngineXVideoCarActivity : CarActivity() {
                 .apply()
         } catch (_: Exception) {}
         loadSbSegments(st.id)
-        if (httpRetryForId != null && httpRetryForId != st.id) {
-            httpRetryForId = null
-            zonaRetryCount = 0
-        }
+        if (httpRetryForId != null && httpRetryForId != st.id) httpRetryForId = null
         if (st.id.startsWith("bookfile:")) {
             val identifier = st.id.removePrefix("bookfile:").substringBefore('/')
             BookMemory.record(
@@ -3168,35 +3152,6 @@ class EngineXVideoCarActivity : CarActivity() {
                     ) + secs
                 } else {
                     secs
-                }
-            }
-            "zona" -> {
-                tilesTitle = "Зона"
-                val cats = listOf(
-                    "filmy" to "Фильмы",
-                    "serialy" to "Сериалы",
-                    "multfilmy" to "Мультфильмы",
-                    "boevik" to "Боевики",
-                    "komedija" to "Комедии",
-                    "drama" to "Драмы",
-                    "fantastika" to "Фантастика",
-                    "uzhasy" to "Ужасы",
-                    "triller" to "Триллеры",
-                    "melodrama" to "Мелодрамы",
-                    "prikljuchenija" to "Приключения",
-                    "fjentezi" to "Фэнтези",
-                    "kriminal" to "Криминал",
-                    "voennyj" to "Военные",
-                    "istoricheskij" to "Исторические",
-                    "filmy-2026" to "Фильмы 2026",
-                    "filmy-2025" to "Фильмы 2025",
-                    "filmy-2024" to "Фильмы 2024",
-                )
-                cats.map { (path, title) ->
-                    Catalog.OnlineCollection(
-                        "zona:$path", "zona_cat", title,
-                        "zonafilms.digital", "#e91e63", "/$path/",
-                    )
                 }
             }
             else -> {

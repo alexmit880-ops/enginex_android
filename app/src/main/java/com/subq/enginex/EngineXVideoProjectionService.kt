@@ -305,6 +305,8 @@ class EngineXVideoCarActivity : CarActivity() {
                 videoCover.visibility = View.GONE
                 surfaceView.visibility = View.VISIBLE
                 surface?.let { (activePlayer())?.setVideoSurface(it) }
+                playerPanel.rootView?.invalidate()
+                playerPanel.postInvalidateOnAnimation()
                 applyAspect(videoSize.width, videoSize.height)
             } else {
                 // аудио: обложка вместо чёрного экрана. Поверхность прячем и отвязываем
@@ -1906,8 +1908,31 @@ class EngineXVideoCarActivity : CarActivity() {
     private fun applySurfaceForItem(st: Station) {
         val audioOnly = st.id.startsWith("bookfile:") || st.id.startsWith("local:") ||
             st.id.startsWith("radio:") || st.id.startsWith("somafm:") || st.id.startsWith("soundcloud:")
-        surfaceView.visibility = if (audioOnly) View.GONE else View.INVISIBLE
-        if (audioOnly && !usingVlc) (activePlayer())?.clearVideoSurface()
+        if (audioOnly) {
+            surfaceView.visibility = View.GONE
+            if (!usingVlc) (activePlayer())?.clearVideoSurface()
+        } else {
+            // DHU не перерисовывает INVISIBLE->VISIBLE: поверхность держим видимой,
+            // стейл-кадр стираем чёрной заливкой холдера
+            surfaceView.visibility = View.VISIBLE
+            clearSurfaceFrame()
+        }
+    }
+
+    /** Стереть последний кадр с поверхности (иначе DHU показывает чужое видео под аудио). */
+    private fun clearSurfaceFrame() {
+        val s = surface ?: return
+        if (!s.isValid) return
+        try {
+            val canvas = surfaceView.holder.lockCanvas() ?: return
+            try {
+                canvas.drawColor(android.graphics.Color.BLACK)
+            } finally {
+                surfaceView.holder.unlockCanvasAndPost(canvas)
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "clear surface frame failed: ${e.message}")
+        }
     }
 
     private fun playAt(pos: Int) {

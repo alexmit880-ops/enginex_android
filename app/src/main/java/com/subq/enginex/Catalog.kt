@@ -911,7 +911,7 @@ object Catalog {
 
     // ---------------- Избранное ----------------
 
-    data class Fav(val id: String, val title: String, val subtitle: String, val artwork: String?)
+    data class Fav(val id: String, val title: String, val subtitle: String, val artwork: String?, val url: String = "")
 
     fun favorites(): List<Fav> {
         val raw = prefs.getString("favorites_json", null) ?: return emptyList()
@@ -920,7 +920,7 @@ object Catalog {
             (0 until arr.length()).mapNotNull { i ->
                 val o = arr.optJSONObject(i) ?: return@mapNotNull null
                 val id = o.optString("id")
-                if (id.isEmpty()) null else Fav(id, o.optString("title"), o.optString("subtitle"), o.optString("artwork").ifEmpty { null })
+                if (id.isEmpty()) null else Fav(id, o.optString("title"), o.optString("subtitle"), o.optString("artwork").ifEmpty { null }, o.optString("url"))
             }
         } catch (e: Exception) {
             emptyList()
@@ -945,12 +945,12 @@ object Catalog {
             favs.removeAll { it.id == st.id || it.id == altId }
             nowFav = false
         } else {
-            favs.add(Fav(st.id, st.title, st.subtitle, st.artworkUrl))
+            favs.add(Fav(st.id, st.title, st.subtitle, st.artworkUrl, st.streamUrl))
             nowFav = true
         }
         val arr = JSONArray()
         for (f in favs) {
-            arr.put(JSONObject().put("id", f.id).put("title", f.title).put("subtitle", f.subtitle).put("artwork", f.artwork ?: ""))
+            arr.put(JSONObject().put("id", f.id).put("title", f.title).put("subtitle", f.subtitle).put("artwork", f.artwork ?: "").put("url", f.url))
         }
         val sync = favSyncMap()
         sync[LibrarySync.toSyncKey(st.id)] = JSONObject()
@@ -1057,7 +1057,7 @@ object Catalog {
         }
         val arr = JSONArray()
         for (f in favs) {
-            arr.put(JSONObject().put("id", f.id).put("title", f.title).put("subtitle", f.subtitle).put("artwork", f.artwork ?: ""))
+            arr.put(JSONObject().put("id", f.id).put("title", f.title).put("subtitle", f.subtitle).put("artwork", f.artwork ?: "").put("url", f.url))
         }
         prefs.edit()
             .putString("favorites_json", arr.toString())
@@ -1670,8 +1670,13 @@ object Catalog {
 
     fun isRemoteId(id: String): Boolean = id.startsWith("yt:") || id.startsWith("rutube:") || id.startsWith("yandex:")
 
-    fun favoriteStations(): List<Station> =
-        favorites().mapNotNull { fav ->
+    fun favoriteStations(): List<Station> {
+        val favs = favorites()
+        // локальные списки догружаем, иначе stationById их не найдёт и избранное
+        // молча выпадает из списка (вызывающие в машине зовут это из фоновых потоков)
+        if (favs.any { it.id.startsWith("local:") }) loadLocalSongs()
+        if (favs.any { it.id.startsWith("localvideo:") }) loadLocalVideos()
+        return favs.mapNotNull { fav ->
             stationById(fav.id)
                 ?: when {
                     isRemoteId(fav.id) -> Station(fav.id, fav.title, fav.subtitle, "", fav.artwork)
@@ -1681,9 +1686,12 @@ object Catalog {
                     // десктопные ТВ-каналы: URL потока зашит в сам id
                     fav.id.startsWith("radio:tv:") ->
                         Station(fav.id, fav.title, fav.subtitle, fav.id.removePrefix("radio:tv:"), fav.artwork)
-                    else -> null
+                    // локальные/книги/soundcloud: раньше else -> null терял их все;
+                    // поток берём из сохранённого url (toggleFavorite), книги откроются главами
+                    else -> Station(fav.id, fav.title, fav.subtitle, fav.url, fav.artwork)
                 }
         }
+    }
 
     // ---------------- YouTube через Invidious ----------------
 

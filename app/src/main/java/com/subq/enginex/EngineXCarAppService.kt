@@ -354,7 +354,7 @@ class TilesCarScreen(carContext: CarContext, private val kind: String) : Screen(
         }
         val title = when (kind) {
             "radiotv" -> {
-                row("📻 Радио", "Моя волна, YouTube Music, Radio Live, SomaFM") {
+                row("📻 Радио", "Radio Live, SomaFM") {
                     TilesCarScreen(carContext, "radio")
                 }
                 row("📺 IPTV", "каналы по группам плейлистов") {
@@ -363,8 +363,6 @@ class TilesCarScreen(carContext: CarContext, private val kind: String) : Screen(
                 "Радио и ТВ"
             }
             "radio" -> {
-                row("Моя волна") { FolderScreen(carContext, Catalog.CAT_WAVE) }
-                row("YouTube Music") { FolderScreen(carContext, Catalog.CAT_YTM) }
                 row("Радио Live") { FolderScreen(carContext, Catalog.CAT_RADIO) }
                 row("SomaFM") { FolderScreen(carContext, Catalog.CAT_SOMA) }
                 "Радио"

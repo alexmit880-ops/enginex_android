@@ -1215,7 +1215,11 @@ class EngineXVideoCarActivity : CarActivity() {
     }
 
     private fun folderLabel(st: Station): String {
-        val raw = if (st.id.startsWith("local:")) Catalog.songFolder(st) else st.folder
+        val raw = when {
+            st.id.startsWith("local:") -> Catalog.songFolder(st)
+            st.id.startsWith("iptv:") -> st.subtitle
+            else -> st.folder
+        }
         val clean = raw.ifBlank { "Без папки" }
         return clean.substringAfter("/storage/emulated/0/", clean)
     }
@@ -2942,8 +2946,7 @@ class EngineXVideoCarActivity : CarActivity() {
             "radio" -> {
                 tilesTitle = "Радио"
                 listOf(
-                    Catalog.OnlineCollection("radio:wave", "radio_wave", "Моя волна", "подборка по вкусу", "#ff2d55", ""),
-                    Catalog.OnlineCollection("radio:ytm", "radio_ytm", "YouTube Music", "топ YouTube Music", "#ff0000", ""),
+
                     Catalog.OnlineCollection("radio:live", "radio_live", "Радио Live", "все станции", "#0091ea", ""),
                     Catalog.OnlineCollection("radio:soma2", "radio_soma", "SomaFM", "все каналы SomaFM", "#ff6d00", "soma"),
                 )

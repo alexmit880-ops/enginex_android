@@ -268,7 +268,8 @@ class EngineXVideoCarActivity : CarActivity() {
             // за дедлайн, и экран висит 20 c. Пометка — только после второго 403 подряд.
             val cur = items.getOrNull(index)
             if (!usingVlc && cur != null &&
-                (cur.id.startsWith("yt:") || cur.id.startsWith("rutube:") || cur.id.startsWith("soundcloud:")) &&
+                (cur.id.startsWith("yt:") || cur.id.startsWith("rutube:") ||
+                    cur.id.startsWith("soundcloud:") || cur.id.startsWith("zona:")) &&
                 error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS
             ) {
                 if (httpRetryForId != cur.id) {
@@ -1188,6 +1189,7 @@ class EngineXVideoCarActivity : CarActivity() {
                 list.add(Group("Подписки") { Catalog.authorSubscriptionStations(storedAuthorSubs()) })
                 list.add(Group("YouTube", tiles = "youtube") { emptyList() })
                 list.add(Group("RuTube", rutube = true) { emptyList() })
+                list.add(Group("Зона", tiles = "zona") { emptyList() })
                 list.add(Group("SoundCloud", tiles = "soundcloud") { emptyList() })
                 list.add(Group("Аудиокниги", books = true) { emptyList() })
                 // Internet Archive теперь папкой внутри «Аудиокниги» (audiokniga_root)
@@ -1497,6 +1499,7 @@ class EngineXVideoCarActivity : CarActivity() {
                             "ak_continue" -> Catalog.akInProgressStations()
                             "ia_continue" -> Catalog.memoryBookStations()
                             "ak" -> Audiokniga.listingStations(Audiokniga.BASE + c.key)
+                            "zona_cat" -> Catalog.zonaListing(c.key)
                             "local_songs" -> Catalog.loadLocalSongs()
                             "local_videos" -> Catalog.localVideos.toList()
                             else -> Catalog.rutubeCategorySongs(c.key)
@@ -3152,6 +3155,35 @@ class EngineXVideoCarActivity : CarActivity() {
                     ) + secs
                 } else {
                     secs
+                }
+            }
+            "zona" -> {
+                tilesTitle = "Зона"
+                val cats = listOf(
+                    "filmy" to "Фильмы",
+                    "serialy" to "Сериалы",
+                    "multfilmy" to "Мультфильмы",
+                    "boevik" to "Боевики",
+                    "komedija" to "Комедии",
+                    "drama" to "Драмы",
+                    "fantastika" to "Фантастика",
+                    "uzhasy" to "Ужасы",
+                    "triller" to "Триллеры",
+                    "melodrama" to "Мелодрамы",
+                    "prikljuchenija" to "Приключения",
+                    "fjentezi" to "Фэнтези",
+                    "kriminal" to "Криминал",
+                    "voennyj" to "Военные",
+                    "istoricheskij" to "Исторические",
+                    "filmy-2026" to "Фильмы 2026",
+                    "filmy-2025" to "Фильмы 2025",
+                    "filmy-2024" to "Фильмы 2024",
+                )
+                cats.map { (path, title) ->
+                    Catalog.OnlineCollection(
+                        "zona:$path", "zona_cat", title,
+                        "zonafilms.digital", "#e91e63", "/$path/",
+                    )
                 }
             }
             else -> {

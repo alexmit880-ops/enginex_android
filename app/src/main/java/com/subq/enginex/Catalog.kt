@@ -1699,7 +1699,8 @@ object Catalog {
     }
 
     fun isRemoteId(id: String): Boolean =
-        id.startsWith("yt:") || id.startsWith("rutube:") || id.startsWith("yandex:") || id.startsWith("soundcloud:")
+        id.startsWith("yt:") || id.startsWith("rutube:") || id.startsWith("yandex:") ||
+            id.startsWith("soundcloud:") || id.startsWith("zona:")
 
     fun favoriteStations(): List<Station> {
         val favs = favorites()
@@ -1996,10 +1997,14 @@ object Catalog {
         return out
     }
 
-    private fun httpGetBrowser(url: String): String {
+    private fun httpGetBrowser(
+        url: String,
+        headers: Map<String, String> = emptyMap(),
+    ): String {
         val conn = URL(url).openConnection() as HttpURLConnection
         conn.connectTimeout = 20_000
         conn.readTimeout = 20_000
+        for ((k, v) in headers) conn.setRequestProperty(k, v)
         conn.setRequestProperty(
             "User-Agent",
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36",
@@ -2286,6 +2291,116 @@ object Catalog {
         }
         android.util.Log.e("EngineXSC", "search '$query': ${out.size} items")
         return out
+    }
+
+    // --- Zona (zonafilms.digital): DLE-каталог + CDNVideoHub-плеер ---
+    // Напрямую: страница фильма -> data-title-id/pub/aggregator ->
+    // plapi /player/sv/playlist -> items[0].vkId -> /player/sv/video/{vkId}
+    // -> sources.hlsUrl (подписанный HLS OKCDN). Нативный ExoPlayer играет
+    // плавно и в адаптивном качестве, в отличие от WebView браузера.
+
+    fun zonaSearch(query: String): List<Station> {
+        if (query.isBlank()) return emptyList()
+        val enc = java.net.URLEncoder.encode(query, "UTF-8")
+        val url = "https://zonafilms.digital/?do=search&subaction=search" +
+            "&search_start=1&full_search=1&story=$enc"
+        return try {
+            zonaParseListing(httpGetBrowser(url))
+        } catch (e: Exception) {
+            android.util.Log.e("EngineXZona", "search '$query' failed: ${e.message}")
+            emptyList()
+        }
+    }
+
+    fun zonaListing(path: String): List<Station> {
+        val url = if (path.startsWith("http")) path else "https://zonafilms.digital$path"
+        return try {
+            zonaParseListing(httpGetBrowser(url))
+        } catch (e: Exception) {
+            android.util.Log.e("EngineXZona", "listing $path failed: ${e.message}")
+            emptyList()
+        }
+    }
+
+    private fun zonaParseListing(html: String): List<Station> {
+        val out = mutableListOf<Station>()
+        val seen = HashSet<String>()
+        val linkRe = Regex(
+            """href="((?:https://zonafilms\.digital)?/\d+-[^"/]+\.html)"[^>]*>(.*?)</a>""",
+            setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE),
+        )
+        val posterRe = Regex("""data-src="([^"]+)"|src="(/uploads/[^"]+)"""", RegexOption.IGNORE_CASE)
+        var prevEnd = 0
+        for (m in linkRe.findAll(html)) {
+            val rawPath = m.groupValues[1]
+            val path = rawPath.removePrefix("https://zonafilms.digital")
+            if (!seen.add(path)) continue
+            // постер: последний data-src/src в окне от предыдущего якоря до этого
+            val window = html.substring(prevEnd, m.range.first)
+            val posterMatch = posterRe.findAll(window).lastOrNull()
+            var poster = posterMatch?.groupValues?.getOrElse(1) { "" }?.takeIf { it.isNotEmpty() }
+                ?: posterMatch?.groupValues?.getOrElse(2) { "" } ?: ""
+            if (poster.startsWith("/")) poster = "https://zonafilms.digital$poster"
+            var title = m.groupValues[2]
+                .replace(Regex("<[^>]+>"), " ")
+                .replace("&nbsp;", " ").replace("&amp;", "&")
+                .replace("&quot;", "\"").replace("&#39;", "'")
+                .replace(Regex("\\s+"), " ").trim()
+            if (title.isBlank()) {
+                title = path.substringAfter("/").substringBefore(".html")
+                    .substringAfter("-", "").replace("-", " ").trim()
+            }
+            if (title.isBlank()) title = path
+            out += Station(
+                id = "zona:$path",
+                title = title,
+                subtitle = "Зона",
+                streamUrl = "",
+                artworkUrl = poster.ifEmpty { null },
+            )
+            prevEnd = m.range.last + 1
+            if (out.size >= 40) break
+        }
+        return out
+    }
+
+    fun zonaResolveStream(pagePath: String): String? {
+        val url = if (pagePath.startsWith("http")) pagePath else "https://zonafilms.digital$pagePath"
+        return try {
+            val html = httpGetBrowser(url)
+            val tag = Regex("""<video-player[^>]*>""", RegexOption.IGNORE_CASE)
+                .find(html)?.value ?: return null
+            fun attr(name: String): String =
+                Regex("""$name="([^"]+)"""", RegexOption.IGNORE_CASE).find(tag)?.groupValues?.getOrNull(1) ?: ""
+            val tid = attr("data-title-id")
+            if (tid.isEmpty()) return null
+            val pub = attr("data-publisher-id").ifEmpty { "2212" }
+            val aggr = attr("data-aggregator").ifEmpty { "cvh" }
+            val apiHeaders = mapOf(
+                "Origin" to "https://zonafilms.digital",
+                "Referer" to "https://zonafilms.digital/",
+                "Accept" to "application/json",
+            )
+            val playlistText = httpGetBrowser(
+                "https://plapi.cdnvideohub.com/api/v1/player/sv/playlist" +
+                    "?pub=$pub&id=$tid&aggr=$aggr",
+                apiHeaders,
+            )
+            val items = JSONObject(playlistText).optJSONArray("items") ?: return null
+            if (items.length() == 0) return null
+            val vkId = items.optJSONObject(0)?.optString("vkId") ?: return null
+            if (vkId.isEmpty()) return null
+            val videoText = httpGetBrowser(
+                "https://plapi.cdnvideohub.com/api/v1/player/sv/video/$vkId",
+                apiHeaders,
+            )
+            val sources = JSONObject(videoText).optJSONObject("sources") ?: return null
+            listOf("hlsUrl", "mpegFullHdUrl", "mpegHighUrl", "mpegMediumUrl")
+                .firstNotNullOfOrNull { k -> sources.optString(k).takeIf { it.isNotBlank() } }
+        } catch (e: Exception) {
+            android.util.Log.e("EngineXZona", "resolve $pagePath failed: ${e.message}")
+            null
+        }
     }
 
     fun audiusHost(): String {
@@ -2697,6 +2812,8 @@ object Catalog {
             resolveYandexAudio(id.removePrefix("yandex:"))
         } else if (id.startsWith("soundcloud:")) {
             resolveSoundCloudId(id.removePrefix("soundcloud:"))
+        } else if (id.startsWith("zona:")) {
+            zonaResolveStream(id.removePrefix("zona:"))
         } else if (id.startsWith("radio:")) {
             // избранное с пустым url (синк с десктопа / старые записи): ищем станцию в загруженном списке радио
             radioStationsNow().firstOrNull { it.id == id }?.streamUrl?.takeIf { it.isNotEmpty() }

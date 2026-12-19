@@ -151,7 +151,10 @@ object Audiokniga {
             Station(
                 id = file,
                 title = title,
-                subtitle = meta["author"] ?: "",
+                subtitle = listOfNotNull(
+                    meta["title"]?.takeIf { it.isNotBlank() },
+                    meta["author"]?.takeIf { it.isNotBlank() },
+                ).joinToString(" · "),
                 streamUrl = file,
                 artworkUrl = meta["cover"]?.takeIf { it.isNotEmpty() },
             )

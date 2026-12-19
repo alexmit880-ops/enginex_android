@@ -2432,6 +2432,7 @@ class EngineXVideoCarActivity : CarActivity() {
         playerPanel.visibility = View.GONE
         miniWidget.visibility = View.VISIBLE
         showStationList(groupTitle, items)
+        if (listParent == Mode.PLAYER) listParent = Mode.GROUPS
     }
 
     /** Заглушка вместо платного контента: экран в машине с подсказкой, как активировать ключ. */
@@ -2788,6 +2789,9 @@ class EngineXVideoCarActivity : CarActivity() {
                 playerPanel.visibility = View.GONE
                 miniWidget.visibility = View.VISIBLE
                 showStationList(groupTitle, items)
+                // цикл «плеер↔список»: список из openCurrentList вёл listParent=PLAYER,
+                // следующий back возвращал в плеер вечно — после выхода сбрасываем в GROUPS
+                if (listParent == Mode.PLAYER) listParent = Mode.GROUPS
             }
             Mode.LIST -> if (prevList.isNotEmpty()) {
                 items = prevList

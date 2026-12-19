@@ -1513,6 +1513,28 @@ class EngineXVideoCarActivity : CarActivity() {
         }.start()
     }
 
+    private var sbSegments: List<SponsorBlock.Seg> = emptyList()
+    private var sbVideoId: String? = null
+    private var sbSkipped: MutableSet<Double> = mutableSetOf()
+
+    private fun sbEnabled(): Boolean =
+        getSharedPreferences("enginex", MODE_PRIVATE)
+            .getBoolean("sponsorblock", true)
+
+    private fun loadSbSegments(itemId: String) {
+        val vid = SponsorBlock.youtubeVideoIdOf(itemId)
+        sbVideoId = vid
+        sbSegments = emptyList()
+        sbSkipped = mutableSetOf()
+        if (vid == null || !sbEnabled()) return
+        Thread {
+            val segs = SponsorBlock.fetchSegments(vid)
+            handler.post {
+                if (sbVideoId == vid) sbSegments = segs
+            }
+        }.start()
+    }
+
     private fun playAt(pos: Int) {
         if (items.isEmpty()) return
         if (!Pro.isPro(this)) {
@@ -1533,6 +1555,7 @@ class EngineXVideoCarActivity : CarActivity() {
         val token = ++playToken
         index = pos.coerceIn(0, items.size - 1)
         val st = items[index]
+        loadSbSegments(st.id)
         if (httpRetryForId != null && httpRetryForId != st.id) httpRetryForId = null
         if (st.id.startsWith("bookfile:")) {
             val identifier = st.id.removePrefix("bookfile:").substringBefore('/')
@@ -2068,6 +2091,14 @@ class EngineXVideoCarActivity : CarActivity() {
 
     private fun updateProgress() {
         if (mode != Mode.PLAYER || !::seekBar.isInitialized) return
+        val sb = sbSegments
+        if (sb.isNotEmpty() && sbEnabled()) {
+            SponsorBlock.skipTarget(positionMs() / 1000.0, sb, sbSkipped)?.let { target ->
+                sbSkipped.add(target)
+                seekToMs((target * 1000).toLong() + 50)
+                Log.i(TAG, "sponsorblock: skip to $target")
+            }
+        }
         val dur = durationMs()
         val pos = positionMs()
         if (::elapsedView.isInitialized) elapsedView.text = fmtTime(pos)

@@ -1073,23 +1073,10 @@ class NowPlayingActivity : Activity() {
         val durSec = if (c.duration > 0) c.duration / 1000 else 0
         Thread {
             var text = ""
-            try {
-                val q = java.net.URLEncoder.encode(title, "UTF-8")
-                val a = java.net.URLEncoder.encode(artist, "UTF-8")
-                val urlStr = "https://lrclib.net/api/get?track_name=$q&artist_name=$a" +
-                    if (durSec > 0) "&duration=$durSec" else ""
-                val conn = (java.net.URL(urlStr).openConnection() as java.net.HttpURLConnection).apply {
-                    connectTimeout = 10000; readTimeout = 15000
-                    setRequestProperty("User-Agent", "EngineXPlayer/1.0")
-                }
-                val body = conn.inputStream.bufferedReader().readText()
-                val obj = org.json.JSONObject(body)
-                var synced = obj.optString("syncedLyrics")
-                synced = synced.replace(Regex("\\[\\d+:\\d+(\\.\\d+)?]"), "")
-                    .replace(Regex("(?m)^\\[offset:.*]$"), "").trim()
-                text = synced.ifBlank { obj.optString("plainLyrics").trim() }
+            text = try {
+                LyricsLookup.fetchLyrics(title, artist, durSec.toInt())
             } catch (e: Exception) {
-                text = ""
+                ""
             }
             val shown = text.ifBlank { "Текст не найден" }
             runOnUiThread {
@@ -1125,6 +1112,32 @@ class NowPlayingActivity : Activity() {
         }
     }
 
+    private var npArtistBase = ""
+    private var npVideoId: String? = null
+    private val npDislikeCache = mutableMapOf<String, Long>()
+
+    private fun refreshDislikes(mediaId: String?) {
+        val vid = SponsorBlock.youtubeVideoIdOf(mediaId)
+        npVideoId = vid
+        if (vid == null) return
+        val cached = npDislikeCache[vid]
+        if (cached != null) {
+            applyDislikes(vid, cached)
+            return
+        }
+        Thread {
+            val count = DislikeCount.fetch(vid)
+            if (count >= 0) npDislikeCache[vid] = count
+            runOnUiThread { applyDislikes(vid, count) }
+        }.start()
+    }
+
+    private fun applyDislikes(vid: String, count: Long) {
+        if (npVideoId != vid || count < 0) return
+        val suffix = " · Дизлайки: ${DislikeCount.formatCompact(count)}"
+        tvArtist.text = (npArtistBase + suffix).trimStart(' ', '·')
+    }
+
     private fun refreshMeta(meta: androidx.media3.common.MediaMetadata? = null) {
         val c = controller ?: return
         val itemMeta = c.currentMediaItem?.mediaMetadata
@@ -1134,6 +1147,8 @@ class NowPlayingActivity : Activity() {
         tvTitle.text = titleStr
         tvArtist.text = meta.artist?.toString()?.ifBlank { null }
             ?: itemMeta?.artist?.toString().orEmpty()
+        npArtistBase = tvArtist.text?.toString().orEmpty()
+        refreshDislikes(c.currentMediaItem?.mediaId)
         val art = meta.artworkUri ?: itemMeta?.artworkUri
         if (art != null) {
             ivArt.background = placeholderFor(titleStr)

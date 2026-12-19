@@ -63,7 +63,7 @@ fun iptvLoadControl(): androidx.media3.exoplayer.DefaultLoadControl =
 
 class MainActivity : Activity() {
 
-    private enum class Mode { HOME, RADIO, LIBRARY, IPTV, YOUTUBE, RUTUBE, SOUNDCLOUD, AUDIUS, ARCHIVE, JAMENDO, WAVE, FAVS }
+    private enum class Mode { HOME, RADIO, LIBRARY, IPTV, YOUTUBE, RUTUBE, SOUNDCLOUD, AUDIUS, ARCHIVE, JAMENDO, WAVE, FAVS, SUBS }
 
     private var controller: MediaController? = null
     private var mode = Mode.HOME
@@ -87,6 +87,8 @@ class MainActivity : Activity() {
     private var archiveResults: List<Station> = emptyList()
     private var jamendoResults: List<Station> = emptyList()
     private var waveItems: List<Station> = emptyList()
+    private var subsCache: List<Station> = emptyList()
+    private var subsLoading = false
     private var prevStation: Station? = null
     private var prevStartedAtMs = 0L
     private var prevVia = ""
@@ -445,6 +447,7 @@ class MainActivity : Activity() {
         findViewById<Button>(R.id.btn_tab_archive).setOnClickListener { setMode(Mode.ARCHIVE) }
         findViewById<Button>(R.id.btn_tab_jamendo).setOnClickListener { setMode(Mode.JAMENDO) }
         findViewById<Button>(R.id.btn_tab_favs).setOnClickListener { setMode(Mode.FAVS) }
+        findViewById<Button>(R.id.btn_tab_subs).setOnClickListener { setMode(Mode.SUBS) }
         findViewById<Button>(R.id.btn_lib_music).setOnClickListener {
             libraryVideo = false
             styleLibrarySegment()
@@ -525,12 +528,9 @@ class MainActivity : Activity() {
         }
 
         listView.setOnItemClickListener { _, _, position, _ -> playAt(position) }
-        listView.setOnItemLongClickListener { _, _, position, _ ->
+        listView.setOnItemLongClickListener { _, view, position, _ ->
             val st = items.getOrNull(position) ?: return@setOnItemLongClickListener true
-            val nowFav = Catalog.toggleFavorite(st)
-            Catalog.recordEvent(st, if (nowFav) "like" else "unlike", 0, "fav")
-            status.text = if (nowFav) "В избранном: ${st.title}" else "Убрано из избранного: ${st.title}"
-            if (mode == Mode.FAVS) refreshList()
+            showStationPopup(view, st)
             true
         }
 
@@ -662,6 +662,18 @@ class MainActivity : Activity() {
                 }
             }.start()
         }
+        if (newMode == Mode.SUBS && !subsLoading) {
+            subsLoading = true
+            subsCache = emptyList()
+            Thread {
+                val loaded = Catalog.authorSubscriptionStations(storedAuthorSubs())
+                runOnUiThread {
+                    subsCache = loaded
+                    subsLoading = false
+                    if (mode == Mode.SUBS) refreshList()
+                }
+            }.start()
+        }
         findViewById<View>(R.id.row_youtube).visibility =
             if (mode == Mode.YOUTUBE || mode == Mode.RUTUBE || mode == Mode.SOUNDCLOUD || mode == Mode.AUDIUS || mode == Mode.ARCHIVE || mode == Mode.JAMENDO) View.VISIBLE else View.GONE
         findViewById<View>(R.id.row_iptv).visibility =
@@ -695,6 +707,7 @@ class MainActivity : Activity() {
             Mode.JAMENDO -> "Jamendo"
             Mode.WAVE -> "Моя волна"
             Mode.FAVS -> "Избранное"
+            Mode.SUBS -> "Подписки"
         }
         val tabs = listOf(
             R.id.btn_tab_home to Mode.HOME,
@@ -709,6 +722,7 @@ class MainActivity : Activity() {
             R.id.btn_tab_archive to Mode.ARCHIVE,
             R.id.btn_tab_jamendo to Mode.JAMENDO,
             R.id.btn_tab_favs to Mode.FAVS,
+            R.id.btn_tab_subs to Mode.SUBS,
         )
         val tabScroll = findViewById<android.widget.HorizontalScrollView?>(R.id.tab_bar_scroll)
         for ((id, m) in tabs) {
@@ -1062,6 +1076,7 @@ class MainActivity : Activity() {
             Mode.JAMENDO -> jamendoResults
             Mode.WAVE -> waveItems
             Mode.FAVS -> Catalog.favoriteStations()
+            Mode.SUBS -> subsCache
         }
         val showGrid = mode == Mode.LIBRARY && !libraryVideo && libTab == 5 && libGroupKind == 0
         val showEmpty = !showGrid && items.isEmpty()
@@ -1101,12 +1116,15 @@ class MainActivity : Activity() {
             Mode.WAVE -> if (items.isEmpty()) "Собираю волну по вашим вкусам…"
                 else "Моя волна: ${items.size} треков — тап = играть, долгий тап = лайк"
             Mode.FAVS -> if (items.isEmpty()) "Избранное пусто: долгий тап по станции" else "В избранном: ${items.size}"
+            Mode.SUBS -> if (items.isEmpty()) "Подписки: загружаю свежие треки авторов…" else "Подписки: ${items.size} треков — долгий тап = подписка/отписка"
         }
     }
 
     private fun emptyTextForMode(): String = when (mode) {
         Mode.FAVS ->
             "♥\n\nВ избранном пока пусто\nДолгий тап по станции или треку — добавить сюда"
+        Mode.SUBS ->
+            "✦\n\nПодписки пусты\nДолгий тап по треку → «Подписаться на автора»"
         Mode.YOUTUBE, Mode.RUTUBE, Mode.SOUNDCLOUD, Mode.AUDIUS, Mode.ARCHIVE, Mode.JAMENDO ->
             "▶\n\nВведите запрос в строке поиска\nи нажмите «Найти»"
         Mode.WAVE ->
@@ -1305,6 +1323,7 @@ class MainActivity : Activity() {
             Mode.LIBRARY -> "library"
             Mode.IPTV -> "iptv"
             Mode.FAVS -> "fav"
+            Mode.SUBS -> "subs"
         }
         Catalog.recordEvent(st, "play", 0, prevVia)
         if (st.id.startsWith("radio:")) Catalog.reportRadioClick(st)
@@ -1530,6 +1549,99 @@ class MainActivity : Activity() {
 
     // ---------------- синхронизация избранного через OneDrive ----------------
 
+    private fun showStationPopup(anchor: View, st: Station) {
+        val popup = android.widget.PopupMenu(this, anchor)
+        val nowFav = Catalog.isFavorite(st.id)
+        popup.menu.add(
+            0, 1, 0,
+            if (nowFav) "Убрать из избранного" else "В избранное",
+        )
+        val sub = AuthorSubscriptions.subFromStation(st)
+        if (sub != null) {
+            val subscribed = storedAuthorSubs().any {
+                AuthorSubscriptions.matches(it, sub)
+            }
+            popup.menu.add(
+                0, 2, 0,
+                if (subscribed) "Отписаться от автора: ${sub.name}"
+                else "Подписаться на автора: ${sub.name}",
+            )
+        }
+        popup.setOnMenuItemClickListener { item ->
+            when (item.itemId) {
+                1 -> {
+                    val fav = Catalog.toggleFavorite(st)
+                    Catalog.recordEvent(st, if (fav) "like" else "unlike", 0, "fav")
+                    status.text =
+                        if (fav) "В избранном: ${st.title}"
+                        else "Убрано из избранного: ${st.title}"
+                    if (mode == Mode.FAVS) refreshList()
+                }
+                2 -> {
+                    if (sub != null) {
+                        val (newSubs, added) =
+                            AuthorSubscriptions.toggle(storedAuthorSubs(), sub)
+                        saveAuthorSubs(newSubs)
+                        subsCache = emptyList()
+                        status.text =
+                            if (added) "Подписка на автора «${sub.name}»"
+                            else "Отписка от автора «${sub.name}»"
+                        if (mode == Mode.SUBS) setMode(Mode.SUBS)
+                    }
+                }
+            }
+            true
+        }
+        popup.show()
+    }
+
+    private fun storedAuthorSubs(): List<AuthorSub> =
+        AuthorSubscriptions.parse(
+            getSharedPreferences("enginex", MODE_PRIVATE)
+                .getString("author_subscriptions", null)
+        )
+
+    private fun saveAuthorSubs(subs: List<AuthorSub>) {
+        getSharedPreferences("enginex", MODE_PRIVATE).edit()
+            .putString("author_subscriptions", AuthorSubscriptions.toJson(subs))
+            .apply()
+    }
+
+    private fun askPlaylistUrl() {
+        val edit = EditText(this)
+        edit.hint = "Ссылка на плейлист YouTube или его ID"
+        edit.inputType = android.text.InputType.TYPE_CLASS_TEXT
+        AlertDialog.Builder(this)
+            .setTitle("Импортировать плейлист по ссылке")
+            .setView(edit)
+            .setPositiveButton("Загрузить") { _, _ ->
+                val pid = AuthorSubscriptions.extractPlaylistId(edit.text.toString())
+                if (pid.isEmpty()) {
+                    status.text = "Не нашёл ID плейлиста в ссылке"
+                    return@setPositiveButton
+                }
+                status.text = "Загружаю плейлист…"
+                Thread {
+                    val stations = try {
+                        Catalog.importPlaylistStations(pid)
+                    } catch (e: Exception) {
+                        emptyList()
+                    }
+                    runOnUiThread {
+                        if (stations.isEmpty()) {
+                            status.text = "Плейлист пуст или недоступен"
+                        } else {
+                            ytResults = stations
+                            setMode(Mode.YOUTUBE)
+                            sectionTitle.text = "Плейлист · ${stations.size} треков"
+                        }
+                    }
+                }.start()
+            }
+            .setNegativeButton("Отмена", null)
+            .show()
+    }
+
     private fun showProfileMenu(anchor: View) {
         val popup = android.widget.PopupMenu(this, anchor)
         val hasStored = storedSyncUri() != null
@@ -1541,12 +1653,14 @@ class MainActivity : Activity() {
         var nextOrder = 2
         if (hasStored) popup.menu.add(0, 3, nextOrder++, "Отключить автосинхронизацию")
         popup.menu.add(0, 4, nextOrder++, "Состояние источников YouTube")
+        popup.menu.add(0, 6, nextOrder++, "Импортировать плейлист по ссылке…")
         popup.menu.add(0, 2, nextOrder, "О приложении")
         popup.setOnMenuItemClickListener { item ->
             when (item.itemId) {
                 5 -> showProPaywall()
                 1 -> pickSyncFile()
                 4 -> showSourcesStatus()
+                6 -> askPlaylistUrl()
                 3 -> {
                     forgetSyncUri()
                     status.text = "Автосинхронизация отключена"

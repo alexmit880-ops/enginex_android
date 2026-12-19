@@ -2319,6 +2319,112 @@ object Catalog {
         return out
     }
 
+    fun parseInvidiousVideos(arr: JSONArray, limit: Int = 30): List<Station> {
+        val out = mutableListOf<Station>()
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val vid = o.optString("videoId")
+            val title = o.optString("title").trim()
+            if (vid.isEmpty() || title.isEmpty()) continue
+            var thumb: String? = null
+            val thumbs = o.optJSONArray("videoThumbnails")
+            if (thumbs != null && thumbs.length() > 0) {
+                thumb = thumbs.optJSONObject(thumbs.length() - 1)?.optString("url")
+            }
+            out.add(
+                Station(
+                    id = "yt:$vid",
+                    title = title,
+                    subtitle = o.optString("author"),
+                    streamUrl = "",
+                    artworkUrl = thumb,
+                )
+            )
+            if (out.size >= limit) break
+        }
+        synchronized(ytSearchCacheLock) {
+            val cache = ytSearchCache.toMutableMap()
+            out.forEach { cache[it.id] = it }
+            ytSearchCache = cache
+        }
+        return out
+    }
+
+    /** Импорт плейлиста YouTube по ID (Invidious /playlists/<id>). */
+    fun importPlaylistStations(playlistId: String): List<Station> {
+        if (playlistId.isBlank()) return emptyList()
+        val text = invidiousGetText("playlists/$playlistId") ?: return emptyList()
+        val videos = try {
+            JSONObject(text).optJSONArray("videos")
+        } catch (e: Exception) {
+            null
+        } ?: JSONArray()
+        return parseInvidiousVideos(videos, 100)
+    }
+
+    /** Видео канала по ID канала (Invidious /channels/<id>/videos). */
+    fun channelStationsById(channelId: String, limit: Int = 30): List<Station> {
+        if (channelId.isBlank()) return emptyList()
+        val text = invidiousGetText("channels/$channelId/videos") ?: return emptyList()
+        val arr = try {
+            JSONArray(text)
+        } catch (e: Exception) {
+            try {
+                JSONObject(text).optJSONArray("videos")
+            } catch (e2: Exception) {
+                null
+            }
+        } ?: JSONArray()
+        return parseInvidiousVideos(arr, limit)
+    }
+
+    /** ID канала по имени автора (поиск по каналам, точное имя прежде первого). */
+    fun channelIdByName(name: String): String {
+        val q = URLEncoder.encode(name, "UTF-8")
+        val text = invidiousGetText("search", "q=$q&type=channel") ?: return ""
+        val arr = try {
+            JSONArray(text)
+        } catch (e: Exception) {
+            JSONArray()
+        }
+        var fallback = ""
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val cid = o.optString("authorId")
+            if (cid.isBlank()) continue
+            if (fallback.isEmpty()) fallback = cid
+            if (o.optString("author").equals(name, ignoreCase = true)) return cid
+        }
+        return fallback
+    }
+
+    /** Видео автора Rutube: поиск по имени с фильтром по точному автору. */
+    fun rutubeAuthorStations(name: String, limit: Int = 30): List<Station> {
+        val found = searchRutube(name)
+        val exact = found.filter { it.subtitle.equals(name, ignoreCase = true) }
+        return (exact.ifEmpty { found }).take(limit)
+    }
+
+    /** Свежие треки подписок на авторов (вперемешку, до 8 от каждого). */
+    fun authorSubscriptionStations(subs: List<AuthorSub>): List<Station> {
+        val per = mutableListOf<List<Station>>()
+        for (sub in subs) {
+            val tracks = try {
+                if (sub.source == "rutube") {
+                    rutubeAuthorStations(sub.name, 8)
+                } else {
+                    val cid = sub.id.ifBlank { channelIdByName(sub.name) }
+                    if (cid.isBlank()) emptyList() else channelStationsById(cid, 8)
+                }
+            } catch (e: Exception) {
+                android.util.Log.e("EngineXSubs", "sub ${sub.name} failed: ${e.message}")
+                emptyList()
+            }
+            if (tracks.isNotEmpty()) per.add(tracks)
+        }
+        return AuthorSubscriptions.interleave(per)
+    }
+
     /** Прямой HLS-поток Rutube: api/play/options -> video_balancer (m3u8). */
     fun resolveRutubeAudio(videoId: String): String? {
         val text = httpGet("https://rutube.ru/api/play/options/$videoId/?format=json&no_404=true")

@@ -93,7 +93,13 @@ class EngineXCarAppService : CarAppService() {
             Thread {
                 try {
                     val c = controller(context).get(10, TimeUnit.SECONDS)
-                    c.setMediaItems(items.map { it.toMediaItem() }, index, 0)
+                    c.setMediaItems(
+                        items.mapIndexed { i, item ->
+                            if (i == index) item.toMediaItem(Catalog.fallbackArtworkBytes(item))
+                            else item.toMediaItem()
+                        },
+                        index, 0,
+                    )
                     c.prepare()
                     c.play()
                 } catch (e: Exception) {

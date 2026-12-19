@@ -2040,8 +2040,10 @@ class EngineXVideoCarActivity : CarActivity() {
         Log.i(TAG, "playing: ${st.title}")
         currentUrl = url
         Catalog.recordRecent(st)
-        applyArtworkBackdrop(art)
-        startExo(st, url, art)
+        // нет настоящей обложки — генерируем синтетическую, чтобы виджет AA не был пустым
+        val effArt = art ?: Catalog.fallbackArtworkBytes(st)
+        applyArtworkBackdrop(effArt)
+        startExo(st, url, effArt)
     }
 
     private fun startExo(st: Station, url: String, art: ByteArray? = null) {

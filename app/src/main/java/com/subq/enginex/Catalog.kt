@@ -1170,6 +1170,36 @@ object Catalog {
         )
     }
 
+    /**
+     * Генерируемая обложка, когда настоящей нет: инициал на фирменном градиенте.
+     * Виджет AA без artworkData показывает пустой скелетон (хост не всегда тянет artworkUri).
+     */
+    fun fallbackArtworkBytes(st: Station): ByteArray {
+        val letter = st.title.trim().firstOrNull()?.uppercase() ?: "E"
+        val bmp = android.graphics.Bitmap.createBitmap(512, 512, android.graphics.Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(bmp)
+        val grad = android.graphics.LinearGradient(
+            0f, 0f, 512f, 512f,
+            android.graphics.Color.parseColor("#B71C1C"),
+            android.graphics.Color.parseColor("#311B92"),
+            android.graphics.Shader.TileMode.CLAMP,
+        )
+        canvas.drawRect(0f, 0f, 512f, 512f, android.graphics.Paint().apply { shader = grad })
+        val paint = android.graphics.Paint().apply {
+            color = android.graphics.Color.WHITE
+            textSize = 300f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            textAlign = android.graphics.Paint.Align.CENTER
+            isAntiAlias = true
+        }
+        canvas.drawText(letter, 256f, 370f, paint)
+        return java.io.ByteArrayOutputStream().use { out ->
+            bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, out)
+            bmp.recycle()
+            out.toByteArray()
+        }
+    }
+
     /** Главная: только последние 10 медиа (книги «продолжить» живут в разделе «Аудиокниги»). */
     fun homeStations(): List<Station> = recentStations().take(10)
 

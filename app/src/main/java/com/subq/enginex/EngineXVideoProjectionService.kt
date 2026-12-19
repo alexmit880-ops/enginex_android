@@ -104,6 +104,7 @@ class EngineXVideoCarActivity : CarActivity() {
     private var prevTilesTitle = ""
     private var prevTilesWebRow = true
     private var index = -1
+    private var restorePaused = false
     private var akChapterIndex: Map<String, Int> = emptyMap()
     private var akBookUrl: String = ""
     private var akBookTitle: String = ""
@@ -1192,6 +1193,24 @@ class EngineXVideoCarActivity : CarActivity() {
                 groups = list
                 Log.i(TAG, "groups: ${groups.map { it.title }}")
                 showGroups()
+                val sp = getSharedPreferences("enginex", MODE_PRIVATE)
+                if (sp.getString("car_surface", "") == "video_player") {
+                    val lastId = sp.getString("last_video_id", "") ?: ""
+                    if (lastId.isNotEmpty() && mode == Mode.GROUPS) {
+                        val recent = Catalog.recentStations()
+                        val station = recent.firstOrNull { it.id == lastId }
+                            ?: Catalog.stationById(lastId)
+                            ?: Station(
+                                lastId,
+                                sp.getString("last_video_title", lastId) ?: lastId,
+                                "", "", null,
+                            )
+                        items = if (recent.any { it.id == lastId }) recent else listOf(station)
+                        index = items.indexOfFirst { it.id == lastId }.coerceAtLeast(0)
+                        restorePaused = true
+                        playAt(index)
+                    }
+                }
             }
         }.start()
     }
@@ -1909,6 +1928,14 @@ class EngineXVideoCarActivity : CarActivity() {
         val token = ++playToken
         index = pos.coerceIn(0, items.size - 1)
         val st = items[index]
+        try {
+            getSharedPreferences("enginex", MODE_PRIVATE).edit()
+                .putString("car_surface", "video_player")
+                .putString("last_video_id", st.id)
+                .putString("last_video_title", st.title)
+                .putLong("last_video_pos", 0L)
+                .apply()
+        } catch (_: Exception) {}
         loadSbSegments(st.id)
         if (httpRetryForId != null && httpRetryForId != st.id) httpRetryForId = null
         if (st.id.startsWith("bookfile:")) {
@@ -2044,6 +2071,12 @@ class EngineXVideoCarActivity : CarActivity() {
         val effArt = art ?: Catalog.fallbackArtworkBytes(st)
         applyArtworkBackdrop(effArt)
         startExo(st, url, effArt)
+        if (restorePaused) {
+            restorePaused = false
+            (activePlayer())?.pause()
+            val rp = getSharedPreferences("enginex", MODE_PRIVATE).getLong("last_video_pos", 0L)
+            if (rp > 5_000) (activePlayer())?.seekTo(rp)
+        }
     }
 
     private fun startExo(st: Station, url: String, art: ByteArray? = null) {
@@ -2116,6 +2149,19 @@ class EngineXVideoCarActivity : CarActivity() {
 
     /** Сохранённая позиция книги/песни: те же prefs, что читает PlaybackService
      *  в onSetMediaItems — но видео ставит очередь напрямую в плеер, мимо колбэка сессии. */
+    /** Сохраняет экран возврата для Android Auto: что играло и на какой позиции. */
+    private fun saveVideoState(surface: String) {
+        val st = items.getOrNull(index) ?: return
+        try {
+            getSharedPreferences("enginex", MODE_PRIVATE).edit()
+                .putString("car_surface", surface)
+                .putString("last_video_id", st.id)
+                .putString("last_video_title", st.title)
+                .putLong("last_video_pos", positionMs())
+                .apply()
+        } catch (_: Exception) {}
+    }
+
     private fun savedPosFor(st: Station): Long {
         if (!st.id.startsWith("bookfile:") && !st.id.startsWith("local:")) return 0L
         return try {
@@ -2369,6 +2415,7 @@ class EngineXVideoCarActivity : CarActivity() {
 
     private fun closeVideo() {
         Log.i(TAG, "close video")
+        saveVideoState("video_list")
         saveAkProgressCurrent()
         if (usingVlc) vlcPlayer?.pause() else (activePlayer())?.pause()
         if (!usingVlc) (activePlayer())?.clearVideoSurface()
@@ -2724,6 +2771,7 @@ class EngineXVideoCarActivity : CarActivity() {
         when (mode) {
             Mode.PLAYER -> {
                 saveAkProgressCurrent()
+                saveVideoState("video_list")
                 (activePlayer())?.pause()
                 (activePlayer())?.clearVideoSurface()
                 vlcPlayer?.pause()
@@ -3396,6 +3444,7 @@ class EngineXVideoCarActivity : CarActivity() {
         // Но при играющем fullscreen-видео WebView НЕ паузим: onPause ставит
         // HTML5-видео на паузу (фильмы на Зоне «сразу паузились» при потере фокуса)
         if (::webView.isInitialized && browserFullscreen == null) webView.onPause()
+        saveVideoState(if (mode == Mode.PLAYER) "video_player" else "video_list")
         super.onPause()
     }
 

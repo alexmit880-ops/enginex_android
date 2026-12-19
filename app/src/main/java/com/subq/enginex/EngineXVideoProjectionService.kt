@@ -1155,6 +1155,7 @@ class EngineXVideoCarActivity : CarActivity() {
                 list.add(Group("RuTube", rutube = true) { emptyList() })
                 list.add(Group("YouTube", web = "https://m.youtube.com/") { emptyList() })
                 list.add(Group("Избранное") { Catalog.favoriteStations() })
+                list.add(Group("Подписки") { Catalog.authorSubscriptionStations(storedAuthorSubs()) })
                 list.add(Group("Браузер", web = "home") { emptyList() })
                 groups = list
                 Log.i(TAG, "groups: ${groups.map { it.title }}")
@@ -1287,6 +1288,10 @@ class EngineXVideoCarActivity : CarActivity() {
                 }
                 row.findViewWithTag<TextView>("title").text = st.title
                 row.findViewWithTag<TextView>("sub").text = st.subtitle
+                row.setOnLongClickListener {
+                    showRowMenu(st)
+                    true
+                }
                 return row
             }
         }
@@ -1485,12 +1490,138 @@ class EngineXVideoCarActivity : CarActivity() {
         }.start()
     }
 
+    private var rowMenuPanel: FrameLayout? = null
+    private var rowMenuTitle: TextView? = null
+    private var rowMenuFav: TextView? = null
+    private var rowMenuSub: TextView? = null
+    private var rowMenuStation: Station? = null
+
     @Volatile private var groupLoadToken: Long = 0L
     @Volatile private var playToken: Long = 0L
     /** Элемент, для которого уже был повторный резолв после HTTP 403 (анти-цикл). */
     @Volatile private var httpRetryForId: String? = null
     @Volatile private var catalogLoadToken: Long = 0L
     @Volatile private var rutubeToken: Long = 0L
+
+    private fun storedAuthorSubs(): List<AuthorSub> =
+        AuthorSubscriptions.parse(
+            getSharedPreferences("enginex", MODE_PRIVATE)
+                .getString("author_subscriptions", null),
+        )
+
+    private fun saveAuthorSubs(subs: List<AuthorSub>) {
+        getSharedPreferences("enginex", MODE_PRIVATE).edit()
+            .putString("author_subscriptions", AuthorSubscriptions.toJson(subs)).apply()
+    }
+
+    private fun menuButton(label: String, onClick: () -> Unit): TextView =
+        TextView(this).apply {
+            text = label
+            setTextColor(Color.WHITE)
+            textSize = 16f
+            gravity = Gravity.CENTER
+            setPadding(dp(20), dp(14), dp(20), dp(14))
+            background = glassBackground(Color.parseColor("#333A4A"), dp(28))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp(10) }
+            setOnClickListener { onClick() }
+        }
+
+    private fun ensureRowMenu() {
+        if (rowMenuPanel != null) return
+        val panel = FrameLayout(this).apply {
+            setBackgroundColor(Color.parseColor("#B3000000"))
+            visibility = View.GONE
+            setOnClickListener { visibility = View.GONE }
+        }
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(24), dp(20), dp(24), dp(20))
+            background = glassBackground(Color.parseColor("#20242E"), dp(20))
+            isClickable = true
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER,
+            ).apply { leftMargin = dp(40); rightMargin = dp(40) }
+        }
+        rowMenuTitle = TextView(this).apply {
+            setTextColor(Color.WHITE)
+            textSize = 18f
+            maxLines = 2
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            card.addView(
+                this,
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                ),
+            )
+        }
+        rowMenuFav = menuButton("") {
+            val st = rowMenuStation
+            if (st != null) {
+                Catalog.toggleFavorite(st)
+                updateFavButton()
+                panel.visibility = View.GONE
+                if (groupTitle == "Избранное") {
+                    items = Catalog.favoriteStations()
+                    showStationList(groupTitle, items)
+                }
+            }
+        }
+        card.addView(rowMenuFav)
+        rowMenuSub = menuButton("") {
+            val st = rowMenuStation
+            val sub = st?.let { AuthorSubscriptions.subFromStation(it) }
+            if (st != null && sub != null) {
+                val (newSubs, _) = AuthorSubscriptions.toggle(storedAuthorSubs(), sub)
+                saveAuthorSubs(newSubs)
+                panel.visibility = View.GONE
+                if (groupTitle == "Подписки") {
+                    groups.getOrNull(groupIndex)?.let { loadGroup(it) }
+                }
+            }
+        }
+        card.addView(rowMenuSub)
+        card.addView(
+            TextView(this).apply {
+                text = "Нажмите вне меню, чтобы закрыть"
+                setTextColor(Color.parseColor("#93A0B4"))
+                textSize = 12f
+                gravity = Gravity.CENTER
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                ).apply { topMargin = dp(12) }
+            },
+        )
+        panel.addView(card)
+        rowMenuPanel = panel
+        (listView.parent as? ViewGroup)?.addView(
+            panel,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT,
+            ),
+        )
+    }
+
+    private fun showRowMenu(st: Station) {
+        ensureRowMenu()
+        rowMenuStation = st
+        rowMenuTitle?.text = st.title
+        rowMenuFav?.text =
+            if (Catalog.isFavorite(st.id)) "Убрать из избранного" else "В избранное"
+        val sub = AuthorSubscriptions.subFromStation(st)
+        if (sub == null) {
+            rowMenuSub?.visibility = View.GONE
+        } else {
+            rowMenuSub?.visibility = View.VISIBLE
+            val subscribed = storedAuthorSubs().any { AuthorSubscriptions.matches(it, sub) }
+            rowMenuSub?.text =
+                if (subscribed) "Отписаться от автора: ${sub.name}"
+                else "Подписаться на автора: ${sub.name}"
+        }
+        rowMenuPanel?.visibility = View.VISIBLE
+        rowMenuPanel?.bringToFront()
+    }
 
     private fun loadGroup(group: Group) {
         showList(group.title, emptyList())
@@ -1508,7 +1639,17 @@ class EngineXVideoCarActivity : CarActivity() {
                 items = loaded
                 mode = Mode.LIST
                 Log.i(TAG, "group ${group.title}: ${items.size} items")
-                showStationList(group.title, items)
+                if (group.title == "Подписки" && loaded.isEmpty()) {
+                    showList(
+                        "Подписки",
+                        listOf(
+                            "Подписки пусты",
+                            "Долгий тап по треку → «Подписаться на автора»",
+                        ),
+                    )
+                } else {
+                    showStationList(group.title, items)
+                }
             }
         }.start()
     }

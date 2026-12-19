@@ -298,6 +298,18 @@ class FolderScreen(carContext: CarContext, private val categoryId: String) : Scr
                 )
             }
         } else {
+            if (categoryId == Catalog.CAT_HOME) {
+                // «Моя волна» — первая строка Главной, ниже история (последние 10 медиа)
+                list.addItem(
+                    Row.Builder()
+                        .setTitle("Моя волна")
+                        .addText("подборка по вкусу")
+                        .setOnClickListener {
+                            screenManager.push(FolderScreen(carContext, Catalog.CAT_WAVE))
+                        }
+                        .build(),
+                )
+            }
             stations.forEachIndexed { index, st ->
                 list.addItem(
                     Row.Builder()

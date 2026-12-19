@@ -1454,7 +1454,13 @@ class EngineXVideoCarActivity : CarActivity() {
             }
             Mode.LIST -> {
                 val st = items.getOrNull(pos)
-                if (st != null && st.id.startsWith("book:")) {
+                if (st != null && st.id == "nav:wave") {
+                    val waveGroup = groups.firstOrNull { it.title == "Моя волна" }
+                    if (waveGroup != null) {
+                        groupIndex = groups.indexOf(waveGroup)
+                        loadGroup(waveGroup)
+                    }
+                } else if (st != null && st.id.startsWith("book:")) {
                     loadChapters(st)
                 } else {
                     playAt(pos)
@@ -1500,8 +1506,10 @@ class EngineXVideoCarActivity : CarActivity() {
         showList("Аудиокниги", bookGenres)
     }
 
-    /** Главная: последние 10 медиа + книги из памяти (Catalog.homeStations). */
-    private fun homeStations(): List<Station> = Catalog.homeStations()
+    /** Главная: сверху «Моя волна» (nav:wave), ниже — последние 10 медиа и книги. */
+    private fun homeStations(): List<Station> = listOf(
+        Station("nav:wave", "🌊 Моя волна", "подборка по вкусу", "", null),
+    ) + Catalog.homeStations()
 
     private fun showMemoryBooks() {
         items = BookMemory.list(this).map {
@@ -1674,6 +1682,7 @@ class EngineXVideoCarActivity : CarActivity() {
     }
 
     private fun showRowMenu(st: Station) {
+        if (st.id == "nav:wave") return
         ensureRowMenu()
         rowMenuStation = st
         rowMenuTitle?.text = st.title

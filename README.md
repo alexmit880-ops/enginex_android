@@ -29,8 +29,10 @@ Download the APK from [Releases](https://github.com/alexmit880-ops/enginex_andro
 ## Demo
 
 <p align="center">
-  <img src="asset/demo.gif" alt="EngineX demo" width="760">
+  <a href="asset/enginex-promo.mp4"><img src="asset/demo.gif" alt="EngineX demo — watch the 15s promo video" width="760"></a>
 </p>
+
+<p align="center"><sub>▶ <a href="asset/enginex-promo.mp4">Watch the 15-second promo video (MP4, 1920×1080)</a></sub></p>
 
 ## Features ✨
 

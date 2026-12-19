@@ -88,8 +88,13 @@ object Audiokniga {
 
         val duration = Regex("Время:\\s*</span>\\s*([^<\\n]+)").find(html)
             ?.let { stripTags(it.groupValues[1]) } ?: ""
-        val cover = Regex("""data-src="(/uploads/[^"]+)"""").find(html)
-            ?.let { absUrl(it.groupValues[1]) } ?: ""
+        // Обложка книги — первая data-src внутри #dle-content (.fimg): раньше в разметке
+        // идёт сайдбар с чужими обложками (side-popular/side-recommend).
+        val coverScope = html.substringAfter("dle-content", html)
+        val cover = Regex("""data-src="(/uploads/[^"]+)"""").find(coverScope)
+            ?.let { absUrl(it.groupValues[1]) }
+            ?: Regex("""data-src="(/uploads/[^"]+)"""").find(html)
+                ?.let { absUrl(it.groupValues[1]) } ?: ""
         return mapOf(
             "title" to title,
             "playlistUrl" to absUrl(pl.groupValues[1]),

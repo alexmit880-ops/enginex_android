@@ -168,6 +168,7 @@ private fun categoryTitle(id: String): String = when (id) {
     Catalog.CAT_IPTV -> "IPTV"
     Catalog.CAT_FAVS -> "Избранное"
     Catalog.CAT_SUBS -> "Подписки"
+        Catalog.CAT_BOOKMEMORY -> "Продолжить слушать"
     Catalog.CAT_LOCAL_SONGS -> "Аудио"
     Catalog.CAT_LOCAL_VIDEOS -> "Видео"
     else -> when {
@@ -221,6 +222,7 @@ class FolderScreen(carContext: CarContext, private val categoryId: String) : Scr
         Catalog.CAT_CHART -> Catalog.youtubeChartsTop()
         Catalog.CAT_RADIO -> Catalog.radioTop
         Catalog.CAT_HOME -> Catalog.homeStations()
+        Catalog.CAT_BOOKMEMORY -> Catalog.memoryBookStations()
         Catalog.CAT_SUBS -> Catalog.authorSubscriptionStations(Catalog.storedAuthorSubs())
         Catalog.CAT_LOCAL_SONGS -> Catalog.loadLocalSongs()
         Catalog.CAT_LOCAL_VIDEOS -> Catalog.loadLocalVideos()
@@ -245,6 +247,7 @@ class FolderScreen(carContext: CarContext, private val categoryId: String) : Scr
                     Catalog.CAT_SOMA -> Catalog.somaFm
                     Catalog.CAT_FAVS -> Catalog.favoriteStations()
                     Catalog.CAT_HOME -> Catalog.homeStations()
+                    Catalog.CAT_BOOKMEMORY -> Catalog.memoryBookStations()
                     Catalog.CAT_SUBS -> Catalog.authorSubscriptionStations(Catalog.storedAuthorSubs())
                     Catalog.CAT_LOCAL_SONGS -> Catalog.loadLocalSongs()
                     Catalog.CAT_LOCAL_VIDEOS -> Catalog.loadLocalVideos()
@@ -382,8 +385,74 @@ class TilesCarScreen(carContext: CarContext, private val kind: String) : Screen(
     }
 }
 
-/** Аудиокниги audiokniga-online.ru: разделы/подборки → книги → главы (как на десктопе). */
+/** Аудиокниги: хаб из двух источников — audiokniga-online и Internet Archive. */
 class BooksCarScreen(carContext: CarContext) : Screen(carContext) {
+    override fun onGetTemplate(): Template {
+        val list = ItemList.Builder()
+        list.addItem(
+            Row.Builder()
+                .setTitle("📚 Audiokniga-online")
+                .addText("подборки и жанры audiokniga-online.ru")
+                .setOnClickListener { screenManager.push(AkSectionsCarScreen(carContext)) }
+                .build(),
+        )
+        list.addItem(
+            Row.Builder()
+                .setTitle("🌐 Internet Archive")
+                .addText("аудиокниги archive.org по жанрам")
+                .setOnClickListener { screenManager.push(GenresCarScreen(carContext)) }
+                .build(),
+        )
+        return ListTemplate.Builder()
+            .setTitle("Аудиокниги")
+            .setHeaderAction(Action.BACK)
+            .setSingleList(list.build())
+            .build()
+    }
+}
+
+/** Internet Archive: «Продолжить» (IA-книги из памяти) + жанры → книги → главы. */
+class GenresCarScreen(carContext: CarContext) : Screen(carContext) {
+    override fun onGetTemplate(): Template {
+        val list = ItemList.Builder()
+        if (Catalog.memoryBookStations().isNotEmpty()) {
+            list.addItem(
+                Row.Builder()
+                    .setTitle("▶ Продолжить слушать")
+                    .setOnClickListener {
+                        screenManager.push(FolderScreen(carContext, Catalog.CAT_BOOKMEMORY))
+                    }
+                    .build(),
+            )
+        }
+        for (genre in listOf(
+            "Популярное", "Детектив", "Фантастика", "Классика",
+            "Детские", "Ужасы", "Приключения", "История",
+        )) {
+            list.addItem(
+                Row.Builder()
+                    .setTitle(genre)
+                    .setOnClickListener {
+                        screenManager.push(
+                            FolderScreen(
+                                carContext,
+                                Catalog.CAT_BOOKGENRE_PREFIX + genre.lowercase(),
+                            ),
+                        )
+                    }
+                    .build(),
+            )
+        }
+        return ListTemplate.Builder()
+            .setTitle("Internet Archive")
+            .setHeaderAction(Action.BACK)
+            .setSingleList(list.build())
+            .build()
+    }
+}
+
+/** Аудиокниги audiokniga-online.ru: разделы/подборки → книги → главы (как на десктопе). */
+class AkSectionsCarScreen(carContext: CarContext) : Screen(carContext) {
 
     override fun onGetTemplate(): Template {
         val list = ItemList.Builder()

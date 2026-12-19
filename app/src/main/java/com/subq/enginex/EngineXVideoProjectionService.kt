@@ -1182,7 +1182,7 @@ class EngineXVideoCarActivity : CarActivity() {
                 list.add(Group("RuTube", rutube = true) { emptyList() })
                 list.add(Group("SoundCloud", tiles = "soundcloud") { emptyList() })
                 list.add(Group("Аудиокниги", books = true) { emptyList() })
-                list.add(Group("Internet Archive", tiles = "archive") { emptyList() })
+                // Internet Archive теперь папкой внутри «Аудиокниги» (audiokniga_root)
                 list.add(Group("Браузер", web = "home") { emptyList() })
                 groups = list
                 Log.i(TAG, "groups: ${groups.map { it.title }}")
@@ -1342,7 +1342,7 @@ class EngineXVideoCarActivity : CarActivity() {
                     return
                 }
                 if (group.books) {
-                    openTiles("audiokniga")
+                    openTiles("audiokniga_root")
                     return
                 }
                 if (group.memory) {
@@ -1401,6 +1401,13 @@ class EngineXVideoCarActivity : CarActivity() {
                     showFolders("IPTV", Catalog.iptvChannels.toList())
                     return
                 }
+                if (c.kind == "tab_akonline" || c.kind == "tab_ia") {
+                    prevCollections = collections
+                    prevTilesTitle = tilesTitle
+                    prevTilesWebRow = tilesWebRow
+                    openTiles(if (c.kind == "tab_akonline") "audiokniga" else "archive")
+                    return
+                }
                 if (c.kind == "local_videos" || c.kind == "local_songs") {
                     // Медиатека: сначала папки, как в локальных разделах корня
                     val title = if (c.kind == "local_videos") "Видео" else "Аудио"
@@ -1450,6 +1457,8 @@ class EngineXVideoCarActivity : CarActivity() {
                             "yt_search" -> Catalog.searchYouTube(c.key)
                             "sc_search" -> Catalog.searchSoundCloud(c.key)
                             "ia_search" -> Catalog.archiveAudioSearch(c.key)
+                            "ak_continue" -> Catalog.akInProgressStations()
+                            "ia_continue" -> Catalog.memoryBookStations()
                             "ak" -> Audiokniga.listingStations(Audiokniga.BASE + c.key)
                             "local_songs" -> Catalog.loadLocalSongs()
                             "local_videos" -> Catalog.localVideos.toList()
@@ -2980,17 +2989,51 @@ class EngineXVideoCarActivity : CarActivity() {
                     Catalog.OnlineCollection("sc:rock", "sc_search", "Рок", "SoundCloud · rock", "#ff5500", "rock"),
                 )
             }
+            "audiokniga_root" -> {
+                tilesTitle = "Аудиокниги"
+                listOf(
+                    Catalog.OnlineCollection(
+                        "ak:online", "tab_akonline", "📚 Audiokniga-online",
+                        "разделы и подборки audiokniga-online.ru", "#f59e0b", "",
+                    ),
+                    Catalog.OnlineCollection(
+                        "ak:ia", "tab_ia", "🌐 Internet Archive",
+                        "аудиокниги archive.org по жанрам", "#8d6e63", "",
+                    ),
+                )
+            }
             "audiokniga" -> {
                 tilesTitle = "Аудиокниги"
-                Audiokniga.sectionsAsCollections()
+                val secs = Audiokniga.sectionsAsCollections()
+                val cont = Catalog.akInProgressStations()
+                if (cont.isNotEmpty()) {
+                    listOf(
+                        Catalog.OnlineCollection(
+                            "ak:continue", "ak_continue", "▶ Продолжить",
+                            "непрослушанные книги", "#4dd0e1", "",
+                        ),
+                    ) + secs
+                } else {
+                    secs
+                }
             }
             else -> {
                 tilesTitle = "Internet Archive"
-                bookGenres.drop(1).map { g ->
+                val genres = bookGenres.drop(1).map { g ->
                     Catalog.OnlineCollection(
                         "ia:$g", "ia_search", g,
                         "Internet Archive · аудиокниги", "#8d6e63", g.lowercase(),
                     )
+                }
+                if (Catalog.memoryBookStations().isNotEmpty()) {
+                    listOf(
+                        Catalog.OnlineCollection(
+                            "ia:continue", "ia_continue", "▶ Продолжить",
+                            "книги из памяти", "#4dd0e1", "",
+                        ),
+                    ) + genres
+                } else {
+                    genres
                 }
             }
         }

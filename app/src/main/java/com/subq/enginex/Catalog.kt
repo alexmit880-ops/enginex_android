@@ -77,6 +77,7 @@ object Catalog {
     const val CAT_LOCAL_SONGS = "cat:local_songs"
     const val CAT_LOCAL_VIDEOS = "cat:local_videos"
     const val CAT_BOOKGENRE_PREFIX = "cat:bookgenre:"
+    const val CAT_BOOKMEMORY = "cat:bookmemory"
     const val RADIO_GENRE_PREFIX = "radiogenre:"
 
     private lateinit var appContext: Context
@@ -1169,26 +1170,26 @@ object Catalog {
         )
     }
 
-    /** Главная: последние 10 медиа + книги «продолжить» (память IA и закладки audiokniga-online). */
-    fun homeStations(): List<Station> {
-        val akBooks = try {
-            Audiokniga.parseProgress(prefs.getString("ak_progress", null))
-                .entries
-                .filter { it.value.ms > 5_000 }
-                .sortedByDescending { it.value.ts }
-                .map { (url, p) ->
-                    Station(
-                        id = "akbook:$url",
-                        title = p.title.ifEmpty { url.substringAfterLast('/') },
-                        subtitle = "аудиокнига · ${p.ms / 60_000} мин",
-                        streamUrl = "",
-                        artworkUrl = null,
-                    )
-                }
-        } catch (e: Exception) {
-            emptyList()
-        }
-        return dedupStations(recentStations().take(10) + memoryBookStations() + akBooks)
+    /** Главная: только последние 10 медиа (книги «продолжить» живут в разделе «Аудиокниги»). */
+    fun homeStations(): List<Station> = recentStations().take(10)
+
+    /** Audiokniga-online книги в процессе (ak_progress из синка/телефона). */
+    fun akInProgressStations(): List<Station> = try {
+        Audiokniga.parseProgress(prefs.getString("ak_progress", null))
+            .entries
+            .filter { it.value.ms > 5_000 }
+            .sortedByDescending { it.value.ts }
+            .map { (url, p) ->
+                Station(
+                    id = "akbook:$url",
+                    title = p.title.ifEmpty { url.substringAfterLast('/') },
+                    subtitle = "аудиокнига · ${p.ms / 60_000} мин",
+                    streamUrl = "",
+                    artworkUrl = null,
+                )
+            }
+    } catch (e: Exception) {
+        emptyList()
     }
 
     fun stationById(id: String): Station? =

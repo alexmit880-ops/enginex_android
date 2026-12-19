@@ -225,3 +225,15 @@ Poco: v123, Pro активирован владельческим ключом. 
 INSTALL_PACKAGE + INSTALLER_PACKAGE_NAME=com.android.vending. Проверено на обоих телефонах:
 после восстановления атрибуции «EngineX Видео» видно в реальной машине (Poco и Redmi).
 
+Тапы в DHU (19.12.2026, v143–v146):
+- v143: бесконечный postInvalidateOnAnimation в showList/showStationList вешал виртуалку
+  (спам VRI) — оставлен только в onPageFinished WebView.
+- v144: первое предупреждение видео открывало невидимую панель (statusView в скрытой
+  панели) — ветка открывает PLAYER до return.
+- v145: one-shot root invalidate в showControls() (DHU не перерисовывает смену
+  видимости сам).
+- v146: строки станций кликабельны напрямую (row.setOnClickListener в bind,
+  дети isClickable=false) — встроенный клик ListView в DHU на кастомных строках
+  не срабатывал: контент не запускался вообще. Пользователь подтвердил: работает
+  (IPTV «Мир 24» играет).
+

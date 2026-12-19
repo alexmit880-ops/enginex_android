@@ -303,14 +303,19 @@ class EngineXVideoCarActivity : CarActivity() {
                 artView.visibility = View.GONE
                 videoCover.visibility = View.GONE
                 surfaceView.visibility = View.VISIBLE
+                surface?.let { (activePlayer())?.setVideoSurface(it) }
                 applyAspect(videoSize.width, videoSize.height)
             } else {
-                // аудио: обложка вместо чёрного экрана; поверхность прячем и отвязываем —
-                // иначе на ней остаётся последний кадр предыдущего видео (книги поверх видео)
+                // аудио: обложка вместо чёрного экрана. Поверхность прячем и отвязываем
+                // только для заведомо аудио-типов (книги/песни): для адаптивных видео
+                // (YouTube/RuTube HLS) стартовый 0x0 иначе убивал рендер видео навсегда.
                 artView.visibility = View.VISIBLE
                 videoCover.visibility = View.GONE
-                surfaceView.visibility = View.GONE
-                if (!usingVlc) (activePlayer())?.clearVideoSurface()
+                val curId = items.getOrNull(index)?.id.orEmpty()
+                if (curId.startsWith("bookfile:") || curId.startsWith("local:")) {
+                    surfaceView.visibility = View.GONE
+                    if (!usingVlc) (activePlayer())?.clearVideoSurface()
+                }
             }
         }
 
@@ -1961,10 +1966,10 @@ class EngineXVideoCarActivity : CarActivity() {
                             catch (_: Exception) {}
                             finally { done.countDown() }
                         }.start()
-                        // Даём видео короткий приоритет, но не ждём его вечно:
-                        // если аудио уже готово, а видео нет через 4с — стартуем аудио.
+                        // Даём видео приоритет: аудио стартует только если видео
+                        // не пришло за 10с (позже watcher догонит видео и переключит).
                         val deadline = System.currentTimeMillis() + 20_000L
-                        val videoGraceMs = 4_000L
+                        val videoGraceMs = 10_000L
                         val started = System.currentTimeMillis()
                         var chosen: String? = null
                         while (System.currentTimeMillis() < deadline) {
@@ -1978,7 +1983,24 @@ class EngineXVideoCarActivity : CarActivity() {
                             if (done.count == 0L) break
                             Thread.sleep(200)
                         }
-                        chosen ?: videoRef.get() ?: audioRef.get()
+                        val picked = chosen ?: videoRef.get() ?: audioRef.get()
+                        if (picked != null && picked == audioRef.get() && videoRef.get() == null) {
+                            // аудио ушло первым — догоняем видео, когда дозреет:
+                            // иначе пользователь видит только постер вместо видео
+                            Thread {
+                                done.await(25, java.util.concurrent.TimeUnit.SECONDS)
+                                val v = videoRef.get()
+                                if (v != null) {
+                                    handler.post {
+                                        if (token == playToken && items.getOrNull(index)?.id == st.id) {
+                                            Log.i(TAG, "video arrived late, upgrading from audio: ${st.id}")
+                                            start(st, v, loadPosterBytes(st))
+                                        }
+                                    }
+                                }
+                            }.start()
+                        }
+                        picked
                     } else {
                         Catalog.resolveRemoteAudio(st.id)
                     }

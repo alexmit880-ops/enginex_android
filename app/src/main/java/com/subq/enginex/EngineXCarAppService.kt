@@ -351,28 +351,190 @@ class TilesCarScreen(carContext: CarContext, private val kind: String) : Screen(
     }
 }
 
-/** Жанры аудиокниг (как в видео-версии, но шаблоном Car App). */
+/** Аудиокниги audiokniga-online.ru: разделы/подборки → книги → главы (как на десктопе). */
 class BooksCarScreen(carContext: CarContext) : Screen(carContext) {
 
     override fun onGetTemplate(): Template {
-        val genres = listOf(
-            "Популярное", "Детектив", "Фантастика", "Классика",
-            "Детские", "Ужасы", "Приключения", "История",
-        )
         val list = ItemList.Builder()
-        for (g in genres) {
-            val key = if (g == "Популярное") "" else g.lowercase()
+        Audiokniga.parseProgress(
+            carContext.getSharedPreferences("enginex", android.content.Context.MODE_PRIVATE)
+                .getString("ak_progress", null)
+        ).entries.maxByOrNull { it.value.ts }?.let { (url, p) ->
             list.addItem(
                 Row.Builder()
-                    .setTitle(g)
+                    .setTitle("▶ Продолжить")
+                    .addText("${p.title.ifBlank { "книга" }} · глава ${p.idx + 1}")
                     .setOnClickListener {
-                        screenManager.push(FolderScreen(carContext, Catalog.CAT_BOOKGENRE_PREFIX + key))
+                        screenManager.push(
+                            AkChaptersCarScreen(
+                                carContext,
+                                Station(
+                                    id = "akbook:$url",
+                                    title = p.title.ifBlank { "Аудиокнига" },
+                                    subtitle = "", streamUrl = "", artworkUrl = null,
+                                ),
+                                autoPlayIdx = p.idx,
+                            )
+                        )
+                    }
+                    .build()
+            )
+        }
+        for ((title, path) in Audiokniga.SECTIONS) {
+            list.addItem(
+                Row.Builder()
+                    .setTitle(title)
+                    .addText("Аудиокниги")
+                    .setOnClickListener {
+                        screenManager.push(AkCategoryCarScreen(carContext, title, path))
                     }
                     .build()
             )
         }
         return ListTemplate.Builder()
             .setTitle("Аудиокниги")
+            .setHeaderAction(Action.BACK)
+            .setSingleList(list.build())
+            .build()
+    }
+}
+
+class AkCategoryCarScreen(
+    carContext: CarContext,
+    private val sectionTitle: String,
+    private val path: String,
+) : Screen(carContext) {
+
+    private var books: List<Station> = emptyList()
+    private var loaded = false
+
+    override fun onGetTemplate(): Template {
+        if (!loaded && books.isEmpty()) {
+            Thread {
+                books = try {
+                    Audiokniga.listingStations(Audiokniga.BASE + path)
+                } catch (e: Exception) {
+                    Log.e("EngineXCar", "ak listing failed: ${e.message}")
+                    emptyList()
+                }
+                loaded = true
+                invalidate()
+            }.start()
+        }
+        if (!loaded) {
+            return ListTemplate.Builder()
+                .setTitle(sectionTitle)
+                .setHeaderAction(Action.BACK)
+                .setLoading(true)
+                .build()
+        }
+        val list = ItemList.Builder()
+        books.forEach { book ->
+            list.addItem(
+                Row.Builder()
+                    .setTitle(book.title)
+                    .addText(book.subtitle)
+                    .setOnClickListener {
+                        screenManager.push(AkChaptersCarScreen(carContext, book))
+                    }
+                    .build()
+            )
+        }
+        return ListTemplate.Builder()
+            .setTitle(sectionTitle)
+            .setHeaderAction(Action.BACK)
+            .setSingleList(list.build())
+            .build()
+    }
+}
+
+class AkChaptersCarScreen(
+    carContext: CarContext,
+    private val book: Station,
+    private var autoPlayIdx: Int = -1,
+) : Screen(carContext) {
+
+    private var chapters: List<Station> = emptyList()
+    private var loaded = false
+    private var lastIdx = -1
+    private val bookUrl: String = book.id.removePrefix("akbook:")
+
+    private fun prefs() =
+        carContext.getSharedPreferences("enginex", android.content.Context.MODE_PRIVATE)
+
+    private fun saveProgress(idx: Int, positionMs: Long) {
+        if (positionMs <= 0) return
+        val p = prefs()
+        val prog = Audiokniga.progressUpdated(
+            Audiokniga.parseProgress(p.getString("ak_progress", "")),
+            bookUrl, idx, positionMs.toInt(),
+            ts = System.currentTimeMillis(), title = book.title,
+        )
+        p.edit().putString("ak_progress", Audiokniga.progressToJson(prog)).apply()
+    }
+
+    private fun resumeSeek(idx: Int) {
+        val saved = Audiokniga.parseProgress(prefs().getString("ak_progress", ""))[bookUrl]
+            ?: return
+        if (saved.idx != idx || saved.ms <= 5000) return
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+            EngineXCarAppService.mediaController?.seekTo(saved.ms.toLong())
+        }, 800)
+    }
+
+    private fun playChapter(index: Int) {
+        val ch = chapters.getOrNull(index) ?: return
+        if (lastIdx >= 0 && lastIdx != index) {
+            saveProgress(
+                lastIdx,
+                EngineXCarAppService.mediaController?.currentPosition ?: 0L,
+            )
+        }
+        lastIdx = index
+        EngineXCarAppService.playList(carContext, chapters, index)
+        resumeSeek(index)
+        screenManager.push(NowPlayingCarScreen(carContext, ch))
+    }
+
+    override fun onGetTemplate(): Template {
+        if (!loaded && chapters.isEmpty()) {
+            Thread {
+                chapters = try {
+                    Audiokniga.bookChapterStations(bookUrl).second
+                } catch (e: Exception) {
+                    Log.e("EngineXCar", "ak chapters failed: ${e.message}")
+                    emptyList()
+                }
+                loaded = true
+                invalidate()
+                val auto = autoPlayIdx
+                if (auto >= 0 && auto < chapters.size) {
+                    autoPlayIdx = -1
+                    android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                        playChapter(auto)
+                    }, 300)
+                }
+            }.start()
+        }
+        if (!loaded) {
+            return ListTemplate.Builder()
+                .setTitle(book.title)
+                .setHeaderAction(Action.BACK)
+                .setLoading(true)
+                .build()
+        }
+        val list = ItemList.Builder()
+        chapters.forEachIndexed { index, ch ->
+            list.addItem(
+                Row.Builder()
+                    .setTitle(ch.title)
+                    .addText(ch.subtitle)
+                    .setOnClickListener { playChapter(index) }
+                    .build()
+            )
+        }
+        return ListTemplate.Builder()
+            .setTitle(book.title)
             .setHeaderAction(Action.BACK)
             .setSingleList(list.build())
             .build()

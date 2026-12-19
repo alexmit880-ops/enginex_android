@@ -1099,9 +1099,14 @@ object Catalog {
         var applied = applySyncState(merged)
         val mergedSubs = LibrarySubsMerge(subsSyncState(), LibrarySync.parseSubs(text))
         applied += applySubsSync(mergedSubs)
+        val mergedBooks = Audiokniga.mergeProgress(
+            Audiokniga.parseProgress(prefs.getString("ak_progress", null)),
+            LibrarySync.parseBooks(text),
+        )
+        prefs.edit().putString("ak_progress", Audiokniga.progressToJson(mergedBooks)).apply()
         val writeError = runCatching {
             context.contentResolver.openOutputStream(uri, "wt")
-                ?.bufferedWriter()?.use { it.write(LibrarySync.build(merged, subs = mergedSubs)) }
+                ?.bufferedWriter()?.use { it.write(LibrarySync.build(merged, subs = mergedSubs, books = mergedBooks)) }
                 ?: error("поток не открылся")
         }.exceptionOrNull()
         return SyncOutcome(merged.size, applied, writeError)

@@ -70,7 +70,7 @@ class MainActivity : Activity() {
     private var libraryVideo = false
     private var videoFolder: String? = null // null = все папки (сегмент Видео)
     private var videoOnlyRu = false // только видео с русской озвучкой (бейдж из DubPref)
-    private var libTab = 0 // 0 песни, 1 артисты, 2 папки, 3 плейлисты, 4 загруженные, 5 подборки
+    private var libTab = 0 // 0 песни, 1 артисты, 2 папки, 3 плейлисты, 4 загруженные, 5 подборки, 6 аудиокниги
     private var libSort = 0 // 0 название, 1 артист, 2 альбом, 3 папка
     private var libGroupKind = 0 // 0 нет, 1 артист, 2 папка, 3 плейлист, 4 подборка
     private var libGroupKey = ""
@@ -80,6 +80,11 @@ class MainActivity : Activity() {
     private var filteredCollections: List<Catalog.OnlineCollection> = emptyList()
     private lateinit var gvCollections: GridView
     private var items: List<Station> = emptyList()
+    private var akListingCache: List<Station> = emptyList()
+    private var akSongs: List<Station> = emptyList()
+    private var akChapterIndex: Map<String, Pair<String, Int>> = emptyMap()
+    private var akBookTitle: String = ""
+    private var akPlayIdxAfterLoad: Int = -1
     private var ytResults: List<Station> = emptyList()
     private var rutubeResults: List<Station> = emptyList()
     private var scResults: List<Station> = emptyList()
@@ -478,6 +483,7 @@ class MainActivity : Activity() {
         val tabIds = listOf(
             R.id.btn_libtab_songs, R.id.btn_libtab_artists, R.id.btn_libtab_folders,
             R.id.btn_libtab_playlists, R.id.btn_libtab_downloaded, R.id.btn_libtab_collections,
+            R.id.btn_libtab_books,
         )
         tabIds.forEachIndexed { idx, id ->
             findViewById<Button>(id).setOnClickListener {
@@ -776,6 +782,7 @@ class MainActivity : Activity() {
         val ids = listOf(
             R.id.btn_libtab_songs, R.id.btn_libtab_artists, R.id.btn_libtab_folders,
             R.id.btn_libtab_playlists, R.id.btn_libtab_downloaded, R.id.btn_libtab_collections,
+            R.id.btn_libtab_books,
         )
         ids.forEachIndexed { idx, id ->
             val b = findViewById<Button>(id)
@@ -857,6 +864,8 @@ class MainActivity : Activity() {
         2 -> Catalog.localSongs.filter { Catalog.songFolder(it) == libGroupKey }
         3 -> Catalog.localPlaylists().firstOrNull { it.id.toString() == libGroupKey }?.songs.orEmpty()
         4 -> libCollectionSongs
+        5 -> akListingCache
+        6 -> akSongs
         else -> emptyList()
     }
 
@@ -865,6 +874,8 @@ class MainActivity : Activity() {
         2 -> "← Все папки"
         3 -> "← Все плейлисты"
         4 -> "← Все подборки"
+        5 -> "← Все разделы"
+        6 -> "← Книги раздела"
         else -> "← Назад"
     }
 
@@ -900,6 +911,7 @@ class MainActivity : Activity() {
             })
             4 -> sortedSongs(filterByQuery(Catalog.downloadedSongs()))
             5 -> emptyList()
+            6 -> emptyList()
             else -> sortedSongs(filterByQuery(Catalog.localSongs))
         }
     }
@@ -912,6 +924,7 @@ class MainActivity : Activity() {
             3 -> "Плейлистов"
             4 -> "Загруженных"
             5 -> "Подборок"
+            6 -> "Аудиокниг"
             else -> "Песен"
         }
     }
@@ -937,7 +950,121 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun refreshBooksGrid() {
+        val all = Audiokniga.sectionsAsCollections()
+        filteredCollections = if (libQuery.isBlank()) all else all.filter {
+            it.title.lowercase().contains(libQuery.lowercase()) ||
+                it.subtitle.lowercase().contains(libQuery.lowercase())
+        }
+        val prog = Audiokniga.parseProgress(
+            getSharedPreferences("enginex", MODE_PRIVATE).getString("ak_progress", null)
+        )
+        prog.entries.maxByOrNull { it.value.ts }?.let { (url, p) ->
+            val cont = Catalog.OnlineCollection(
+                "akcontinue:$url", "ak_continue", "▶ Продолжить",
+                "${p.title.ifBlank { "книга" }} · глава ${p.idx + 1}",
+                "#f59e0b", url,
+            )
+            filteredCollections = listOf(cont) + filteredCollections
+        }
+        (gvCollections.adapter as? CollectionsAdapter)?.notifyDataSetChanged()
+    }
+
+    private fun continueAkBook(col: Catalog.OnlineCollection) {
+        val prog = Audiokniga.parseProgress(
+            getSharedPreferences("enginex", MODE_PRIVATE).getString("ak_progress", null)
+        )
+        val p = prog[col.key] ?: return
+        akPlayIdxAfterLoad = p.idx
+        openAkBook(
+            Station(
+                id = "akbook:${col.key}",
+                title = p.title.ifBlank { "Аудиокнига" },
+                subtitle = "", streamUrl = "", artworkUrl = null,
+            )
+        )
+    }
+
+    private fun openAkCategory(col: Catalog.OnlineCollection) {
+        libGroupKind = 5
+        libGroupKey = col.key
+        libGroupTitle = col.title
+        akListingCache = emptyList()
+        refreshList()
+        status.text = "Загружаю раздел: ${col.title}…"
+        Thread {
+            val songs = runCatching {
+                Audiokniga.listingStations(Audiokniga.BASE + col.key)
+            }.getOrDefault(emptyList())
+            runOnUiThread {
+                akListingCache = songs
+                if (mode == Mode.LIBRARY && libGroupKind == 5) refreshList()
+            }
+        }.start()
+    }
+
+    private fun openAkBook(st: Station) {
+        val url = st.id.removePrefix("akbook:")
+        libGroupKind = 6
+        libGroupKey = url
+        libGroupTitle = st.title
+        akBookTitle = st.title
+        akSongs = emptyList()
+        refreshList()
+        status.text = "Загружаю аудиокнигу: ${st.title}…"
+        Thread {
+            val chapters = runCatching {
+                Audiokniga.bookChapterStations(url).second
+            }.getOrDefault(emptyList())
+            runOnUiThread {
+                akSongs = chapters
+                akChapterIndex = chapters.mapIndexed { i, ch -> ch.id to (url to i) }.toMap()
+                if (mode == Mode.LIBRARY && libGroupKind == 6) refreshList()
+                val autoIdx = akPlayIdxAfterLoad
+                akPlayIdxAfterLoad = -1
+                if (autoIdx >= 0) {
+                    val ch = chapters.getOrNull(autoIdx)
+                    if (ch != null) {
+                        val pos = items.indexOfFirst { it.id == ch.id }
+                        if (pos >= 0) playAt(pos)
+                    }
+                }
+            }
+        }.start()
+    }
+
+    private fun saveAkProgressOf(st: Station, positionMs: Long) {
+        if (positionMs <= 0) return
+        val info = akChapterIndex[st.id] ?: return
+        val prefs = getSharedPreferences("enginex", MODE_PRIVATE)
+        val prog = Audiokniga.progressUpdated(
+            Audiokniga.parseProgress(prefs.getString("ak_progress", "")),
+            info.first, info.second, positionMs.toInt(),
+            ts = System.currentTimeMillis(), title = akBookTitle,
+        )
+        prefs.edit().putString("ak_progress", Audiokniga.progressToJson(prog)).apply()
+    }
+
+    private fun resumeAkChapter(st: Station) {
+        val info = akChapterIndex[st.id] ?: return
+        val prefs = getSharedPreferences("enginex", MODE_PRIVATE)
+        val saved = Audiokniga.parseProgress(prefs.getString("ak_progress", ""))[info.first]
+            ?: return
+        if (saved.idx != info.second || saved.ms <= 5000) return
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+            if (prevStation?.id == st.id) controller?.seekTo(saved.ms.toLong())
+        }, 800)
+    }
+
     private fun openCollection(col: Catalog.OnlineCollection) {
+        if (col.kind == "ak_continue") {
+            continueAkBook(col)
+            return
+        }
+        if (col.kind == "ak") {
+            openAkCategory(col)
+            return
+        }
         libGroupKind = 4
         libGroupKey = col.id
         libGroupTitle = col.title
@@ -1078,14 +1205,16 @@ class MainActivity : Activity() {
             Mode.FAVS -> Catalog.favoriteStations()
             Mode.SUBS -> subsCache
         }
-        val showGrid = mode == Mode.LIBRARY && !libraryVideo && libTab == 5 && libGroupKind == 0
+        val showGrid = mode == Mode.LIBRARY && !libraryVideo && (libTab == 5 || libTab == 6) && libGroupKind == 0
         val showEmpty = !showGrid && items.isEmpty()
         val emptyView = findViewById<TextView>(R.id.empty_view)
         gvCollections.visibility = if (showGrid) View.VISIBLE else View.GONE
         emptyView.visibility = if (showEmpty) View.VISIBLE else View.GONE
         if (showEmpty) emptyView.text = emptyTextForMode()
         listView.visibility = if (showGrid || showEmpty) View.GONE else View.VISIBLE
-        if (showGrid) refreshCollectionsGrid()
+        if (showGrid) {
+            if (libTab == 6) refreshBooksGrid() else refreshCollectionsGrid()
+        }
         if (mode == Mode.LIBRARY && libraryVideo) refreshVideoFolderChips()
         stationAdapter.notifyDataSetChanged()
         if (mode == Mode.HOME) refreshFeatured()
@@ -1097,7 +1226,9 @@ class MainActivity : Activity() {
                 else if (videoFolder != null) "Видео · $videoFolder: ${items.size}"
                 else "Видео: ${items.size} (папок: ${Catalog.videoFolders().size})"
             } else {
-                if (libTab == 5 && libGroupKind == 0) {
+                if (libTab == 6 && libGroupKind == 0) {
+                    "Разделы аудиокниг: ${filteredCollections.size}"
+                } else if (libTab == 5 && libGroupKind == 0) {
                     if (filteredCollections.isEmpty()) "Загружаю подборки…" else "Подборок: ${filteredCollections.size}"
                 } else if (items.isEmpty()) {
                     if (libQuery.isNotBlank()) "Ничего не найдено по запросу" else "Пусто: ${libStatusLabel().lowercase()}"
@@ -1303,6 +1434,7 @@ class MainActivity : Activity() {
         if (sec >= 3) {
             Catalog.recordEvent(p, if (sec >= 30) "complete" else "skip", sec, prevVia)
         }
+        saveAkProgressOf(p, controller?.currentPosition ?: 0L)
         prevStation = null
     }
 
@@ -1388,8 +1520,12 @@ class MainActivity : Activity() {
             return
         }
         if (st.id == "libback") {
-            libGroupKind = 0
-            libGroupKey = ""
+            if (libTab == 6 && libGroupKind == 6) {
+                libGroupKind = 5
+            } else {
+                libGroupKind = 0
+                libGroupKey = ""
+            }
             refreshList()
             return
         }
@@ -1411,6 +1547,10 @@ class MainActivity : Activity() {
             refreshList()
             return
         }
+        if (st.id.startsWith("akbook:")) {
+            openAkBook(st)
+            return
+        }
         if (Catalog.isRemoteId(st.id)) {
             setNowPlaying(st)
             markStarted(st)
@@ -1428,6 +1568,7 @@ class MainActivity : Activity() {
             playWithVideo(st, direct, idx)
         } else {
             playAudioList(st, direct, idx)
+            resumeAkChapter(st)
         }
     }
 

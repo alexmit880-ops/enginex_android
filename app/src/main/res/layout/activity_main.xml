@@ -281,6 +281,22 @@
                 android:textSize="12sp" />
 
             <Button
+                android:id="@+id/btn_libtab_books"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:background="@drawable/bg_glass_btn"
+                android:minWidth="0dp"
+                android:paddingLeft="14dp"
+                android:paddingRight="14dp"
+                android:paddingTop="8dp"
+                android:paddingBottom="8dp"
+                android:text="Аудиокниги"
+                android:textAllCaps="false"
+                android:textColor="#9aa0a6"
+                android:textSize="12sp" />
+
+            <Button
                 android:id="@+id/btn_lib_sort"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"

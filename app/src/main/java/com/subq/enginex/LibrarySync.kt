@@ -196,11 +196,37 @@ object LibrarySync {
         return if (remote.first > local.first) remote else local
     }
 
+    /** Закладки аудиокниг: {bookUrl: [глава, позиция мс, метка мс, название]}. */
+    fun parseBooks(text: String?): Map<String, Audiokniga.AkProgress> {
+        if (text.isNullOrBlank()) return emptyMap()
+        val root = try {
+            JSONObject(text)
+        } catch (e: Exception) {
+            return emptyMap()
+        }
+        val books = root.optJSONObject("books") ?: return emptyMap()
+        val out = mutableMapOf<String, Audiokniga.AkProgress>()
+        val keys = books.keys()
+        while (keys.hasNext()) {
+            val k = keys.next()
+            val arr = books.optJSONArray(k) ?: continue
+            if (arr.length() >= 2) {
+                out[k] = Audiokniga.AkProgress(
+                    arr.optInt(0), arr.optInt(1),
+                    if (arr.length() > 2) arr.optLong(2) else 0L,
+                    if (arr.length() > 3) arr.optString(3) else "",
+                )
+            }
+        }
+        return out
+    }
+
     /** Сборка файла в том же формате, что пишет десктоп. */
     fun build(
         merged: Map<String, Entry>,
         updatedAt: String = now(),
         subs: Pair<Long, List<AuthorSub>>? = null,
+        books: Map<String, Audiokniga.AkProgress>? = null,
     ): String {
         val likes = JSONObject()
         for (key in merged.keys.sorted()) {
@@ -228,6 +254,9 @@ object LibrarySync {
                 )
             }
             root.put("subs", JSONObject().put("ts", subs.first).put("items", items))
+        }
+        if (books != null) {
+            root.put("books", Audiokniga.booksToJsonObject(books))
         }
         return root.toString(1)
     }

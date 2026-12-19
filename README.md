@@ -29,10 +29,10 @@ Download the APK from [Releases](https://github.com/alexmit880-ops/enginex_andro
 ## Demo
 
 <p align="center">
-  <a href="asset/enginex-promo.mp4"><img src="asset/demo.gif" alt="EngineX demo — watch the 15s promo video" width="760"></a>
+  <a href="https://raw.githubusercontent.com/alexmit880-ops/enginex_android/master/asset/enginex-promo.mp4"><img src="asset/demo.gif" alt="EngineX demo — watch the 15s promo video" width="760"></a>
 </p>
 
-<p align="center"><sub>▶ <a href="asset/enginex-promo.mp4">Watch the 15-second promo video (MP4, 1920×1080)</a></sub></p>
+<p align="center"><sub>▶ <a href="https://raw.githubusercontent.com/alexmit880-ops/enginex_android/master/asset/enginex-promo.mp4">Watch the 15-second promo video (MP4, 1920×1080)</a></sub></p>
 
 ## Features ✨
 

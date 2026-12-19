@@ -82,6 +82,7 @@ class EngineXVideoCarActivity : CarActivity() {
         val rutube: Boolean = false,
         val books: Boolean = false,
         val memory: Boolean = false,
+        val tiles: String = "",
         val load: () -> List<Station>,
     )
 
@@ -96,6 +97,11 @@ class EngineXVideoCarActivity : CarActivity() {
     private var items: List<Station> = emptyList()
     private var folders: List<Pair<String, List<Station>>> = emptyList()
     private var collections: List<Catalog.OnlineCollection> = emptyList()
+    private var tilesTitle = "RuTube"
+    private var tilesWebRow = true
+    private var prevCollections: List<Catalog.OnlineCollection> = emptyList()
+    private var prevTilesTitle = ""
+    private var prevTilesWebRow = true
     private var index = -1
     private var mode = Mode.GROUPS
     private var listParent = Mode.GROUPS
@@ -1159,26 +1165,20 @@ class EngineXVideoCarActivity : CarActivity() {
             handler.post {
                 if (token != catalogLoadToken) return@post
                 val list = mutableListOf<Group>()
-                // Структура корня — как в радио-версии (CategoryScreen):
-                // Моя волна → YouTube Music → Радио Live → SomaFM → IPTV → Избранное → Подписки;
-                // ниже — видео-специфичные разделы.
-                if (BookMemory.list(this@EngineXVideoCarActivity).isNotEmpty()) {
-                    list.add(Group("Продолжить слушать", memory = true) { emptyList() })
-                }
-                list.add(Group("Моя волна") { Catalog.waveQueueCached() })
-                list.add(Group("YouTube Music") { Catalog.youtubeMusicTop() })
-                list.add(Group("Радио Live") { Catalog.radioStationsNow() })
-                list.add(Group("SomaFM") { Catalog.somaFm })
-                if (iptv.isNotEmpty()) list.add(Group("IPTV", byFolder = true) { iptv })
+                // Единая структура корня: Главная (история + продолжить книги) →
+                // Радио (все источники плитками) → Медиатека → Избранное/Подписки →
+                // YouTube/RuTube/SoundCloud (подборки плитками) → Аудиокниги →
+                // Internet Archive (плитки жанров) → Браузер.
+                list.add(Group("Главная", tiles = "home") { emptyList() })
+                list.add(Group("Радио и ТВ", tiles = "radiotv") { emptyList() })
+                list.add(Group("Медиатека", tiles = "library") { emptyList() })
                 list.add(Group("Избранное") { Catalog.favoriteStations() })
                 list.add(Group("Подписки") { Catalog.authorSubscriptionStations(storedAuthorSubs()) })
-                if (local.isNotEmpty()) {
-                    list.add(Group("Локальные видео", byFolder = true) { local })
-                }
-                list.add(Group("Локальные песни", byFolder = true) { Catalog.loadLocalSongs() })
-                list.add(Group("Аудиокниги", books = true) { emptyList() })
+                list.add(Group("YouTube", tiles = "youtube") { emptyList() })
                 list.add(Group("RuTube", rutube = true) { emptyList() })
-                list.add(Group("YouTube", web = "https://m.youtube.com/") { emptyList() })
+                list.add(Group("SoundCloud", tiles = "soundcloud") { emptyList() })
+                list.add(Group("Аудиокниги", books = true) { emptyList() })
+                list.add(Group("Internet Archive", tiles = "archive") { emptyList() })
                 list.add(Group("Браузер", web = "home") { emptyList() })
                 groups = list
                 Log.i(TAG, "groups: ${groups.map { it.title }}")
@@ -1345,6 +1345,10 @@ class EngineXVideoCarActivity : CarActivity() {
                     showMemoryBooks()
                     return
                 }
+                if (group.tiles.isNotEmpty()) {
+                    openTiles(group.tiles)
+                    return
+                }
                 if (group.rutube) {
                     openRutube()
                     return
@@ -1376,20 +1380,57 @@ class EngineXVideoCarActivity : CarActivity() {
                 showStationList(pair.first, items)
             }
             Mode.COLLECTIONS -> {
-                if (pos == 0) {
+                val offset = if (tilesWebRow) 1 else 0
+                if (tilesWebRow && pos == 0) {
                     openBrowser("https://rutube.ru/")
                     return
                 }
-                val c = collections.getOrNull(pos - 1) ?: return
+                val c = collections.getOrNull(pos - offset) ?: return
+                if (c.kind == "tab_radio") {
+                    prevCollections = collections
+                    prevTilesTitle = tilesTitle
+                    prevTilesWebRow = tilesWebRow
+                    openTiles("radio")
+                    return
+                }
+                if (c.kind == "tab_iptv") {
+                    showFolders("IPTV", Catalog.iptvChannels.toList())
+                    return
+                }
+                if (c.kind == "tab_radiotv" || c.kind == "tab_library") {
+                    prevCollections = collections
+                    prevTilesTitle = tilesTitle
+                    prevTilesWebRow = tilesWebRow
+                    openTiles(if (c.kind == "tab_radiotv") "radiotv" else "library")
+                    return
+                }
+                if (c.kind == "home_books") {
+                    openBookGenres()
+                    return
+                }
                 showList(c.title, emptyList())
                 headerView.text = "${c.title} · загрузка…"
                 val token = ++groupLoadToken
                 Thread {
                     val loaded = try {
-                        if (c.kind == "rutube_search") Catalog.searchRutube(c.key)
-                        else Catalog.rutubeCategorySongs(c.key)
+                        when (c.kind) {
+                            "home_wave" -> Catalog.waveQueueCached()
+                            "home_history" -> homeStations()
+                            "rutube_search" -> Catalog.searchRutube(c.key)
+                            "radio_wave" -> Catalog.waveQueueCached()
+                            "radio_ytm" -> Catalog.youtubeMusicTop()
+                            "radio_live" -> Catalog.radioStationsNow()
+                            "radio_soma" -> Catalog.somaFm
+                            "yt_charts" -> Catalog.youtubeChartsTop()
+                            "yt_search" -> Catalog.searchYouTube(c.key)
+                            "sc_search" -> Catalog.searchSoundCloud(c.key)
+                            "ia_search" -> Catalog.archiveAudioSearch(c.key)
+                            "local_songs" -> Catalog.loadLocalSongs()
+                            "local_videos" -> Catalog.localVideos.toList()
+                            else -> Catalog.rutubeCategorySongs(c.key)
+                        }
                     } catch (e: Exception) {
-                        Log.e(TAG, "rutube load failed: ${e.message}")
+                        Log.e(TAG, "collection load failed: ${e.message}")
                         emptyList()
                     }
                     handler.post {
@@ -1398,7 +1439,7 @@ class EngineXVideoCarActivity : CarActivity() {
                         groupTitle = c.title
                         listParent = Mode.COLLECTIONS
                         mode = Mode.LIST
-                        Log.i(TAG, "rutube ${c.title}: ${items.size} items")
+                        Log.i(TAG, "collection ${c.title}: ${items.size} items")
                         showStationList(c.title, items)
                     }
                 }.start()
@@ -1456,6 +1497,21 @@ class EngineXVideoCarActivity : CarActivity() {
     private fun openBookGenres() {
         mode = Mode.BOOKGENRES
         showList("Аудиокниги", bookGenres)
+    }
+
+    /** Главная-история: книги из памяти + недавние треки/радио. */
+    private fun homeStations(): List<Station> {
+        val books = BookMemory.list(this).map {
+            Station(
+                id = "book:" + it.identifier,
+                title = it.title,
+                subtitle = it.lastFileTitle +
+                    if (it.positionMs > 0) " · ${it.positionMs / 60_000} мин" else "",
+                streamUrl = "",
+                artworkUrl = it.artwork,
+            )
+        }
+        return Catalog.dedupStations(books + Catalog.recentStations())
     }
 
     private fun showMemoryBooks() {
@@ -1662,16 +1718,15 @@ class EngineXVideoCarActivity : CarActivity() {
                 items = loaded
                 mode = Mode.LIST
                 Log.i(TAG, "group ${group.title}: ${items.size} items")
-                if (group.title == "Подписки" && loaded.isEmpty()) {
-                    showList(
+                when {
+                    group.title == "Подписки" && loaded.isEmpty() -> showList(
                         "Подписки",
                         listOf(
                             "Подписки пусты",
                             "Долгий тап по треку → «Подписаться на автора»",
                         ),
                     )
-                } else {
-                    showStationList(group.title, items)
+                    else -> showStationList(group.title, items)
                 }
             }
         }.start()
@@ -2544,7 +2599,17 @@ class EngineXVideoCarActivity : CarActivity() {
                 }
                 else -> showGroups()
             }
-            Mode.FOLDERS, Mode.COLLECTIONS, Mode.BOOKGENRES -> showGroups()
+            Mode.FOLDERS, Mode.BOOKGENRES -> showGroups()
+            Mode.COLLECTIONS -> if (prevCollections.isNotEmpty()) {
+                collections = prevCollections
+                tilesTitle = prevTilesTitle
+                tilesWebRow = prevTilesWebRow
+                prevCollections = emptyList()
+                mode = Mode.COLLECTIONS
+                showCollections()
+            } else {
+                showGroups()
+            }
             Mode.BROWSER -> if (webView.visibility != View.VISIBLE) {
                 // ручной поиск книг: WebView скрыт, его история не видна — сразу выход,
                 // иначе ⌫ бесконечно «назад» по невидимой истории (ловушка)
@@ -2726,9 +2791,106 @@ class EngineXVideoCarActivity : CarActivity() {
         showGroups()
     }
 
+    private fun openTiles(kind: String) {
+        mode = Mode.COLLECTIONS
+        listParent = Mode.COLLECTIONS
+        (activePlayer())?.pause()
+        playerPanel.visibility = View.GONE
+        miniWidget.visibility = View.GONE
+        browserPanel.visibility = View.GONE
+        tilesWebRow = false
+        collections = when (kind) {
+            "home" -> {
+                tilesTitle = "Главная"
+                listOf(
+                    Catalog.OnlineCollection("home:wave", "home_wave", "▶ Моя волна", "подборка по вкусу", "#ff2d55", ""),
+                    Catalog.OnlineCollection("home:history", "home_history", "🕘 История", "треки и радио из истории", "#0091ea", ""),
+                    Catalog.OnlineCollection("home:radiotv", "tab_radiotv", "📻 Радио и ТВ", "радио и IPTV", "#ff5722", ""),
+                    Catalog.OnlineCollection("home:library", "tab_library", "🎧 Медиатека", "аудио и видео с телефона", "#00bfa5", ""),
+                    Catalog.OnlineCollection("home:books", "home_books", "📚 Аудиокниги", "книги и продолжить слушать", "#8d6e63", ""),
+                )
+            }
+            "radiotv" -> {
+                tilesTitle = "Радио и ТВ"
+                listOf(
+                    Catalog.OnlineCollection(
+                        "tv:radio", "tab_radio", "📻 Радио",
+                        "Моя волна, YouTube Music, Radio Live, SomaFM", "#ff2d55", "",
+                    ),
+                    Catalog.OnlineCollection(
+                        "tv:iptv", "tab_iptv", "📺 IPTV",
+                        "каналы по группам плейлистов", "#ff5722", "",
+                    ),
+                )
+            }
+            "radio" -> {
+                tilesTitle = "Радио"
+                listOf(
+                    Catalog.OnlineCollection("radio:wave", "radio_wave", "Моя волна", "подборка по вкусу", "#ff2d55", ""),
+                    Catalog.OnlineCollection("radio:ytm", "radio_ytm", "YouTube Music", "топ YouTube Music", "#ff0000", ""),
+                    Catalog.OnlineCollection("radio:live", "radio_live", "Радио Live", "все станции", "#0091ea", ""),
+                    Catalog.OnlineCollection("radio:soma2", "radio_soma", "SomaFM", "все каналы SomaFM", "#ff6d00", "soma"),
+                )
+            }
+            "library" -> {
+                tilesTitle = "Медиатека"
+                val out = mutableListOf<Catalog.OnlineCollection>()
+                out.add(
+                    Catalog.OnlineCollection(
+                        "lib:songs", "local_songs", "Аудио",
+                        "локальные песни", "#00bfa5", "",
+                    ),
+                )
+                if (Catalog.localVideos.isNotEmpty()) {
+                    out.add(
+                        Catalog.OnlineCollection(
+                            "lib:videos", "local_videos", "Видео",
+                            "локальные видео", "#7c4dff", "",
+                        ),
+                    )
+                }
+                out
+            }
+            "youtube" -> {
+                tilesTitle = "YouTube"
+                listOf(
+                    Catalog.OnlineCollection("yt:charts", "yt_charts", "Чарты", "сегодня в тренде", "#ff2d55", ""),
+                    Catalog.OnlineCollection("yt:music", "yt_search", "Музыка", "клипы и треки", "#ff0000", "музыка клипы"),
+                    Catalog.OnlineCollection("yt:cinema", "yt_search", "Кино", "трейлеры и фильмы", "#7c4dff", "кино трейлеры"),
+                    Catalog.OnlineCollection("yt:games", "yt_search", "Игры", "игровые видео", "#00bfa5", "игры"),
+                    Catalog.OnlineCollection("yt:sport", "yt_search", "Спорт", "спорт и обзоры", "#ff6d00", "спорт"),
+                    Catalog.OnlineCollection("yt:news", "yt_search", "Новости", "новости дня", "#0091ea", "новости"),
+                )
+            }
+            "soundcloud" -> {
+                tilesTitle = "SoundCloud"
+                listOf(
+                    Catalog.OnlineCollection("sc:pop", "sc_search", "Популярное", "SoundCloud · популярное", "#ff5500", "popular"),
+                    Catalog.OnlineCollection("sc:lofi", "sc_search", "Лоу-фай", "SoundCloud · lofi", "#ff5500", "lofi"),
+                    Catalog.OnlineCollection("sc:house", "sc_search", "Хаус", "SoundCloud · house", "#ff5500", "house music"),
+                    Catalog.OnlineCollection("sc:ambient", "sc_search", "Эмбиент", "SoundCloud · ambient", "#ff5500", "ambient"),
+                    Catalog.OnlineCollection("sc:techno", "sc_search", "Техно", "SoundCloud · techno", "#ff5500", "techno"),
+                    Catalog.OnlineCollection("sc:rock", "sc_search", "Рок", "SoundCloud · rock", "#ff5500", "rock"),
+                )
+            }
+            else -> {
+                tilesTitle = "Internet Archive"
+                bookGenres.drop(1).map { g ->
+                    Catalog.OnlineCollection(
+                        "ia:$g", "ia_search", g,
+                        "Internet Archive · аудиокниги", "#8d6e63", g.lowercase(),
+                    )
+                }
+            }
+        }
+        showCollections()
+    }
+
     private fun showCollections() {
         mode = Mode.COLLECTIONS
-        showList("RuTube", listOf("🔍 Поиск") + collections.map { it.title })
+        val rows = (if (tilesWebRow) listOf("🔍 Поиск") else emptyList()) +
+            collections.map { it.title }
+        showList(tilesTitle, rows)
     }
 
     private fun openRutube() {
@@ -2751,6 +2913,8 @@ class EngineXVideoCarActivity : CarActivity() {
             handler.post {
                 if (token != rutubeToken) return@post
                 collections = cats
+                tilesTitle = "RuTube"
+                tilesWebRow = true
                 mode = Mode.COLLECTIONS
                 Log.i(TAG, "rutube collections: ${cats.size}")
                 showCollections()

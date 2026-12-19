@@ -1169,9 +1169,27 @@ object Catalog {
         )
     }
 
-    /** Главная: история треков/радио + книги «продолжить». */
-    fun homeStations(): List<Station> =
-        dedupStations(recentStations().take(10) + memoryBookStations()).take(10)
+    /** Главная: последние 10 медиа + книги «продолжить» (память IA и закладки audiokniga-online). */
+    fun homeStations(): List<Station> {
+        val akBooks = try {
+            Audiokniga.parseProgress(prefs.getString("ak_progress", null))
+                .entries
+                .filter { it.value.ms > 5_000 }
+                .sortedByDescending { it.value.ts }
+                .map { (url, p) ->
+                    Station(
+                        id = "akbook:$url",
+                        title = p.title.ifEmpty { url.substringAfterLast('/') },
+                        subtitle = "аудиокнига · ${p.ms / 60_000} мин",
+                        streamUrl = "",
+                        artworkUrl = null,
+                    )
+                }
+        } catch (e: Exception) {
+            emptyList()
+        }
+        return dedupStations(recentStations().take(10) + memoryBookStations() + akBooks)
+    }
 
     fun stationById(id: String): Station? =
         (radioTop + somaFm + iptvChannels + localSongs + localVideos).firstOrNull { it.id == id }
@@ -2151,13 +2169,27 @@ object Catalog {
     }
 
     fun searchSoundCloud(query: String): List<Station> {
-        val cid = soundcloudClientId()
+        var cid = soundcloudClientId()
         if (cid.isEmpty()) return emptyList()
         val enc = URLEncoder.encode(query, "UTF-8")
-        val text = httpGetBrowser(
-            "https://api-v2.soundcloud.com/search/tracks?q=$enc&client_id=$cid&limit=30&offset=0"
-        )
-        val coll = JSONObject(text).optJSONArray("collection") ?: JSONArray()
+        fun fetchColl(clientId: String): JSONArray {
+            val text = httpGetBrowser(
+                "https://api-v2.soundcloud.com/search/tracks?q=$enc&client_id=$clientId&limit=30&offset=0"
+            )
+            return try {
+                JSONObject(text).optJSONArray("collection") ?: JSONArray()
+            } catch (e: Exception) {
+                JSONArray()
+            }
+        }
+        var coll = fetchColl(cid)
+        if (coll.length() == 0) {
+            // закэшированный client_id мог протухнуть: сбрасываем кеш и ищем заново один раз
+            scClientIdCache = null
+            prefs.edit().remove("sc_client_id").apply()
+            val fresh = soundcloudClientId()
+            if (fresh.isNotEmpty() && fresh != cid) coll = fetchColl(fresh)
+        }
         val out = mutableListOf<Station>()
         for (i in 0 until coll.length()) {
             val t = coll.optJSONObject(i) ?: continue

@@ -104,6 +104,9 @@ class EngineXVideoCarActivity : CarActivity() {
     private var prevTilesTitle = ""
     private var prevTilesWebRow = true
     private var index = -1
+    private var akChapterIndex: Map<String, Int> = emptyMap()
+    private var akBookUrl: String = ""
+    private var akBookTitle: String = ""
     private var mode = Mode.GROUPS
     private var listParent = Mode.GROUPS
     private var prevList: List<Station> = emptyList()
@@ -1339,7 +1342,7 @@ class EngineXVideoCarActivity : CarActivity() {
                     return
                 }
                 if (group.books) {
-                    openBookGenres()
+                    openTiles("audiokniga")
                     return
                 }
                 if (group.memory) {
@@ -1398,6 +1401,27 @@ class EngineXVideoCarActivity : CarActivity() {
                     showFolders("IPTV", Catalog.iptvChannels.toList())
                     return
                 }
+                if (c.kind == "local_videos" || c.kind == "local_songs") {
+                    // Медиатека: сначала папки, как в локальных разделах корня
+                    val title = if (c.kind == "local_videos") "Видео" else "Аудио"
+                    showList(title, emptyList())
+                    headerView.text = "$title · загрузка…"
+                    val token2 = ++groupLoadToken
+                    Thread {
+                        val loaded = try {
+                            if (c.kind == "local_videos") Catalog.localVideos.toList()
+                            else Catalog.loadLocalSongs()
+                        } catch (e: Exception) {
+                            Log.e(TAG, "local load failed: ${e.message}")
+                            emptyList()
+                        }
+                        handler.post {
+                            if (token2 != groupLoadToken) return@post
+                            showFolders(title, loaded)
+                        }
+                    }.start()
+                    return
+                }
                 if (c.kind == "tab_radiotv" || c.kind == "tab_library") {
                     prevCollections = collections
                     prevTilesTitle = tilesTitle
@@ -1426,6 +1450,7 @@ class EngineXVideoCarActivity : CarActivity() {
                             "yt_search" -> Catalog.searchYouTube(c.key)
                             "sc_search" -> Catalog.searchSoundCloud(c.key)
                             "ia_search" -> Catalog.archiveAudioSearch(c.key)
+                            "ak" -> Audiokniga.listingStations(Audiokniga.BASE + c.key)
                             "local_songs" -> Catalog.loadLocalSongs()
                             "local_videos" -> Catalog.localVideos.toList()
                             else -> Catalog.rutubeCategorySongs(c.key)
@@ -1441,7 +1466,14 @@ class EngineXVideoCarActivity : CarActivity() {
                         listParent = Mode.COLLECTIONS
                         mode = Mode.LIST
                         Log.i(TAG, "collection ${c.title}: ${items.size} items")
-                        showStationList(c.title, items)
+                        if (loaded.isEmpty()) {
+                            showList(
+                                c.title,
+                                listOf("Пусто", "Источник не отдал треки — попробуйте другую подборку"),
+                            )
+                        } else {
+                            showStationList(c.title, items)
+                        }
                     }
                 }.start()
             }
@@ -1462,6 +1494,8 @@ class EngineXVideoCarActivity : CarActivity() {
                     }
                 } else if (st != null && st.id.startsWith("book:")) {
                     loadChapters(st)
+                } else if (st != null && st.id.startsWith("akbook:")) {
+                    loadAkChapters(st)
                 } else {
                     playAt(pos)
                 }
@@ -1529,6 +1563,75 @@ class EngineXVideoCarActivity : CarActivity() {
     }
 
     @Volatile private var chapterLoadToken: Long = 0L
+
+    /** Сохраняет позицию audiokniga-книги (akbook:) в общем ak_progress (синкается с телефоном). */
+    private fun saveAkProgressCurrent() {
+        val url = akBookUrl.ifEmpty { return }
+        val st = items.getOrNull(index) ?: return
+        val idx = akChapterIndex[st.id] ?: return
+        val pos = positionMs()
+        if (pos <= 0) return
+        try {
+            val p = getSharedPreferences("enginex", MODE_PRIVATE)
+            val updated = Audiokniga.progressUpdated(
+                Audiokniga.parseProgress(p.getString("ak_progress", null)),
+                url, idx, pos.toInt(),
+                ts = System.currentTimeMillis(),
+                title = akBookTitle,
+            )
+            p.edit().putString("ak_progress", Audiokniga.progressToJson(updated)).apply()
+        } catch (e: Exception) {
+            Log.w(TAG, "ak progress save failed: ${e.message}")
+        }
+    }
+
+    private fun loadAkChapters(book: Station) {
+        val url = book.id.removePrefix("akbook:")
+        akBookUrl = url
+        akBookTitle = book.title
+        prevList = items
+        prevTitle = groupTitle
+        headerView.text = "${book.title} · загрузка…"
+        val token = ++chapterLoadToken
+        Thread {
+            val chapters = try {
+                Audiokniga.bookChapterStations(url).second
+            } catch (e: Exception) {
+                Log.e(TAG, "ak chapters failed: ${e.message}")
+                emptyList()
+            }
+            handler.post {
+                if (token != chapterLoadToken) return@post
+                akChapterIndex = chapters.mapIndexed { i, ch -> ch.id to i }.toMap()
+                items = chapters
+                groupTitle = book.title
+                mode = Mode.LIST
+                if (chapters.isEmpty()) {
+                    showList(book.title, listOf("Главы не найдены", "Источник не отдал главы книги"))
+                } else {
+                    val saved = try {
+                        Audiokniga.parseProgress(
+                            getSharedPreferences("enginex", MODE_PRIVATE)
+                                .getString("ak_progress", null),
+                        )[url]
+                    } catch (e: Exception) {
+                        null
+                    }
+                    val startIdx = saved?.idx?.takeIf { it in chapters.indices } ?: 0
+                    showStationList(book.title, chapters)
+                    playAt(startIdx)
+                    if (saved != null && saved.idx == startIdx && saved.ms > 5_000) {
+                        handler.postDelayed({
+                            if (mode == Mode.PLAYER) {
+                                (activePlayer())?.seekTo(saved.ms.toLong())
+                                Log.i(TAG, "ak resume ${book.title} at ${saved.ms / 1000}s")
+                            }
+                        }, 800)
+                    }
+                }
+            }
+        }.start()
+    }
 
     private fun loadChapters(book: Station) {
         val identifier = book.id.removePrefix("book:")
@@ -1771,6 +1874,7 @@ class EngineXVideoCarActivity : CarActivity() {
             showControls()
             return
         }
+        saveAkProgressCurrent()
         val token = ++playToken
         index = pos.coerceIn(0, items.size - 1)
         val st = items[index]
@@ -2215,6 +2319,7 @@ class EngineXVideoCarActivity : CarActivity() {
 
     private fun closeVideo() {
         Log.i(TAG, "close video")
+        saveAkProgressCurrent()
         if (usingVlc) vlcPlayer?.pause() else (activePlayer())?.pause()
         if (!usingVlc) (activePlayer())?.clearVideoSurface()
         artView.visibility = View.GONE
@@ -2564,6 +2669,7 @@ class EngineXVideoCarActivity : CarActivity() {
     private fun goBack() {
         when (mode) {
             Mode.PLAYER -> {
+                saveAkProgressCurrent()
                 (activePlayer())?.pause()
                 (activePlayer())?.clearVideoSurface()
                 vlcPlayer?.pause()
@@ -2873,6 +2979,10 @@ class EngineXVideoCarActivity : CarActivity() {
                     Catalog.OnlineCollection("sc:techno", "sc_search", "Техно", "SoundCloud · techno", "#ff5500", "techno"),
                     Catalog.OnlineCollection("sc:rock", "sc_search", "Рок", "SoundCloud · rock", "#ff5500", "rock"),
                 )
+            }
+            "audiokniga" -> {
+                tilesTitle = "Аудиокниги"
+                Audiokniga.sectionsAsCollections()
             }
             else -> {
                 tilesTitle = "Internet Archive"

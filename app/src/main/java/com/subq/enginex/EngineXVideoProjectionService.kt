@@ -1241,7 +1241,6 @@ class EngineXVideoCarActivity : CarActivity() {
         // виртуальный дисплей AA может не перерисоваться сам: форсим кадр,
         // иначе поверх списка остаётся последний кадр видео
         listView.rootView?.invalidate()
-        listView.postInvalidateOnAnimation()
     }
 
     private fun showStationList(title: String, stations: List<Station>) {
@@ -1332,7 +1331,6 @@ class EngineXVideoCarActivity : CarActivity() {
         // виртуальный дисплей AA может не перерисоваться сам: форсим кадр,
         // иначе поверх списка остаётся последний кадр видео
         listView.rootView?.invalidate()
-        listView.postInvalidateOnAnimation()
     }
 
     private fun onListClick(pos: Int) {

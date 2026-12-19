@@ -72,9 +72,22 @@
             android:supportsPictureInPicture="true"
             android:exported="false" />
 
-        <!-- EngineX Radio (MEDIA CarAppService) убран из манифеста: в машине
-             остаётся только «EngineX Видео», радио доступно внутри него (Радио и ТВ).
-             Класс EngineXCarAppService сохранён: его controller() греет общую сессию. -->
+        <!-- EngineX Radio (MEDIA CarAppService): нужен дашборд-виджету AA/DHU —
+             без него карточка медиа пустая и не кликается (сессии для resume нет).
+             Видео при этом остаётся отдельным значком (projection). -->
+        <service
+            android:name=".EngineXCarAppService"
+            android:exported="true"
+            android:label="EngineX Radio"
+            android:icon="@mipmap/ic_launcher">
+            <intent-filter>
+                <action android:name="androidx.car.app.CarAppService" />
+                <category android:name="androidx.car.app.category.MEDIA" />
+            </intent-filter>
+            <meta-data
+                android:name="com.google.android.gms.car.application"
+                android:resource="@xml/automotive_app_desc" />
+        </service>
 
         <service
             android:name=".EngineXVideoProjectionService"

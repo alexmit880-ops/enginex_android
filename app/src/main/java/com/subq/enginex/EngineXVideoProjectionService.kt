@@ -267,9 +267,14 @@ class EngineXVideoCarActivity : CarActivity() {
             // ~2 c) — помечать хост плохим сразу нельзя: остальные инстансы могут не ответить
             // за дедлайн, и экран висит 20 c. Пометка — только после второго 403 подряд.
             val cur = items.getOrNull(index)
+            // LOADER_INIT_FAILED/NETWORK_CONNECTION_FAILED: URL мог быть пустым/протухшим
+            // (восстановление после обновления, ротация выхода) — свежий резолв лечит и это.
+            val retryableIo = error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS ||
+                error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
+                error.errorCodeName.contains("LOADER_INIT")
             if (!usingVlc && cur != null &&
                 (cur.id.startsWith("yt:") || cur.id.startsWith("rutube:") || cur.id.startsWith("soundcloud:")) &&
-                error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS
+                retryableIo
             ) {
                 if (httpRetryForId != cur.id) {
                     httpRetryForId = cur.id

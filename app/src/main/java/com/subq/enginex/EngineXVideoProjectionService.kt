@@ -313,6 +313,10 @@ class EngineXVideoCarActivity : CarActivity() {
                 playerPanel.rootView?.invalidate()
                 playerPanel.postInvalidateOnAnimation()
                 applyAspect(videoSize.width, videoSize.height)
+                // Фактическое разрешение кадра рядом с дефолтом качества (как пикеры конкурентов).
+                if (::resolutionButton.isInitialized) {
+                    resolutionButton.text = "$qualityBaseLabel·${videoSize.height}p"
+                }
             } else {
                 // аудио: обложка вместо чёрного экрана. Поверхность прячем и отвязываем
                 // только для заведомо аудио-типов (книги/песни): для адаптивных видео
@@ -1482,6 +1486,16 @@ class EngineXVideoCarActivity : CarActivity() {
                     openBookGenres()
                     return
                 }
+                if (c.kind == "home_continue") {
+                    val contId = c.key
+                    val st = Catalog.recentStations().firstOrNull { it.id == contId }
+                        ?: Catalog.stationById(contId)
+                        ?: Station(contId, c.title.removePrefix("▶ Продолжить: "), "", "", null)
+                    items = listOf(st)
+                    index = 0
+                    playAt(0)
+                    return
+                }
                 showList(c.title, emptyList())
                 headerView.text = "${c.title} · загрузка…"
                 val token = ++groupLoadToken
@@ -1730,6 +1744,8 @@ class EngineXVideoCarActivity : CarActivity() {
     @Volatile private var playToken: Long = 0L
     /** Элемент, для которого уже был повторный резолв после HTTP 403 (анти-цикл). */
     @Volatile private var httpRetryForId: String? = null
+    /** Последняя сохранённая позиция видео (периодический сейв раз в ~15 с в updateProgress). */
+    @Volatile private var lastPosSaveMs: Long = 0L
     @Volatile private var catalogLoadToken: Long = 0L
     @Volatile private var rutubeToken: Long = 0L
 
@@ -1968,12 +1984,15 @@ class EngineXVideoCarActivity : CarActivity() {
         index = pos.coerceIn(0, items.size - 1)
         val st = items[index]
         try {
-            getSharedPreferences("enginex", MODE_PRIVATE).edit()
+            val spEdit = getSharedPreferences("enginex", MODE_PRIVATE)
+            val ed = spEdit.edit()
                 .putString("car_surface", "video_player")
                 .putString("last_video_id", st.id)
                 .putString("last_video_title", st.title)
-                .putLong("last_video_pos", 0L)
-                .apply()
+            // Не затираем сохранённую позицию при повторном запуске того же элемента
+            // (иначе resume всегда стартует с нуля). Для нового элемента позиция сбрасывается.
+            if (spEdit.getString("last_video_id", "") != st.id) ed.putLong("last_video_pos", 0L)
+            ed.apply()
         } catch (_: Exception) {}
         loadSbSegments(st.id)
         if (httpRetryForId != null && httpRetryForId != st.id) httpRetryForId = null
@@ -2147,6 +2166,7 @@ class EngineXVideoCarActivity : CarActivity() {
                 .buildUpon()
                 .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, false)
                 .build()
+            applyQualityToPlayer(shared, savedQualityHeight())
             if (!sharedListenerAttached) {
                 shared.addListener(videoListener)
                 sharedListenerAttached = true
@@ -2171,6 +2191,7 @@ class EngineXVideoCarActivity : CarActivity() {
             }
         }
         surface?.let { p.setVideoSurface(it) }
+        applyQualityToPlayer(p, savedQualityHeight())
         val mediaItem = MediaItem.Builder()
             .setUri(url)
             .setMediaMetadata(
@@ -2212,6 +2233,52 @@ class EngineXVideoCarActivity : CarActivity() {
             Log.i(TAG, "resume ${st.id} at ${savedPos / 1000}s")
         }
         p.play()
+        // Семантика очереди: текущий список (подборка/поиск/сезон) — очередь виджета.
+        // YouTube/RuTube/SoundCloud-элементы без streamUrl в playable-фильтр не попадали,
+        // и next/prev по ним в машине не работали. Дорезовываем окно вокруг текущего
+        // ([index-3, index+12]) в фоне и подменяем очередь с сохранением позиции.
+        // Для merged-старта (audioUrl != null) не трогаем: очередь из MediaItem не умеет merge.
+        if (audioUrl == null && shared != null && items.size > 1) {
+            val sharedPlayer = shared
+            val enrichToken = playToken
+            val startIdx = index
+            Thread {
+                val from = maxOf(0, startIdx - 3)
+                val to = minOf(items.size - 1, startIdx + 12)
+                val built = mutableListOf<androidx.media3.common.MediaItem>()
+                var posInQueue = -1
+                for (i in from..to) {
+                    val item = items.getOrNull(i) ?: continue
+                    val u: String? = when {
+                        i == startIdx -> url
+                        item.streamUrl.isNotEmpty() -> item.streamUrl
+                        item.id.startsWith("yt:") -> try {
+                            Catalog.resolveYouTubeVideo(item.id.removePrefix("yt:"))
+                        } catch (_: Exception) { null }
+                        Catalog.isRemoteId(item.id) -> try {
+                            Catalog.resolveRemoteAudio(item.id)
+                        } catch (_: Exception) { null }
+                        else -> null
+                    }
+                    if (!u.isNullOrEmpty()) {
+                        if (i == startIdx) posInQueue = built.size
+                        val copy = item.copy(streamUrl = u)
+                        built += if (i == startIdx) copy.toMediaItem(art) else copy.toMediaItem()
+                    }
+                }
+                if (built.size > 1 && posInQueue >= 0) {
+                    handler.post {
+                        if (enrichToken != playToken) return@post
+                        if (items.getOrNull(index)?.id != st.id) return@post
+                        val posNow = sharedPlayer.currentPosition
+                        sharedPlayer.setMediaItems(built, posInQueue, posNow)
+                        sharedPlayer.prepare()
+                        sharedPlayer.play()
+                        Log.i(TAG, "queue enriched: ${built.size} items around ${st.id}")
+                    }
+                }
+            }.start()
+        }
     }
 
     /** Сохранённая позиция книги/песни: те же prefs, что читает PlaybackService
@@ -2220,19 +2287,40 @@ class EngineXVideoCarActivity : CarActivity() {
     private fun saveVideoState(surface: String) {
         val st = items.getOrNull(index) ?: return
         try {
+            val pos = positionMs()
+            val dur = durationMs()
+            // Правило истории: последние 5% = просмотрено, позиция сбрасывается;
+            // короткое видео (<10 мин)resume не хранит — стартует сначала.
+            val storablePos = when {
+                dur > 0 && pos > dur * 95 / 100 -> 0L
+                dur in 1..600_000L -> 0L
+                else -> pos
+            }
             getSharedPreferences("enginex", MODE_PRIVATE).edit()
                 .putString("car_surface", surface)
                 .putString("last_video_id", st.id)
                 .putString("last_video_title", st.title)
-                .putLong("last_video_pos", positionMs())
+                .putLong("last_video_pos", storablePos)
                 .apply()
+            lastPosSaveMs = pos
         } catch (_: Exception) {}
     }
 
     private fun savedPosFor(st: Station): Long {
-        if (!st.id.startsWith("bookfile:") && !st.id.startsWith("local:")) return 0L
+        if (st.id.startsWith("bookfile:") || st.id.startsWith("local:")) {
+            return try {
+                getSharedPreferences("enginex_progress", MODE_PRIVATE).getLong("pos:${st.id}", 0L)
+            } catch (e: Exception) {
+                0L
+            }
+        }
+        // Видео (YouTube/RuTube/локальные): позиция из last_video_*, если элемент тот же.
+        val resumable = st.id.startsWith("yt:") || st.id.startsWith("rutube:") ||
+            st.id.startsWith("localvideo:")
+        if (!resumable) return 0L
         return try {
-            getSharedPreferences("enginex_progress", MODE_PRIVATE).getLong("pos:${st.id}", 0L)
+            val sp = getSharedPreferences("enginex", MODE_PRIVATE)
+            if (sp.getString("last_video_id", "") == st.id) sp.getLong("last_video_pos", 0L) else 0L
         } catch (e: Exception) {
             0L
         }
@@ -2616,14 +2704,34 @@ class EngineXVideoCarActivity : CarActivity() {
             // live-поток: длительности нет, полоса не имеет смысла
             seekBar.visibility = View.GONE
         }
+        // Периодический сейв позиции (resume после обновления/падения), раз в ~15 с.
+        if (pos > 0 && pos - lastPosSaveMs >= 15_000L) saveVideoState("video_player")
     }
 
-    private fun cycleResolution() {
-        val resolutions = listOf(0, 1080, 720, 360)
-        resIndex = (resIndex + 1) % resolutions.size
-        val h = resolutions[resIndex]
-        resolutionButton.text = if (h == 0) "AUTO" else h.toString()
-        val p = activePlayer() ?: return
+    // Качество по типу сети (как дефолты Wi-Fi/mobile у конкурентов):
+    // кнопка AUTO/1080/720/360 сохраняет дефолт для ТЕКУЩЕЙ сети; на кнопке рядом —
+    // фактически декодированное разрешение текущего кадра.
+    private val qualityResolutions = listOf(0, 1080, 720, 360)
+    private var qualityBaseLabel: String = "AUTO"
+
+    private fun isWifiNetwork(): Boolean = try {
+        val cm = getSystemService(CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork)
+        caps?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) == true ||
+            caps?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET) == true
+    } catch (_: Exception) {
+        false
+    }
+
+    private fun qualityPrefKey(): String = if (isWifiNetwork()) "quality_wifi" else "quality_mobile"
+
+    private fun savedQualityHeight(): Int =
+        getSharedPreferences("enginex", MODE_PRIVATE).getInt(qualityPrefKey(), 0)
+
+    private fun applyQualityToPlayer(p: androidx.media3.common.Player, h: Int) {
+        resIndex = qualityResolutions.indexOf(h).coerceAtLeast(0)
+        qualityBaseLabel = if (h == 0) "AUTO" else h.toString()
+        if (::resolutionButton.isInitialized) resolutionButton.text = qualityBaseLabel
         p.trackSelectionParameters = p.trackSelectionParameters
             .buildUpon()
             .setMaxVideoSize(
@@ -2631,7 +2739,20 @@ class EngineXVideoCarActivity : CarActivity() {
                 if (h == 0) Int.MAX_VALUE else h,
             )
             .build()
-        Log.i(TAG, "max video height: $h")
+    }
+
+    private fun cycleResolution() {
+        resIndex = (resIndex + 1) % qualityResolutions.size
+        val h = qualityResolutions[resIndex]
+        // запоминаем выбор как дефолт для текущей сети (Wi-Fi/mobile раздельно)
+        try {
+            getSharedPreferences("enginex", MODE_PRIVATE).edit().putInt(qualityPrefKey(), h).apply()
+        } catch (_: Exception) {}
+        qualityBaseLabel = if (h == 0) "AUTO" else h.toString()
+        if (::resolutionButton.isInitialized) resolutionButton.text = qualityBaseLabel
+        val p = activePlayer() ?: return
+        applyQualityToPlayer(p, h)
+        Log.i(TAG, "max video height: $h (net=${qualityPrefKey()})")
     }
 
     private fun step(delta: Int) {
@@ -3089,13 +3210,33 @@ class EngineXVideoCarActivity : CarActivity() {
         collections = when (kind) {
             "home" -> {
                 tilesTitle = "Главная"
-                listOf(
+                val homeTiles = mutableListOf(
                     Catalog.OnlineCollection("home:wave", "home_wave", "▶ Моя волна", "подборка по вкусу", "#ff2d55", ""),
                     Catalog.OnlineCollection("home:history", "home_history", "🕘 История", "треки и радио из истории", "#0091ea", ""),
                     Catalog.OnlineCollection("home:radiotv", "tab_radiotv", "📻 Радио и ТВ", "радио и IPTV", "#ff5722", ""),
                     Catalog.OnlineCollection("home:library", "tab_library", "🎧 Медиатека", "аудио и видео с телефона", "#00bfa5", ""),
                     Catalog.OnlineCollection("home:books", "home_books", "📚 Аудиокниги", "книги и продолжить слушать", "#8d6e63", ""),
                 )
+                // Continue watching для видео: последний элемент с сохранённой позицией.
+                try {
+                    val sp = getSharedPreferences("enginex", MODE_PRIVATE)
+                    val contId = sp.getString("last_video_id", "") ?: ""
+                    val contPos = sp.getLong("last_video_pos", 0L)
+                    val contTitle = sp.getString("last_video_title", "") ?: ""
+                    val resumableId = contId.startsWith("yt:") || contId.startsWith("rutube:") ||
+                        contId.startsWith("localvideo:") || contId.startsWith("bookfile:")
+                    if (resumableId && contPos >= 15_000L) {
+                        homeTiles.add(
+                            1,
+                            Catalog.OnlineCollection(
+                                "home:continue", "home_continue",
+                                "▶ Продолжить: ${contTitle.ifEmpty { contId }}",
+                                "с места остановки", "#4dd0e1", contId,
+                            ),
+                        )
+                    }
+                } catch (_: Exception) {}
+                homeTiles
             }
             "radiotv" -> {
                 tilesTitle = "Радио и ТВ"
@@ -3259,7 +3400,11 @@ class EngineXVideoCarActivity : CarActivity() {
         }
         val isRutube = webStart.contains("rutube")
         val isYoutube = webStart.contains("youtube")
-        if ((isRutube || isYoutube) && !q.startsWith("http")) {
+        // Домашняя страница браузера: поиск везде (YouTube+RuTube+SoundCloud одним запросом);
+        // запрос с точкой без пробелов считаем адресом сайта и не перехватываем.
+        val isHome = webStart == "home"
+        val homeUrlLike = isHome && q.contains(".") && !q.contains(" ")
+        if (((isRutube || isYoutube) || (isHome && !homeUrlLike)) && !q.startsWith("http")) {
             // нативный поиск: WebView в projection-окне не рисует, а API работает
             searchBox.setText(q)
             browserStatus.text = "Поиск: $q"
@@ -3267,7 +3412,11 @@ class EngineXVideoCarActivity : CarActivity() {
             val token = ++searchToken
             Thread {
                 val res = try {
-                    if (isYoutube) Catalog.searchYouTube(q) else Catalog.searchRutube(q)
+                    when {
+                        isHome && !isYoutube && !isRutube -> Catalog.searchEverywhere(q)
+                        isYoutube -> Catalog.searchYouTube(q)
+                        else -> Catalog.searchRutube(q)
+                    }
                 } catch (e: Exception) {
                     Log.e(TAG, "search failed: ${e.message}")
                     emptyList()
@@ -3275,7 +3424,11 @@ class EngineXVideoCarActivity : CarActivity() {
                 handler.post {
                     if (token != searchToken) return@post
                     items = res
-                    groupTitle = (if (isYoutube) "YouTube: " else "RuTube: ") + q
+                    groupTitle = when {
+                        isHome && !isYoutube && !isRutube -> "Поиск везде: "
+                        isYoutube -> "YouTube: "
+                        else -> "RuTube: "
+                    } + q
                     listParent = Mode.GROUPS
                     mode = Mode.LIST
                     browserPanel.visibility = View.GONE

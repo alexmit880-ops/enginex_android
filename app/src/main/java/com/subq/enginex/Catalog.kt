@@ -3379,6 +3379,30 @@ object Catalog {
         }
     }
 
+    /** Поиск везде: один запрос по YouTube + RuTube + SoundCloud, источник — в подзаголовке. */
+    fun searchEverywhere(query: String): List<Station> {
+        if (query.isBlank()) return emptyList()
+        fun tag(st: Station, src: String): Station =
+            st.copy(subtitle = if (st.subtitle.isNotBlank()) "$src · ${st.subtitle}" else src)
+        val out = mutableListOf<Station>()
+        try {
+            out += searchYouTube(query).take(8).map { tag(it, "YouTube") }
+        } catch (e: Exception) {
+            android.util.Log.e("EngineXSearch", "everywhere yt failed: ${e.message}")
+        }
+        try {
+            out += searchRutube(query).take(8).map { tag(it, "RuTube") }
+        } catch (e: Exception) {
+            android.util.Log.e("EngineXSearch", "everywhere rutube failed: ${e.message}")
+        }
+        try {
+            out += searchSoundCloud(query).take(8).map { tag(it, "SoundCloud") }
+        } catch (e: Exception) {
+            android.util.Log.e("EngineXSearch", "everywhere sc failed: ${e.message}")
+        }
+        return out
+    }
+
     fun search(query: String): List<MediaItem> {
         val q = query.trim().lowercase()
         if (q.isEmpty()) return emptyList()
@@ -3386,11 +3410,11 @@ object Catalog {
         val local = pool
             .filter { it.title.lowercase().contains(q) || it.subtitle.lowercase().contains(q) }
             .map { it.toMediaItem() }
-        val yt = try {
-            searchYouTube(query).map { it.toMetadataItem() }
+        val remote = try {
+            searchEverywhere(query).map { it.toMetadataItem() }
         } catch (e: Exception) {
             emptyList()
         }
-        return local + yt
+        return (local + remote).take(40)
     }
 }

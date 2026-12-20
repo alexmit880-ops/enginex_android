@@ -1089,6 +1089,83 @@ class NowPlayingActivity : Activity() {
         }.start()
     }
 
+    /** Последний ключ обложки, по которой уже построен фон (refreshMeta зовётся часто). */
+    private var tintedArtKey: String? = null
+
+    /**
+     * Liquid Glass фон от обложки: доминантный цвет кадра -> градиент корня
+     * (яркий верх от обложки, глубокий низ) + акцент прогресс-бара.
+     * Фон — не чистый чёрный, а живой цвет текущего медиа (стиль Apple TV).
+     */
+    private fun applyArtworkTint(artUri: android.net.Uri?) {
+        val key = artUri?.toString()
+        if (key == tintedArtKey) return
+        tintedArtKey = key
+        if (artUri == null) {
+            npRoot.background = getDrawable(R.drawable.bg_app_gradient)
+            return
+        }
+        Thread {
+            val bmp = try {
+                val stream = if (artUri.scheme == "http" || artUri.scheme == "https") {
+                    java.net.URL(artUri.toString()).openStream()
+                } else {
+                    contentResolver.openInputStream(artUri)
+                } ?: return@Thread
+                stream.use {
+                    val opts = android.graphics.BitmapFactory.Options().apply { inSampleSize = 8 }
+                    android.graphics.BitmapFactory.decodeStream(it, null, opts)
+                }
+            } catch (e: Exception) {
+                null
+            } ?: return@Thread
+            val small = android.graphics.Bitmap.createScaledBitmap(bmp, 32, 32, true)
+            var rSum = 0.0; var gSum = 0.0; var bSum = 0.0; var wSum = 0.0
+            val hsv = FloatArray(3)
+            for (y in 0 until small.height) {
+                for (x in 0 until small.width) {
+                    val px = small.getPixel(x, y)
+                    android.graphics.Color.colorToHSV(px, hsv)
+                    // Взвешиваем насыщенные пиксели: именно они задают характер обложки.
+                    val w = hsv[1].toDouble() * (0.3 + hsv[2])
+                    if (w <= 0.02) continue
+                    rSum += android.graphics.Color.red(px) * w
+                    gSum += android.graphics.Color.green(px) * w
+                    bSum += android.graphics.Color.blue(px) * w
+                    wSum += w
+                }
+            }
+            if (wSum <= 0.0) return@Thread
+            val dom = android.graphics.Color.rgb(
+                (rSum / wSum).toInt(), (gSum / wSum).toInt(), (bSum / wSum).toInt(),
+            )
+            fun blend(to: Int, r: Float): Int = android.graphics.Color.argb(
+                255,
+                (android.graphics.Color.red(dom) * (1 - r) + android.graphics.Color.red(to) * r).toInt(),
+                (android.graphics.Color.green(dom) * (1 - r) + android.graphics.Color.green(to) * r).toInt(),
+                (android.graphics.Color.blue(dom) * (1 - r) + android.graphics.Color.blue(to) * r).toInt(),
+            )
+            val top = blend(android.graphics.Color.WHITE, 0.38f)   // яркий верх от обложки
+            val mid = blend(android.graphics.Color.BLACK, 0.45f)   // глубокий середина
+            val bottom = blend(android.graphics.Color.BLACK, 0.78f)
+            val accent = blend(android.graphics.Color.WHITE, 0.15f)
+            val grad = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(top, mid, bottom),
+            )
+            runOnUiThread {
+                if (tintedArtKey != key) return@runOnUiThread
+                npRoot.background = grad
+                try {
+                    seekBar.progressTintList =
+                        android.content.res.ColorStateList.valueOf(accent)
+                    seekBar.thumbTintList =
+                        android.content.res.ColorStateList.valueOf(accent)
+                } catch (_: Exception) {}
+            }
+        }.start()
+    }
+
     private fun placeholderFor(title: String): android.graphics.drawable.GradientDrawable {
         val palette = intArrayOf(
             0xFF7C4DFF.toInt(), 0xFFFF2D55.toInt(), 0xFF00BFA5.toInt(), 0xFF0091EA.toInt(),
@@ -1156,9 +1233,11 @@ class NowPlayingActivity : Activity() {
                 crossfade(true)
                 error(placeholderFor(titleStr))
             }
+            applyArtworkTint(art)
         } else {
             ivArt.setImageDrawable(null)
             ivArt.background = placeholderFor(titleStr)
+            applyArtworkTint(null)
         }
         btnPlay.text = if (c.isPlaying) "❚❚" else "▶"
         if (queueOpen) {

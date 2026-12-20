@@ -206,6 +206,20 @@ class EngineXVideoCarActivity : CarActivity() {
     private var usingVlc = false
     private var usingShared = false
     private var fallbackDone = false
+    /** IPTV: один повторный старт при ошибке Exo до VLC-фолбэка. */
+    private var iptvRetryDone = false
+
+    /** Тосты статуса (подписка/избранное/EQ/сон): сами гаснут через 2.5 с, поверх видео не висят. */
+    private val clearStatusRunnable = Runnable {
+        if (::statusView.isInitialized) statusView.text = ""
+    }
+
+    private fun flashStatus(text: String) {
+        if (!::statusView.isInitialized) return
+        statusView.text = text
+        handler.removeCallbacks(clearStatusRunnable)
+        handler.postDelayed(clearStatusRunnable, 2_500)
+    }
     private var radioLoading = false
     private var currentUrl = ""
     private var vlcFd: android.os.ParcelFileDescriptor? = null
@@ -292,6 +306,17 @@ class EngineXVideoCarActivity : CarActivity() {
                     Catalog.markInvidiousHostFailed(android.net.Uri.parse(currentUrl).host)
                 }
             }
+            // IPTV: потоки часто срываются транзиентно (сервер канала/сегменты).
+            // Один повторный старт Exo перед VLC-фолбэком — канал не «вылетает» сразу.
+            if (!usingVlc && cur != null && cur.id.startsWith("iptv:") && !iptvRetryDone) {
+                iptvRetryDone = true
+                statusView.text = "Канал недоступен, повторяю…"
+                Log.w(TAG, "iptv exo error -> one restart: ${cur.id}")
+                handler.postDelayed({
+                    if (mode == Mode.PLAYER && items.getOrNull(index)?.id == cur.id) playAt(index)
+                }, 800)
+                return
+            }
             statusView.text = "Ошибка источника: ${error.errorCodeName}"
             // per-file fallback: Exo не осилил -> VLC, один раз (без цикла).
             // Только для локальных/IPTV: YouTube/RuTube URL VLC всё равно не откроет.
@@ -333,6 +358,9 @@ class EngineXVideoCarActivity : CarActivity() {
         override fun onRenderedFirstFrame() {
             videoCover.visibility = View.GONE
             artView.visibility = View.GONE
+            // Кадр пошёл — временные статусы/ошибки больше не нужны на экране.
+            handler.removeCallbacks(clearStatusRunnable)
+            if (::statusView.isInitialized) statusView.text = ""
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -687,13 +715,14 @@ class EngineXVideoCarActivity : CarActivity() {
         secondaryRow.addView(overlayButton("⇄", 44, 40, 13f) { switchEngine() })
         eqButton = overlayButton("EQ", 64, 40, 12f) {
             if (!Pro.isPro(this)) {
-                statusView.text =
+                flashStatus(
                     "Эквалайзер — в EngineX Pro (${Pro.PRICE_LABEL}, активация на телефоне)"
+                )
                 showControls()
                 return@overlayButton
             }
             AudioFx.setPreset(this, AudioFx.next())
-            statusView.text = "Звук: ${AudioFx.preset.label}"
+            flashStatus("Звук: ${AudioFx.preset.label}")
             updateEqButton()
         }
         secondaryRow.addView(eqButton)
@@ -702,7 +731,7 @@ class EngineXVideoCarActivity : CarActivity() {
             if (st != null) {
                 val nowFav = Catalog.toggleFavorite(st)
                 updateFavButton()
-                statusView.text = if (nowFav) "В избранном: ${st.title}" else "Убрано из избранного"
+                flashStatus(if (nowFav) "В избранном: ${st.title}" else "Убрано из избранного")
                 showControls()
             }
         }
@@ -711,15 +740,16 @@ class EngineXVideoCarActivity : CarActivity() {
             val st = items.getOrNull(index)
             val sub = st?.let { AuthorSubscriptions.subFromStation(it) }
             if (st == null || sub == null) {
-                statusView.text = "Автор не определён"
+                flashStatus("Автор не определён")
             } else {
                 val (newSubs, added) =
                     AuthorSubscriptions.toggle(storedAuthorSubs(), sub)
                 saveAuthorSubs(newSubs)
                 updateSubButton()
-                statusView.text =
+                flashStatus(
                     if (added) "Подписка на автора «${sub.name}»"
                     else "Отписка от автора «${sub.name}»"
+                )
             }
             showControls()
         }
@@ -1995,7 +2025,10 @@ class EngineXVideoCarActivity : CarActivity() {
             ed.apply()
         } catch (_: Exception) {}
         loadSbSegments(st.id)
-        if (httpRetryForId != null && httpRetryForId != st.id) httpRetryForId = null
+        if (httpRetryForId != null && httpRetryForId != st.id) {
+            httpRetryForId = null
+            iptvRetryDone = false
+        }
         if (st.id.startsWith("bookfile:")) {
             val identifier = st.id.removePrefix("bookfile:").substringBefore('/')
             BookMemory.record(
@@ -2863,7 +2896,7 @@ class EngineXVideoCarActivity : CarActivity() {
             statusView.text = ""
         } else {
             sleepButton.text = "⏲${m}м"
-            statusView.text = "Сон через $m мин"
+            flashStatus("Сон через $m мин")
             handler.postDelayed(sleepAction, m * 60_000L)
         }
         Log.i(TAG, "sleep timer: $m min")

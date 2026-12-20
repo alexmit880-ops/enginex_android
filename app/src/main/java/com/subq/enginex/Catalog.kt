@@ -2734,19 +2734,26 @@ object Catalog {
     }
 
     private val resolvedAudioCache = java.util.concurrent.ConcurrentHashMap<String, String>()
+    // TTL кэшей резолва: подписанные URL привязаны к IP/времени, вечный кэш = внезапные 403.
+    private val ytCacheTtlMs = 5 * 60_000L
+    private val resolvedAudioAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val resolvedVideoAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val resolvedTracksAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    private fun ytCacheFresh(at: java.util.concurrent.ConcurrentHashMap<String, Long>, id: String): Boolean {
+        val t = at[id] ?: return false
+        return System.currentTimeMillis() - t < ytCacheTtlMs
+    }
 
     fun resolveYouTubeAudio(videoId: String): String? {
-        resolvedAudioCache[videoId]?.let { return it }
+        if (ytCacheFresh(resolvedAudioAt, videoId)) resolvedAudioCache[videoId]?.let { return it }
         val np = java.util.concurrent.atomic.AtomicReference<String?>()
         val inv = java.util.concurrent.atomic.AtomicReference<String?>()
         val latch = java.util.concurrent.CountDownLatch(2)
         Thread {
             try {
                 val u = YoutubeResolver.resolveAudio(videoId)
-                if (u != null) {
-                    np.set(u)
-                    resolvedAudioCache[videoId] = u
-                }
+                if (u != null) np.set(u)
             } catch (e: Exception) {
                 android.util.Log.e("EngineXYT", "newpipe resolve failed", e)
             } finally {
@@ -2756,10 +2763,7 @@ object Catalog {
         Thread {
             try {
                 val u = resolveInvidiousAudio(videoId)
-                if (u != null) {
-                    inv.set(u)
-                    resolvedAudioCache[videoId] = u
-                }
+                if (u != null) inv.set(u)
             } catch (e: Exception) {
                 android.util.Log.e("EngineXYT", "invidious resolve failed", e)
             } finally {
@@ -2782,7 +2786,12 @@ object Catalog {
         // проксированный через Invidious URL надёжнее прямого googlevideo:
         // в этой сети пряые CDN-адреса отдают 403
         val url = inv.get() ?: np.get()
-        if (url != null) resolvedAudioCache[videoId] = url
+        // Кэшируем только выбранный URL (Invidious предпочтительнее прямого googlevideo):
+        // запись из обоих потоков отравляла кэш прямым URL, который потом давал 403.
+        if (url != null) {
+            resolvedAudioCache[videoId] = url
+            resolvedAudioAt[videoId] = System.currentTimeMillis()
+        }
         val host = url?.let { android.net.Uri.parse(it).host } ?: "-"
         android.util.Log.e(
             "EngineXYT",
@@ -2870,9 +2879,12 @@ object Catalog {
     }
 
     fun resolveYouTubeVideo(videoId: String): String? {
-        resolvedVideoCache[videoId]?.let { return it }
+        if (ytCacheFresh(resolvedVideoAt, videoId)) resolvedVideoCache[videoId]?.let { return it }
         val url = resolveInvidiousVideo(videoId)
-        if (url != null) resolvedVideoCache[videoId] = url
+        if (url != null) {
+            resolvedVideoCache[videoId] = url
+            resolvedVideoAt[videoId] = System.currentTimeMillis()
+        }
         val host = url?.let { android.net.Uri.parse(it).host } ?: "-"
         android.util.Log.e("EngineXYT", "video resolve $videoId -> ${if (url != null) "OK host=$host" else "FAIL"}")
         return url
@@ -2897,8 +2909,8 @@ object Catalog {
             val url = f.optString("url")
             if (url.isEmpty()) continue
             val h = f.optInt("height", 0)
-            if (h in 1..720 && h > bestHeight) { bestHeight = h; bestUrl = url }
-            if (h > 720 && h < fallbackHeight) { fallbackHeight = h; fallbackUrl = url }
+            if (h in 1..1080 && h > bestHeight) { bestHeight = h; bestUrl = url }
+            if (h > 1080 && h < fallbackHeight) { fallbackHeight = h; fallbackUrl = url }
         }
         return bestUrl ?: fallbackUrl ?: data.optString("hlsUrl").ifEmpty { null }
     }
@@ -2928,6 +2940,9 @@ object Catalog {
         resolvedVideoTracksCache.remove(videoId)
         resolvedVideoCache.remove(videoId)
         resolvedAudioCache.remove(videoId)
+        resolvedTracksAt.remove(videoId)
+        resolvedVideoAt.remove(videoId)
+        resolvedAudioAt.remove(videoId)
     }
 
     /** Пометка хоста Invidious как плохого (403 на медиа): следующий resolve выберет другой.
@@ -2948,9 +2963,12 @@ object Catalog {
 
     /** (одиночный URL или только-видео, аудио для мерджа или null, хост инстанса) */
     fun resolveYouTubeVideoTracks(videoId: String): Triple<String?, String?, String?> {
-        resolvedVideoTracksCache[videoId]?.let { return it }
+        if (ytCacheFresh(resolvedTracksAt, videoId)) resolvedVideoTracksCache[videoId]?.let { return it }
         val pair = resolveInvidiousVideoTracks(videoId)
-        if (pair.first != null) resolvedVideoTracksCache[videoId] = Triple(pair.first!!, pair.second, pair.third)
+        if (pair.first != null) {
+            resolvedVideoTracksCache[videoId] = Triple(pair.first!!, pair.second, pair.third)
+            resolvedTracksAt[videoId] = System.currentTimeMillis()
+        }
         android.util.Log.e(
             "EngineXYT",
             "video tracks $videoId -> ${pair.first != null} merged=${pair.second != null}",
@@ -2977,8 +2995,6 @@ object Catalog {
             if (h > 720 && h < muxHiH) { muxHiH = h; muxHiUrl = url }
         }
         android.util.Log.e("EngineXYT", "formats=${formats.length()} muxH=$muxH")
-        muxUrl?.let { return Triple(it, null, host) }
-        muxHiUrl?.let { return Triple(it, null, host) }
         val adaptive = data.optJSONArray("adaptiveFormats") ?: JSONArray()
         var vUrl: String? = null
         var vH = -1
@@ -2995,13 +3011,18 @@ object Catalog {
             if (mime.startsWith("video")) {
                 var h = f.optInt("height", 0)
                 if (h <= 0) h = f.optString("qualityLabel").filter { it.isDigit() }.toIntOrNull() ?: 0
-                if (h in 1..720 && h > vH) { vH = h; vUrl = url }
+                if (h in 1..1080 && h > vH) { vH = h; vUrl = url }
             } else if (mime.startsWith("audio")) {
                 val br = f.optInt("bitrate", 0)
                 if (br > aBitrate || aUrl == null) { aBitrate = br; aUrl = url }
             }
         }
         android.util.Log.e("EngineXYT", "adaptive=${adaptive.length()} vH=$vH aBitrate=$aBitrate")
+        // Адаптивная пара выше muxed (напр. 1080p+opus против 720p muxed) — берём её:
+        // это и есть прирост качества; иначе muxed остаётся надёжным фолбэком.
+        if (vUrl != null && aUrl != null && vH > muxH) return Triple(vUrl, aUrl, host)
+        muxUrl?.let { return Triple(it, null, host) }
+        muxHiUrl?.let { return Triple(it, null, host) }
         if (vUrl != null && aUrl != null) return Triple(vUrl, aUrl, host)
         vUrl?.let { return Triple(it, null, host) }
         return Triple(data.optString("hlsUrl").ifEmpty { null }, null, host)

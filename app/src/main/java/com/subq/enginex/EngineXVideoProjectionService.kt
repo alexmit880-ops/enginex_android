@@ -2015,14 +2015,17 @@ class EngineXVideoCarActivity : CarActivity() {
             statusView.text = "Загрузка…"
             Log.i(TAG, "resolving: ${st.id} ${st.title}")
             Thread {
-                val url = try {
+                // (url, отдельная аудио-дорожка для мерджа или null)
+                val resolved: Pair<String?, String?> = try {
                     if (st.id.startsWith("yt:")) {
                         val vid = st.id.removePrefix("yt:")
-                        val videoRef = java.util.concurrent.atomic.AtomicReference<String?>()
+                        // Раздельные дорожки: видео до 1080p + лучший аудио-поток (merge в плеере).
+                        val tracksRef =
+                            java.util.concurrent.atomic.AtomicReference<Triple<String?, String?, String?>?>()
                         val audioRef = java.util.concurrent.atomic.AtomicReference<String?>()
                         val done = java.util.concurrent.CountDownLatch(2)
                         Thread {
-                            try { videoRef.set(Catalog.resolveYouTubeVideo(vid)) }
+                            try { tracksRef.set(Catalog.resolveYouTubeVideoTracks(vid)) }
                             catch (_: Exception) {}
                             finally { done.countDown() }
                         }.start()
@@ -2036,43 +2039,53 @@ class EngineXVideoCarActivity : CarActivity() {
                         val deadline = System.currentTimeMillis() + 20_000L
                         val videoGraceMs = 10_000L
                         val started = System.currentTimeMillis()
-                        var chosen: String? = null
+                        var chosenTracks: Triple<String?, String?, String?>? = null
+                        var audioOnly = false
                         while (System.currentTimeMillis() < deadline) {
-                            val v = videoRef.get()
-                            if (v != null) { chosen = v; break }
+                            val t = tracksRef.get()
+                            if (t?.first != null) { chosenTracks = t; break }
                             val a = audioRef.get()
                             if (a != null && System.currentTimeMillis() - started >= videoGraceMs) {
-                                chosen = a
+                                audioOnly = true
                                 break
                             }
                             if (done.count == 0L) break
                             Thread.sleep(200)
                         }
-                        val picked = chosen ?: videoRef.get() ?: audioRef.get()
-                        if (picked != null && picked == audioRef.get() && videoRef.get() == null) {
-                            // аудио ушло первым — догоняем видео, когда дозреет:
-                            // иначе пользователь видит только постер вместо видео
-                            Thread {
-                                done.await(25, java.util.concurrent.TimeUnit.SECONDS)
-                                val v = videoRef.get()
-                                if (v != null) {
-                                    handler.post {
-                                        if (token == playToken && items.getOrNull(index)?.id == st.id) {
-                                            Log.i(TAG, "video arrived late, upgrading from audio: ${st.id}")
-                                            start(st, v, loadPosterBytes(st))
+                        val tracks = chosenTracks ?: tracksRef.get()
+                        if (tracks?.first != null) {
+                            tracks.first!! to tracks.second
+                        } else if (audioOnly || audioRef.get() != null) {
+                            val a = audioRef.get()
+                            if (a != null && tracks?.first == null) {
+                                // аудио ушло первым — догоняем видео, когда дозреет:
+                                // иначе пользователь видит только постер вместо видео
+                                Thread {
+                                    done.await(25, java.util.concurrent.TimeUnit.SECONDS)
+                                    val t = tracksRef.get()
+                                    if (t?.first != null) {
+                                        handler.post {
+                                            if (token == playToken && items.getOrNull(index)?.id == st.id) {
+                                                Log.i(TAG, "video arrived late, upgrading from audio: ${st.id}")
+                                                start(st, t.first!!, loadPosterBytes(st), t.second)
+                                            }
                                         }
                                     }
-                                }
-                            }.start()
+                                }.start()
+                            }
+                            a to null
+                        } else {
+                            null to null
                         }
-                        picked
                     } else {
-                        Catalog.resolveRemoteAudio(st.id)
+                        Catalog.resolveRemoteAudio(st.id) to null
                     }
                 } catch (e: Exception) {
                     Log.e(TAG, "resolve failed: ${e.message}")
-                    null
+                    null to null
                 }
+                val url = resolved.first
+                val audioUrl = resolved.second
                 val art = if (url != null) loadPosterBytes(st) else null
                 handler.post {
                     if (token != playToken) return@post
@@ -2080,7 +2093,7 @@ class EngineXVideoCarActivity : CarActivity() {
                     if (!stillCurrent) return@post
                     if (url != null) {
                         statusView.text = ""
-                        start(st, url, art)
+                        start(st, url, art, audioUrl)
                     } else {
                         val src = st.id.substringBefore(':')
                         statusView.text = "Нет адреса потока ($src): видео недоступно или скрыто"
@@ -2101,7 +2114,7 @@ class EngineXVideoCarActivity : CarActivity() {
         }
     }
 
-    private fun start(st: Station, url: String, art: ByteArray? = null) {
+    private fun start(st: Station, url: String, art: ByteArray? = null, audioUrl: String? = null) {
         Log.i(TAG, "playing: ${st.title}")
         currentUrl = url
         PlaybackService.requestAudioFocus(applicationContext)
@@ -2109,7 +2122,7 @@ class EngineXVideoCarActivity : CarActivity() {
         // нет настоящей обложки — генерируем синтетическую, чтобы виджет AA не был пустым
         val effArt = art ?: Catalog.fallbackArtworkBytes(st)
         applyArtworkBackdrop(effArt)
-        startExo(st, url, effArt)
+        startExo(st, url, effArt, audioUrl)
         if (restorePaused) {
             restorePaused = false
             (activePlayer())?.pause()
@@ -2118,7 +2131,7 @@ class EngineXVideoCarActivity : CarActivity() {
         }
     }
 
-    private fun startExo(st: Station, url: String, art: ByteArray? = null) {
+    private fun startExo(st: Station, url: String, art: ByteArray? = null, audioUrl: String? = null) {
         stopVlc()
         if (PlaybackService.playerRef == null) {
             // сессия умерла/не поднялась — перезапускаем; этот старт будет локальным плеером
@@ -2158,25 +2171,40 @@ class EngineXVideoCarActivity : CarActivity() {
             }
         }
         surface?.let { p.setVideoSurface(it) }
-        p.setMediaItem(
-            MediaItem.Builder()
-                .setUri(url)
-                .setMediaMetadata(
-                    MediaMetadata.Builder()
-                        .setTitle(st.title)
-                        .setArtist(st.subtitle.ifEmpty { "EngineX Video" })
-                        .apply {
-                            st.artworkUrl?.takeIf { it.isNotBlank() }?.let {
-                                setArtworkUri(android.net.Uri.parse(it))
-                            }
-                            art?.let {
-                                setArtworkData(it, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
-                            }
+        val mediaItem = MediaItem.Builder()
+            .setUri(url)
+            .setMediaMetadata(
+                MediaMetadata.Builder()
+                    .setTitle(st.title)
+                    .setArtist(st.subtitle.ifEmpty { "EngineX Video" })
+                    .apply {
+                        st.artworkUrl?.takeIf { it.isNotBlank() }?.let {
+                            setArtworkUri(android.net.Uri.parse(it))
                         }
-                        .build()
-                )
-                .build()
-        )
+                        art?.let {
+                            setArtworkData(it, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
+                        }
+                    }
+                    .build()
+            )
+            .build()
+        if (audioUrl != null) {
+            // Раздельные дорожки YouTube: только-видео (до 1080p) + лучший аудио-поток.
+            // DataSource тот же, что у плеера (OkHttp+DoH, UA Lavf) — иначе merge может не открыть.
+            val httpFactory = OkHttpDataSource.Factory(
+                okhttp3.OkHttpClient.Builder().dns(DohDns()).build()
+            ).setUserAgent("Lavf62.7.100")
+            val factory = androidx.media3.exoplayer.source.ProgressiveMediaSource.Factory(
+                DefaultDataSource.Factory(applicationContext, httpFactory)
+            )
+            val merged = androidx.media3.exoplayer.source.MergingMediaSource(
+                factory.createMediaSource(mediaItem),
+                factory.createMediaSource(androidx.media3.common.MediaItem.fromUri(audioUrl)),
+            )
+            p.setMediaSource(merged)
+        } else {
+            p.setMediaItem(mediaItem)
+        }
         p.prepare()
         val savedPos = savedPosFor(st)
         if (savedPos > 5_000) {

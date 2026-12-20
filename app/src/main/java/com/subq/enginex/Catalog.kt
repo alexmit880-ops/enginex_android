@@ -2880,7 +2880,12 @@ object Catalog {
 
     fun resolveYouTubeVideo(videoId: String): String? {
         if (ytCacheFresh(resolvedVideoAt, videoId)) resolvedVideoCache[videoId]?.let { return it }
+        // Инстансы Invidious массово дохнут/блокируют выходы VPN — прямой NewPipe фолбэк.
         val url = resolveInvidiousVideo(videoId)
+            ?: try { YoutubeResolver.resolveVideoTracks(videoId).first } catch (e: Exception) {
+                android.util.Log.e("EngineXYT", "newpipe video fallback failed: ${e.message}")
+                null
+            }
         if (url != null) {
             resolvedVideoCache[videoId] = url
             resolvedVideoAt[videoId] = System.currentTimeMillis()
@@ -2964,7 +2969,16 @@ object Catalog {
     /** (одиночный URL или только-видео, аудио для мерджа или null, хост инстанса) */
     fun resolveYouTubeVideoTracks(videoId: String): Triple<String?, String?, String?> {
         if (ytCacheFresh(resolvedTracksAt, videoId)) resolvedVideoTracksCache[videoId]?.let { return it }
-        val pair = resolveInvidiousVideoTracks(videoId)
+        var pair = resolveInvidiousVideoTracks(videoId)
+        if (pair.first == null) {
+            // Все инстансы недоступны с текущего выхода — дорожки напрямую через NewPipe.
+            pair = try {
+                YoutubeResolver.resolveVideoTracks(videoId)
+            } catch (e: Exception) {
+                android.util.Log.e("EngineXYT", "newpipe tracks fallback failed: ${e.message}")
+                pair
+            }
+        }
         if (pair.first != null) {
             resolvedVideoTracksCache[videoId] = Triple(pair.first!!, pair.second, pair.third)
             resolvedTracksAt[videoId] = System.currentTimeMillis()

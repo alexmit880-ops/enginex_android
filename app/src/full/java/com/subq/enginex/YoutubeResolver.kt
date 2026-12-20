@@ -156,4 +156,35 @@ object YoutubeResolver {
         )
         return best?.content
     }
+
+    /**
+     * Дорожки напрямую через NewPipe (обход Invidious): (видео, аудио для мерджа, хост).
+     * Видео — лучшее только-видео до 1080p или muxed; аудио — лучший поток.
+     */
+    fun resolveVideoTracks(videoId: String): Triple<String?, String?, String?> {
+        ensureInit()
+        val info = StreamInfo.getInfo("https://www.youtube.com/watch?v=$videoId")
+        fun heightOf(res: String?): Int =
+            res?.substringAfter("x", "")?.filter { it.isDigit() }?.toIntOrNull() ?: 0
+        val audioBest = info.audioStreams.maxByOrNull { it.averageBitrate }
+        val videoOnly = info.videoOnlyStreams
+            .filter { !it.content.isNullOrEmpty() }
+            .maxByOrNull { heightOf(it.resolution) }
+        val muxed = info.videoStreams
+            .filter { !it.isVideoOnly && !it.content.isNullOrEmpty() }
+            .maxByOrNull { heightOf(it.resolution) }
+        val vH = heightOf(videoOnly?.resolution)
+        val mH = heightOf(muxed?.resolution)
+        Log.e(
+            "EngineXYT",
+            "np tracks $videoId: vOnly=$vH muxed=$mH audio=${audioBest?.averageBitrate}kbps",
+        )
+        return when {
+            videoOnly != null && audioBest != null && vH >= mH ->
+                Triple(videoOnly.content, audioBest.content, "newpipe")
+            muxed != null -> Triple(muxed.content, null, "newpipe")
+            videoOnly != null -> Triple(videoOnly.content, audioBest?.content, "newpipe")
+            else -> Triple(null, null, "newpipe")
+        }
+    }
 }

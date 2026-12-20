@@ -10,4 +10,6 @@ package com.subq.enginex
 object YoutubeResolver {
     fun search(query: String): List<Station> = emptyList()
     fun resolveAudio(videoId: String): String? = null
+    fun resolveVideoTracks(videoId: String): Triple<String?, String?, String?> =
+        Triple(null, null, null)
 }

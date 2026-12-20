@@ -227,16 +227,30 @@
         android:textColor="#ffffff"
         android:textSize="20sp" />
 
-    <ImageView
-        android:id="@+id/iv_np_art"
+    <FrameLayout
         android:layout_width="240dp"
         android:layout_height="240dp"
         android:layout_gravity="center_horizontal"
         android:layout_marginTop="16dp"
-        android:background="@drawable/bg_np_art_placeholder"
-        android:scaleType="centerCrop"
-        android:elevation="14dp"
-        android:importantForAccessibility="no" />
+        android:elevation="14dp">
+
+        <!-- Canvas: зацикленный фрагмент видео трека фоном вместо статической обложки -->
+        <androidx.media3.ui.PlayerView
+            android:id="@+id/player_canvas_np"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:visibility="gone"
+            app:resize_mode="zoom"
+            app:use_controller="false" />
+
+        <ImageView
+            android:id="@+id/iv_np_art"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@drawable/bg_np_art_placeholder"
+            android:scaleType="centerCrop"
+            android:importantForAccessibility="no" />
+    </FrameLayout>
 
     <TextView
         android:id="@+id/tv_np_title"
@@ -463,6 +477,19 @@
         android:layout_marginTop="6dp"
         android:gravity="end"
         android:orientation="horizontal">
+
+        <Button
+            android:id="@+id/btn_np_look"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="8dp"
+            android:background="@drawable/bg_glass_btn"
+            android:minWidth="0dp"
+            android:paddingLeft="16dp"
+            android:paddingRight="16dp"
+            android:text="🎨 Яркое"
+            android:textColor="#ffffff"
+            android:textSize="12sp" />
 
         <Button
             android:id="@+id/btn_np_queue"

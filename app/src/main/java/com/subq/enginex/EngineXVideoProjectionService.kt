@@ -783,6 +783,14 @@ class EngineXVideoCarActivity : CarActivity() {
         secondaryRow.addView(subButton)
         speedButton = overlayButton("1x", 52, 40, 13f) { cycleSpeed() }
         secondaryRow.addView(speedButton)
+        // Книжные закладки: тап — добавить/убрать на текущей позиции, долгий —
+        // список закладок этой книги (тап по пункту = переход).
+        val bookmarkButton = overlayButton("🔖", 52, 40, 14f) { toggleBookBookmark() }
+        bookmarkButton.setOnLongClickListener {
+            showBookBookmarks()
+            true
+        }
+        secondaryRow.addView(bookmarkButton)
         sleepButton = overlayButton("⏲", 52, 40, 13f) { cycleSleep() }
         secondaryRow.addView(sleepButton)
         secondaryRow.addView(overlayButton("⌫", 52, 40, 13f) { goBack() })
@@ -1618,6 +1626,21 @@ class EngineXVideoCarActivity : CarActivity() {
                     loadChapters(st)
                 } else if (st != null && st.id.startsWith("akbook:")) {
                     loadAkChapters(st)
+                } else if (st != null && st.id.startsWith("bookmark:")) {
+                    // Переход к закладке книги: назад в плеер текущего элемента и seek.
+                    val pos = st.id.removePrefix("bookmark:").toLongOrNull() ?: 0L
+                    items = prevList.ifEmpty { items }
+                    groupTitle = prevTitle.ifEmpty { groupTitle }
+                    prevList = emptyList()
+                    mode = Mode.PLAYER
+                    listView.visibility = View.GONE
+                    browserPanel.visibility = View.GONE
+                    playerPanel.visibility = View.VISIBLE
+                    miniWidget.visibility = View.GONE
+                    playerMinimized = false
+                    syncPlayerUi(index)
+                    seekToMs(pos)
+                    showControls()
                 } else {
                     // Ручной тап по элементу — явное открытие плеера, не мини-режим.
                     playerMinimized = false
@@ -2222,6 +2245,7 @@ class EngineXVideoCarActivity : CarActivity() {
         val effArt = art ?: Catalog.fallbackArtworkBytes(st)
         applyArtworkBackdrop(effArt)
         startExo(st, url, effArt, audioUrl)
+        applyBookSpeed(st)
         if (restorePaused) {
             restorePaused = false
             (activePlayer())?.pause()
@@ -2302,8 +2326,12 @@ class EngineXVideoCarActivity : CarActivity() {
             val httpFactory = OkHttpDataSource.Factory(
                 okhttp3.OkHttpClient.Builder().dns(DohDns()).build()
             ).setUserAgent("Lavf62.7.100")
+            val cacheFactory = androidx.media3.datasource.cache.CacheDataSource.Factory()
+                .setCache(PlaybackService.mediaCache(applicationContext))
+                .setUpstreamDataSourceFactory(httpFactory)
+                .setFlags(androidx.media3.datasource.cache.CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
             val factory = androidx.media3.exoplayer.source.ProgressiveMediaSource.Factory(
-                DefaultDataSource.Factory(applicationContext, httpFactory)
+                DefaultDataSource.Factory(applicationContext, cacheFactory)
             )
             val merged = androidx.media3.exoplayer.source.MergingMediaSource(
                 factory.createMediaSource(mediaItem),
@@ -2534,7 +2562,11 @@ class EngineXVideoCarActivity : CarActivity() {
         val okClient = okhttp3.OkHttpClient.Builder().dns(DohDns()).build()
         val httpFactory = OkHttpDataSource.Factory(okClient)
             .setUserAgent("Lavf62.7.100")
-        val dataFactory = DefaultDataSource.Factory(applicationContext, httpFactory)
+        val cacheFactory = androidx.media3.datasource.cache.CacheDataSource.Factory()
+            .setCache(PlaybackService.mediaCache(applicationContext))
+            .setUpstreamDataSourceFactory(httpFactory)
+            .setFlags(androidx.media3.datasource.cache.CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+        val dataFactory = DefaultDataSource.Factory(applicationContext, cacheFactory)
         val p = ExoPlayer.Builder(applicationContext)
             .setLoadControl(
                 androidx.media3.exoplayer.DefaultLoadControl.Builder()
@@ -2980,6 +3012,25 @@ class EngineXVideoCarActivity : CarActivity() {
         }
     }
 
+    /** Ключ книги для per-book настроек (скорость/закладки); null для не-книг. */
+    private fun bookKeyOf(st: Station): String? = when {
+        st.id.startsWith("bookfile:") ->
+            "bookfile:" + st.id.removePrefix("bookfile:").substringBefore("/")
+        st.id.startsWith("akbook:") ->
+            "akbook:" + st.id.removePrefix("akbook:").substringBefore("#").substringBefore("?")
+        else -> null
+    }
+
+    /** Применить запомненную скорость этой книги (если есть). */
+    private fun applyBookSpeed(st: Station) {
+        val bk = bookKeyOf(st) ?: return
+        val saved = getSharedPreferences("enginex", MODE_PRIVATE).getFloat("speed_$bk", speeds[speedIdx])
+        speedIdx = speeds.indexOf(saved).coerceAtLeast(0)
+        val s = speeds[speedIdx]
+        if (::speedButton.isInitialized) speedButton.text = if (s == 1f) "1x" else "${s}x"
+        if (!usingVlc) (activePlayer())?.setPlaybackSpeed(s)
+    }
+
     private fun cycleSpeed() {
         speedIdx = (speedIdx + 1) % speeds.size
         val s = speeds[speedIdx]
@@ -2989,7 +3040,87 @@ class EngineXVideoCarActivity : CarActivity() {
         } else {
             (activePlayer())?.setPlaybackSpeed(s)
         }
+        // Per-book память скорости: выбранная на книге скорость — для этой книги.
+        items.getOrNull(index)?.let { st ->
+            bookKeyOf(st)?.let { bk ->
+                getSharedPreferences("enginex", MODE_PRIVATE).edit().putFloat("speed_$bk", s).apply()
+            }
+        }
         Log.i(TAG, "speed: $s")
+    }
+
+    /** Закладки книги: (позиция мс, подпись). */
+    private fun bookBookmarks(bookKey: String): MutableList<Pair<Long, String>> {
+        val out = mutableListOf<Pair<Long, String>>()
+        try {
+            val raw = getSharedPreferences("enginex", MODE_PRIVATE)
+                .getString("bookmarks_$bookKey", "") ?: ""
+            val arr = org.json.JSONArray(raw)
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                out.add(o.optLong("p") to o.optString("t"))
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "bookmarks load failed: ${e.message}")
+        }
+        return out
+    }
+
+    private fun saveBookBookmarks(bookKey: String, list: List<Pair<Long, String>>) {
+        val arr = org.json.JSONArray()
+        list.forEach { (p, t) -> arr.put(org.json.JSONObject().put("p", p).put("t", t)) }
+        getSharedPreferences("enginex", MODE_PRIVATE).edit()
+            .putString("bookmarks_$bookKey", arr.toString()).apply()
+    }
+
+    private fun toggleBookBookmark() {
+        val st = items.getOrNull(index)
+        val bk = st?.let { bookKeyOf(it) }
+        if (st == null || bk == null) {
+            flashStatus("Закладки — только для аудиокниг")
+            showControls()
+            return
+        }
+        val pos = positionMs()
+        val list = bookBookmarks(bk)
+        val near = list.indexOfFirst { kotlin.math.abs(it.first - pos) < 3_000L }
+        if (near >= 0) {
+            list.removeAt(near)
+            flashStatus("Закладка убрана")
+        } else {
+            list.add(pos to st.title)
+            list.sortBy { it.first }
+            flashStatus("Закладка: ${fmtTime(pos)}")
+        }
+        saveBookBookmarks(bk, list)
+        showControls()
+    }
+
+    private fun showBookBookmarks() {
+        val st = items.getOrNull(index)
+        val bk = st?.let { bookKeyOf(it) }
+        if (st == null || bk == null) {
+            flashStatus("Закладки — только для аудиокниг")
+            showControls()
+            return
+        }
+        val list = bookBookmarks(bk)
+        if (list.isEmpty()) {
+            flashStatus("У этой книги закладок нет")
+            showControls()
+            return
+        }
+        prevList = items
+        prevTitle = groupTitle
+        items = list.map { (p, t) ->
+            Station("bookmark:$p", t, "Закладка · ${fmtTime(p)}", "", null)
+        }
+        groupTitle = "Закладки книги"
+        mode = Mode.LIST
+        listParent = Mode.LIST
+        playerPanel.visibility = View.GONE
+        miniWidget.visibility = View.VISIBLE
+        showStationList(groupTitle, items)
     }
 
     private fun cycleSleep() {
@@ -3067,7 +3198,10 @@ class EngineXVideoCarActivity : CarActivity() {
         if (!::playerPanel.isInitialized) return
         var top = Color.parseColor("#1B1E24")
         val bottom = Color.parseColor("#0B0D10")
-        if (art != null) {
+        // Образ (Looks): 0=Яркое (от обложки), 1=Тёмное (дефолт), 2=Минимал (нейтраль).
+        val look = getSharedPreferences("enginex", MODE_PRIVATE).getInt("glass_look", 0)
+        if (look == 2) top = Color.parseColor("#23262B")
+        if (art != null && look == 0) {
             try {
                 val opts = android.graphics.BitmapFactory.Options().apply { inSampleSize = 16 }
                 val bmp = android.graphics.BitmapFactory.decodeByteArray(art, 0, art.size, opts)

@@ -42,6 +42,27 @@ class PlaybackService : MediaLibraryService() {
          */
         @Volatile var directQueueGeneration: Long = 0L
 
+        /**
+         * Общий дисковый кэш медиа (200 МБ): буферизованные сегменты не качаются
+         * заново при повторах/переходах очереди — переходы становятся бесшовными.
+         * Один экземпляр на процесс (SimpleCache не допускает два на каталог).
+         */
+        @Volatile private var mediaCacheInstance: androidx.media3.datasource.cache.SimpleCache? = null
+
+        fun mediaCache(context: Context): androidx.media3.datasource.cache.SimpleCache {
+            mediaCacheInstance?.let { return it }
+            synchronized(this) {
+                mediaCacheInstance?.let { return it }
+                val created = androidx.media3.datasource.cache.SimpleCache(
+                    java.io.File(context.cacheDir, "media_cache"),
+                    androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor(200L * 1024 * 1024),
+                    androidx.media3.database.StandaloneDatabaseProvider(context),
+                )
+                mediaCacheInstance = created
+                return created
+            }
+        }
+
         private const val PROGRESS_PREFS = "enginex_progress"
 
         /** Кому разрешено читать каталог через MediaBrowser: AA, Assistant, SystemUI, Bluetooth. */
@@ -110,7 +131,11 @@ class PlaybackService : MediaLibraryService() {
         val okClient = okhttp3.OkHttpClient.Builder().dns(DohDns()).build()
         val httpFactory = androidx.media3.datasource.okhttp.OkHttpDataSource.Factory(okClient)
             .setUserAgent("Lavf62.7.100")
-        val dataFactory = androidx.media3.datasource.DefaultDataSource.Factory(this, httpFactory)
+        val cacheFactory = androidx.media3.datasource.cache.CacheDataSource.Factory()
+            .setCache(mediaCache(this))
+            .setUpstreamDataSourceFactory(httpFactory)
+            .setFlags(androidx.media3.datasource.cache.CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+        val dataFactory = androidx.media3.datasource.DefaultDataSource.Factory(this, cacheFactory)
         val player = ExoPlayer.Builder(this)
             .setLoadControl(
                 androidx.media3.exoplayer.DefaultLoadControl.Builder()

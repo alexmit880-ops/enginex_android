@@ -3106,6 +3106,36 @@ object Catalog {
         return out
     }
 
+    /**
+     * Replay: топ треков за период по локальным событиям (сумма секунд прослушивания).
+     * Подзаголовок — время прослушивания; тап по элементу играет его как обычно.
+     */
+    fun replayStations(days: Int = 30, limit: Int = 20): List<Station> {
+        val since = System.currentTimeMillis() - days.toLong() * 24 * 60 * 60 * 1000
+        val byId = LinkedHashMap<String, MutableList<WaveEvent>>()
+        for (e in events()) {
+            if (e.ts < since || e.id.isEmpty()) continue
+            byId.getOrPut(e.id) { mutableListOf() }.add(e)
+        }
+        return byId.entries
+            .sortedByDescending { en -> en.value.sumOf { it.sec } }
+            .take(limit)
+            .map { (id, evs) ->
+                val first = evs.first()
+                val totalSec = evs.sumOf { it.sec }
+                val mins = totalSec / 60
+                val timeLabel = if (mins >= 60) "${mins / 60} ч ${mins % 60} мин" else "$mins мин"
+                stationById(id)
+                    ?: Station(
+                        id,
+                        first.title.ifBlank { id },
+                        listOf(first.artist, timeLabel, "${evs.size} раз").filter { it.isNotBlank() }.joinToString(" · "),
+                        "",
+                        null,
+                    )
+            }
+    }
+
     fun tasteArtists(limit: Int = 4): List<String> {
         val scores = mutableMapOf<String, Double>()
         val now = System.currentTimeMillis()

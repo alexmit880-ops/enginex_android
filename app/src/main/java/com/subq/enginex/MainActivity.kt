@@ -63,7 +63,7 @@ fun iptvLoadControl(): androidx.media3.exoplayer.DefaultLoadControl =
 
 class MainActivity : Activity() {
 
-    private enum class Mode { HOME, RADIO, LIBRARY, IPTV, YOUTUBE, RUTUBE, SOUNDCLOUD, AUDIUS, ARCHIVE, JAMENDO, WAVE, FAVS, SUBS }
+    private enum class Mode { HOME, RADIO, LIBRARY, IPTV, YOUTUBE, RUTUBE, SOUNDCLOUD, AUDIUS, ARCHIVE, JAMENDO, WAVE, FAVS, SUBS, REPLAY }
 
     private var controller: MediaController? = null
     private var mode = Mode.HOME
@@ -451,6 +451,7 @@ class MainActivity : Activity() {
         findViewById<Button>(R.id.btn_tab_audius).setOnClickListener { setMode(Mode.AUDIUS) }
         findViewById<Button>(R.id.btn_tab_archive).setOnClickListener { setMode(Mode.ARCHIVE) }
         findViewById<Button>(R.id.btn_tab_jamendo).setOnClickListener { setMode(Mode.JAMENDO) }
+        findViewById<Button>(R.id.btn_tab_replay).setOnClickListener { setMode(Mode.REPLAY) }
         findViewById<Button>(R.id.btn_tab_favs).setOnClickListener { setMode(Mode.FAVS) }
         findViewById<Button>(R.id.btn_tab_subs).setOnClickListener { setMode(Mode.SUBS) }
         findViewById<Button>(R.id.btn_lib_music).setOnClickListener {
@@ -716,6 +717,7 @@ class MainActivity : Activity() {
             Mode.WAVE -> "Моя волна"
             Mode.FAVS -> "Избранное"
             Mode.SUBS -> "Подписки"
+            Mode.REPLAY -> "Replay · топ за 30 дней"
         }
         val tabs = listOf(
             R.id.btn_tab_home to Mode.HOME,
@@ -731,6 +733,7 @@ class MainActivity : Activity() {
             R.id.btn_tab_jamendo to Mode.JAMENDO,
             R.id.btn_tab_favs to Mode.FAVS,
             R.id.btn_tab_subs to Mode.SUBS,
+            R.id.btn_tab_replay to Mode.REPLAY,
         )
         val tabScroll = findViewById<android.widget.HorizontalScrollView?>(R.id.tab_bar_scroll)
         for ((id, m) in tabs) {
@@ -1218,6 +1221,7 @@ class MainActivity : Activity() {
             Mode.WAVE -> waveItems
             Mode.FAVS -> Catalog.favoriteStations()
             Mode.SUBS -> subsCache
+            Mode.REPLAY -> Catalog.replayStations(30)
         }
         val showGrid = mode == Mode.LIBRARY && !libraryVideo && (libTab == 5 || libTab == 6) && libGroupKind == 0
         val showEmpty = !showGrid && items.isEmpty()
@@ -1262,6 +1266,8 @@ class MainActivity : Activity() {
                 else "Моя волна: ${items.size} треков — тап = играть, долгий тап = лайк"
             Mode.FAVS -> if (items.isEmpty()) "Избранное пусто: долгий тап по станции" else "В избранном: ${items.size}"
             Mode.SUBS -> if (items.isEmpty()) "Подписки: загружаю свежие треки авторов…" else "Подписки: ${items.size} треков — долгий тап = подписка/отписка"
+            Mode.REPLAY -> if (items.isEmpty()) "Replay пуст: послушайте что-нибудь за последние 30 дней"
+                else "Replay за 30 дней: ${items.size} треков по времени прослушивания"
         }
     }
 
@@ -1281,6 +1287,8 @@ class MainActivity : Activity() {
             else "♫\n\nЗдесь пока пусто"
         Mode.RADIO, Mode.HOME ->
             "◉\n\nЗагружаю станции…"
+        Mode.REPLAY ->
+            "📊\n\nЗа последние 30 дней пока ничего не послушано\nСтатистика появится после прослушивания"
     }
 
     // ---------------- карточки «как на главной YouTube Music» ----------------
@@ -1470,6 +1478,7 @@ class MainActivity : Activity() {
             Mode.IPTV -> "iptv"
             Mode.FAVS -> "fav"
             Mode.SUBS -> "subs"
+            Mode.REPLAY -> "replay"
         }
         Catalog.recordEvent(st, "play", 0, prevVia)
         if (st.id.startsWith("radio:")) Catalog.reportRadioClick(st)

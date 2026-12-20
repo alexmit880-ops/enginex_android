@@ -54,6 +54,10 @@ class NowPlayingActivity : Activity() {
     private var queueItems: List<androidx.media3.common.MediaItem> = emptyList()
     private var videoMode = false
     private var videoPlayer: androidx.media3.exoplayer.ExoPlayer? = null
+    /** Canvas: отдельный глухой плеер — зацикленные первые секунды видео фоном. */
+    private var canvasPlayer: androidx.media3.exoplayer.ExoPlayer? = null
+    private var canvasView: androidx.media3.ui.PlayerView? = null
+    private var canvasKey: String? = null
     private var videoItems: List<Station> = emptyList()
     private var videoIndex = 0
     private var videoIoRetries = 0
@@ -182,6 +186,13 @@ class NowPlayingActivity : Activity() {
             }
         }
         ivArt.clipToOutline = true
+        canvasView = findViewById(R.id.player_canvas_np)
+        canvasView?.outlineProvider = object : android.view.ViewOutlineProvider() {
+            override fun getOutline(view: android.view.View, outline: android.graphics.Outline) {
+                outline.setRoundRect(0, 0, view.width, view.height, artRadius)
+            }
+        }
+        canvasView?.clipToOutline = true
         tvTitle = findViewById(R.id.tv_np_title)
         tvArtist = findViewById(R.id.tv_np_artist)
         seekBar = findViewById(R.id.seek_np)
@@ -216,6 +227,18 @@ class NowPlayingActivity : Activity() {
             }
         }
         btnQueue.setOnClickListener { toggleQueue() }
+        // Образ плеера (Looks): 0=Яркое (от обложки), 1=Тёмное, 2=Минимал.
+        val lookBtn = findViewById<Button>(R.id.btn_np_look)
+        fun lookLabel(v: Int) = when (v) { 1 -> "🎨 Тёмное"; 2 -> "🎨 Минимал"; else -> "🎨 Яркое" }
+        lookBtn.text = lookLabel(getSharedPreferences("enginex", MODE_PRIVATE).getInt("glass_look", 0))
+        lookBtn.setOnClickListener {
+            val sp = getSharedPreferences("enginex", MODE_PRIVATE)
+            val next = (sp.getInt("glass_look", 0) + 1) % 3
+            sp.edit().putInt("glass_look", next).apply()
+            lookBtn.text = lookLabel(next)
+            tintedArtKey = null
+            applyArtworkTint(lastArtUri)
+        }
         btnShuffle.setOnClickListener {
             val c = controller ?: return@setOnClickListener
             c.setShuffleModeEnabled(!c.shuffleModeEnabled)
@@ -1091,6 +1114,7 @@ class NowPlayingActivity : Activity() {
 
     /** Последний ключ обложки, по которой уже построен фон (refreshMeta зовётся часто). */
     private var tintedArtKey: String? = null
+    private var lastArtUri: android.net.Uri? = null
 
     /**
      * Liquid Glass фон от обложки: доминантный цвет кадра -> градиент корня
@@ -1101,6 +1125,20 @@ class NowPlayingActivity : Activity() {
         val key = artUri?.toString()
         if (key == tintedArtKey) return
         tintedArtKey = key
+        // Образы (Looks): 1=Тёмное (дефолтный градиент), 2=Минимал (нейтральная серость).
+        when (getSharedPreferences("enginex", MODE_PRIVATE).getInt("glass_look", 0)) {
+            1 -> {
+                npRoot.background = getDrawable(R.drawable.bg_app_gradient)
+                return
+            }
+            2 -> {
+                npRoot.background = android.graphics.drawable.GradientDrawable(
+                    android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                    intArrayOf(0xFF2A2E35.toInt(), 0xFF17191D.toInt(), 0xFF101216.toInt()),
+                )
+                return
+            }
+        }
         if (artUri == null) {
             npRoot.background = getDrawable(R.drawable.bg_app_gradient)
             return
@@ -1166,6 +1204,71 @@ class NowPlayingActivity : Activity() {
         }.start()
     }
 
+    /** Остановить Canvas и вернуть статичную обложку. */
+    private fun stopCanvas() {
+        canvasKey = null
+        try {
+            canvasPlayer?.stop()
+            canvasPlayer?.clearMediaItems()
+        } catch (_: Exception) {}
+        canvasView?.visibility = android.view.View.GONE
+        ivArt.visibility = android.view.View.VISIBLE
+    }
+
+    /**
+     * Canvas для YouTube-аудио: глухой второй плеер крутит первые 10 секунд
+     * видео-дорожки по кругу фоном вместо статической обложки (стиль Prism Canvas).
+     * В видео-режиме не работает — там видео играет основной плеер.
+     */
+    private fun updateCanvas(mediaId: String?) {
+        if (intent.getBooleanExtra("video_mode", false)) return
+        val vid = mediaId?.removePrefix("yt:")
+        if (vid == null || mediaId == vid || canvasKey == mediaId) {
+            if (vid == null || mediaId == vid) stopCanvas()
+            return
+        }
+        canvasKey = mediaId
+        Thread {
+            val tracks = try {
+                Catalog.resolveYouTubeVideoTracks(vid)
+            } catch (e: Exception) {
+                Triple<String?, String?, String?>(null, null, null)
+            }
+            val vUrl = tracks.first
+            runOnUiThread {
+                if (canvasKey != mediaId) return@runOnUiThread
+                if (vUrl.isNullOrEmpty()) {
+                    stopCanvas()
+                    return@runOnUiThread
+                }
+                try {
+                    val p = canvasPlayer ?: androidx.media3.exoplayer.ExoPlayer.Builder(this).build()
+                        .also { canvasPlayer = it }
+                    canvasView?.player = p
+                    val clipped = androidx.media3.common.MediaItem.Builder()
+                        .setUri(vUrl)
+                        .setClippingConfiguration(
+                            androidx.media3.common.MediaItem.ClippingConfiguration.Builder()
+                                .setStartPositionMs(0)
+                                .setEndPositionMs(10_000)
+                                .build()
+                        )
+                        .build()
+                    p.setMediaItem(clipped)
+                    p.repeatMode = androidx.media3.common.Player.REPEAT_MODE_ONE
+                    p.volume = 0f
+                    p.prepare()
+                    p.play()
+                    canvasView?.visibility = android.view.View.VISIBLE
+                    ivArt.visibility = android.view.View.INVISIBLE
+                } catch (e: Exception) {
+                    android.util.Log.e("EngineXCanvas", "canvas start failed: ${e.message}")
+                    stopCanvas()
+                }
+            }
+        }.start()
+    }
+
     private fun placeholderFor(title: String): android.graphics.drawable.GradientDrawable {
         val palette = intArrayOf(
             0xFF7C4DFF.toInt(), 0xFFFF2D55.toInt(), 0xFF00BFA5.toInt(), 0xFF0091EA.toInt(),
@@ -1226,7 +1329,9 @@ class NowPlayingActivity : Activity() {
             ?: itemMeta?.artist?.toString().orEmpty()
         npArtistBase = tvArtist.text?.toString().orEmpty()
         refreshDislikes(c.currentMediaItem?.mediaId)
+        updateCanvas(c.currentMediaItem?.mediaId)
         val art = meta.artworkUri ?: itemMeta?.artworkUri
+        lastArtUri = art
         if (art != null) {
             ivArt.background = placeholderFor(titleStr)
             ivArt.load(art) {
@@ -1256,6 +1361,9 @@ class NowPlayingActivity : Activity() {
 
     override fun onDestroy() {
         setKeepScreenOn(false)
+        try { canvasPlayer?.release() } catch (_: Exception) {}
+        canvasPlayer = null
+        canvasView?.player = null
         if (videoMode) {
             handler.removeCallbacks(videoTicker)
             handler.removeCallbacks(videoHideRunnable)

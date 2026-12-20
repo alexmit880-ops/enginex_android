@@ -35,6 +35,13 @@ class PlaybackService : MediaLibraryService() {
         @Volatile var playerRef: ExoPlayer? = null
             private set
 
+        /**
+         * Поколение прямых очередей видео-сервиса: ставится при setMediaItems из UI.
+         * onSetMediaItems сверяется с ним — устаревший асинхронный резолв не должен
+         * затирать очередь, уже поставленную проекционным экраном.
+         */
+        @Volatile var directQueueGeneration: Long = 0L
+
         private const val PROGRESS_PREFS = "enginex_progress"
 
         /** Кому разрешено читать каталог через MediaBrowser: AA, Assistant, SystemUI, Bluetooth. */
@@ -130,6 +137,7 @@ class PlaybackService : MediaLibraryService() {
         player.addListener(
             object : Player.Listener {
                 private var consecutiveErrors = 0
+                private var readySinceMs = 0L
 
                 override fun onPlayerError(error: PlaybackException) {
                     val item = player.currentMediaItem
@@ -139,10 +147,23 @@ class PlaybackService : MediaLibraryService() {
                             "code=${error.errorCodeName} cause=${error.cause?.javaClass?.simpleName}:${error.cause?.message?.take(160)}",
                     )
                     // IPTV не скипаем как радио: HLS даёт транзиентные ошибки,
-                    // канал надо показать ошибкой, а не перескочить на следующий
-                    if (player.currentMediaItem?.mediaId?.startsWith("iptv:") == true) {
+                    // канал надо показать ошибкой, а не перескочить на следующий.
+                    // Видео-типы (yt/rutube/soundcloud/localvideo) принадлежат
+                    // videoListener проекционного сервиса (резолв/VLC-фолбэк там) —
+                    // авто-скип здесь воевал бы с ним за каждый элемент очереди.
+                    val errId = player.currentMediaItem?.mediaId.orEmpty()
+                    if (errId.startsWith("iptv:") || errId.startsWith("yt:") ||
+                        errId.startsWith("rutube:") || errId.startsWith("soundcloud:") ||
+                        errId.startsWith("localvideo:")
+                    ) {
                         return
                     }
+                    // Счётчик сбрасывается только после устойчивого READY (>3 с):
+                    // ready-then-error элементы иначе скипались бы бесконечно.
+                    if (readySinceMs > 0 && System.currentTimeMillis() - readySinceMs > 3_000L) {
+                        consecutiveErrors = 0
+                    }
+                    readySinceMs = 0L
                     consecutiveErrors++
                     if (consecutiveErrors <= 3 && player.hasNextMediaItem()) {
                         player.seekToNextMediaItem()
@@ -156,6 +177,7 @@ class PlaybackService : MediaLibraryService() {
                 }
 
                 override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                    readySinceMs = 0L
                     val id = mediaItem?.mediaId
                     if (!id.isNullOrEmpty() && !id.startsWith("cat:") && id != Catalog.ROOT_ID) {
                         mediaItem?.let { Catalog.recordRecentItem(it) }
@@ -164,9 +186,10 @@ class PlaybackService : MediaLibraryService() {
                 }
 
                 override fun onPlaybackStateChanged(state: Int) {
-                    if (state == Player.STATE_READY) {
-                        consecutiveErrors = 0
+                    if (state == Player.STATE_READY && readySinceMs == 0L) {
+                        readySinceMs = System.currentTimeMillis()
                     }
+                    if (state != Player.STATE_READY) readySinceMs = 0L
                 }
             }
         )
@@ -296,6 +319,8 @@ class PlaybackService : MediaLibraryService() {
             startPositionMs: Long,
         ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
             requestAudioFocus(this@PlaybackService)
+            val genAtEntry = directQueueGeneration
+            val startId = mediaItems.getOrNull(startIndex)?.mediaId
             // IPTV — только с лицензией EngineX Pro (в т.ч. при запуске из Android Auto).
             if (!Pro.isPro(this@PlaybackService)) {
                 mediaItems.removeAll { it.mediaId.startsWith("iptv:") }
@@ -305,17 +330,23 @@ class PlaybackService : MediaLibraryService() {
                     )
                 }
             }
+            // Индекс пересчитываем по id выбранного элемента (Pro-фильтр мог сдвинуть список).
+            val fixedStartIndex = if (startId != null) {
+                mediaItems.indexOfFirst { it.mediaId == startId }.coerceAtLeast(0)
+            } else {
+                startIndex.coerceIn(0, mediaItems.size - 1)
+            }
             val hasRemote = mediaItems.any { Catalog.isRemoteId(it.mediaId) }
             if (!hasRemote) {
                 // резюме аудиокниг: продолжаем с сохранённой позиции
-                val id = mediaItems.getOrNull(startIndex)?.mediaId
+                val id = mediaItems.getOrNull(fixedStartIndex)?.mediaId
                 val saved = if (id != null) savedPosition(id) else 0L
                 val pos = if (startPositionMs > 0) startPositionMs else saved
                 if (saved > 5_000) {
                     android.util.Log.i("EngineXBook", "resume $id at ${saved / 1000}s")
                 }
                 return Futures.immediateFuture(
-                    MediaSession.MediaItemsWithStartPosition(mediaItems, startIndex, pos)
+                    MediaSession.MediaItemsWithStartPosition(mediaItems, fixedStartIndex, pos)
                 )
             }
             val task = Callable {
@@ -342,7 +373,21 @@ class PlaybackService : MediaLibraryService() {
                             }
                         }
                     }
-                    MediaSession.MediaItemsWithStartPosition(resolved, startIndex, startPositionMs)
+                    if (genAtEntry != directQueueGeneration) {
+                        // Видео-сервис уже поставил свою очередь напрямую — не затираем
+                        // её устаревшим результатом этого резолва.
+                        val p = playerRef
+                        val snapshot = if (p != null) {
+                            (0 until p.mediaItemCount).map { p.getMediaItemAt(it) }
+                        } else {
+                            resolved
+                        }
+                        val curIdx = if (p != null) p.currentMediaItemIndex.coerceIn(0, (snapshot.size - 1).coerceAtLeast(0)) else 0
+                        val curPos = p?.currentPosition ?: startPositionMs
+                        MediaSession.MediaItemsWithStartPosition(snapshot, curIdx, curPos)
+                    } else {
+                        MediaSession.MediaItemsWithStartPosition(resolved, fixedStartIndex, startPositionMs)
+                    }
                 } finally {
                     pool.shutdown()
                 }

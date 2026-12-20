@@ -281,6 +281,13 @@ class EngineXVideoCarActivity : CarActivity() {
             // ~2 c) — помечать хост плохим сразу нельзя: остальные инстансы могут не ответить
             // за дедлайн, и экран висит 20 c. Пометка — только после второго 403 подряд.
             val cur = items.getOrNull(index)
+            // Ошибка НЕ текущего элемента очереди (уже перешёл дальше): не воюем с
+            // авто-пропуском PlaybackService — просто игнорируем устаревший сигнал.
+            val playingId = try { (activePlayer())?.currentMediaItem?.mediaId } catch (_: Exception) { null }
+            if (!playingId.isNullOrEmpty() && cur != null && playingId != cur.id) {
+                Log.w(TAG, "player error for stale item $playingId (screen shows ${cur.id}) ignored")
+                return
+            }
             // LOADER_INIT_FAILED/NETWORK_CONNECTION_FAILED: URL мог быть пустым/протухшим
             // (восстановление после обновления, ротация выхода) — свежий резолв лечит и это.
             val retryableIo = error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS ||
@@ -349,7 +356,7 @@ class EngineXVideoCarActivity : CarActivity() {
                 artView.visibility = View.VISIBLE
                 videoCover.visibility = View.GONE
                 val curId = items.getOrNull(index)?.id.orEmpty()
-                if (curId.startsWith("bookfile:") || curId.startsWith("local:")) {
+                if (isAudioOnlyId(curId)) {
                     items.getOrNull(index)?.let { applySurfaceForItem(it) }
                 }
             }
@@ -369,27 +376,47 @@ class EngineXVideoCarActivity : CarActivity() {
         }
 
         override fun onPlaybackStateChanged(state: Int) {
-            // автопереход только пока пользователь в плеере: иначе конец трека
-            // насильно возвращал на экран плеера из списков/меню («Моя волна»)
-            if (state == Player.STATE_ENDED && mode == Mode.PLAYER) step(1)
+            if (state != Player.STATE_ENDED) return
+            if (mode == Mode.PLAYER) {
+                step(1, fromEnded = true)
+            } else {
+                // Вне экрана плеера (список/минимум без панели): тихо идём дальше
+                // по очереди плеера, не насилуя UI («Моя волна» не должна вспрыгивать).
+                try {
+                    val p = activePlayer()
+                    if (p != null && p.hasNextMediaItem()) p.seekToNextMediaItem()
+                } catch (_: Exception) {}
+            }
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-            // next/prev из виджета меняют элемент в общем плеере - синхронизируем index
+            // next/prev из виджета меняют элемент в общем плеере — синхронизируем всё:
+            // index (по индексу очереди, устойчиво к дублям id), флаги, статус, постер,
+            // поверхность, SponsorBlock-сегменты, текущий URL и прогресс книги предыдущего.
             val id = mediaItem?.mediaId ?: return
-            val i = items.indexOfFirst { it.id == id }
+            val qIdx = try { (activePlayer())?.currentMediaItemIndex ?: -1 } catch (_: Exception) { -1 }
+            val i = queueItemIndices.getOrNull(qIdx) ?: items.indexOfFirst { it.id == id }
             if (i >= 0 && i != index) {
+                // Сохранить прогресс ПРЕДЫДУЩЕГО элемента до смены index.
+                try { saveAkProgressCurrent() } catch (_: Exception) {}
                 index = i
-                if (mode == Mode.PLAYER) {
-                    titleView.text = items[i].title
-                    subtitleView.text = items[i].subtitle
-                    updateFavButton()
-                    updateSubButton()
-                    videoCover.visibility = View.VISIBLE
-                    artView.visibility = View.VISIBLE
-                    artView.load(Catalog.posterUrl(items[i]) ?: android.R.drawable.ic_media_play)
-                    applySurfaceForItem(items[i])
-                }
+                playToken++
+                httpRetryForId = null
+                iptvRetryDone = false
+                fallbackDone = false
+                vlcFallbackUsed = false
+                lastPosSaveMs = 0L
+                lastAspectW = 0
+                lastAspectH = 0
+                enrichGeneration++
+                if (usingVlc) stopVlc()
+                currentUrl = mediaItem.localConfiguration?.uri?.toString()
+                    ?: items[i].streamUrl
+                loadSbSegments(items[i].id)
+                handler.removeCallbacks(clearStatusRunnable)
+                if (::statusView.isInitialized) statusView.text = ""
+                Catalog.recordRecent(items[i])
+                syncPlayerUi(i)
             }
         }
     }
@@ -1592,6 +1619,8 @@ class EngineXVideoCarActivity : CarActivity() {
                 } else if (st != null && st.id.startsWith("akbook:")) {
                     loadAkChapters(st)
                 } else {
+                    // Ручной тап по элементу — явное открытие плеера, не мини-режим.
+                    playerMinimized = false
                     playAt(pos)
                 }
             }
@@ -1776,6 +1805,12 @@ class EngineXVideoCarActivity : CarActivity() {
     @Volatile private var httpRetryForId: String? = null
     /** Последняя сохранённая позиция видео (периодический сейв раз в ~15 с в updateProgress). */
     @Volatile private var lastPosSaveMs: Long = 0L
+    /** Индексы items в текущей очереди плеера (для точного резолва переходов при дублях id). */
+    @Volatile private var queueItemIndices: List<Int> = emptyList()
+    /** Поколение фонового обогащения очереди: каждый новый старт инвалидирует предыдущий. */
+    @Volatile private var enrichGeneration: Long = 0L
+    /** Плеер свёрнут в мини-виджет: авто-переходы не должны насильно разворачивать панель. */
+    @Volatile private var playerMinimized: Boolean = false
     @Volatile private var catalogLoadToken: Long = 0L
     @Volatile private var rutubeToken: Long = 0L
 
@@ -1956,10 +1991,13 @@ class EngineXVideoCarActivity : CarActivity() {
 
     /** Видимость поверхности по типу элемента: аудио — прячем и отвязываем (иначе остаётся
      *  последний кадр предыдущего видео), видео-адаптивные — INVISIBLE до первого кадра (w>0 покажет). */
+    /** Аудио-тип элемента: поверхность прячем и отвязываем (единый предикат для всех веток). */
+    private fun isAudioOnlyId(id: String): Boolean =
+        id.startsWith("bookfile:") || id.startsWith("local:") ||
+            id.startsWith("radio:") || id.startsWith("somafm:") || id.startsWith("soundcloud:")
+
     private fun applySurfaceForItem(st: Station) {
-        val audioOnly = st.id.startsWith("bookfile:") || st.id.startsWith("local:") ||
-            st.id.startsWith("radio:") || st.id.startsWith("somafm:") || st.id.startsWith("soundcloud:")
-        if (audioOnly) {
+        if (isAudioOnlyId(st.id)) {
             surfaceView.visibility = View.GONE
             if (!usingVlc) (activePlayer())?.clearVideoSurface()
         } else {
@@ -2011,8 +2049,15 @@ class EngineXVideoCarActivity : CarActivity() {
         }
         saveAkProgressCurrent()
         val token = ++playToken
+        val prevItemId = items.getOrNull(index)?.id
         index = pos.coerceIn(0, items.size - 1)
         val st = items[index]
+        // Смена элемента — безусловный сброс per-item флагов повторов (иначе
+        // iptvRetryDone/httpRetry жили до конца активности при httpRetryForId == null).
+        if (prevItemId != st.id) {
+            httpRetryForId = null
+            iptvRetryDone = false
+        }
         try {
             val spEdit = getSharedPreferences("enginex", MODE_PRIVATE)
             val ed = spEdit.edit()
@@ -2025,10 +2070,6 @@ class EngineXVideoCarActivity : CarActivity() {
             ed.apply()
         } catch (_: Exception) {}
         loadSbSegments(st.id)
-        if (httpRetryForId != null && httpRetryForId != st.id) {
-            httpRetryForId = null
-            iptvRetryDone = false
-        }
         if (st.id.startsWith("bookfile:")) {
             val identifier = st.id.removePrefix("bookfile:").substringBefore('/')
             BookMemory.record(
@@ -2041,6 +2082,9 @@ class EngineXVideoCarActivity : CarActivity() {
         stopVlc()
         player?.stop()
         player?.clearMediaItems()
+        // Общий плеер сессии: пауза на время резолва нового элемента (до 20 с),
+        // иначе старый трек звучит под новым экраном. Очередь не трогаем.
+        try { PlaybackService.playerRef?.pause() } catch (_: Exception) {}
         vlcFallbackUsed = false
         fallbackDone = false
         lastAspectW = 0
@@ -2051,13 +2095,16 @@ class EngineXVideoCarActivity : CarActivity() {
         updateFavButton()
         updateSubButton()
         applyArtworkBackdrop(null)
+        handler.removeCallbacks(clearStatusRunnable)
         statusView.text = ""
+        lastPosSaveMs = 0L
         mode = Mode.PLAYER
         listView.visibility = View.GONE
-        playerPanel.visibility = View.VISIBLE
+        // Свёрнутый мини-виджет не разворачиваем при авто-переходах (STATE_ENDED/повторы).
+        playerPanel.visibility = if (playerMinimized) View.GONE else View.VISIBLE
         // аудио-типы сразу без поверхности: иначе на ней остаётся кадр прошлого видео
         applySurfaceForItem(st)
-        miniWidget.visibility = View.GONE
+        miniWidget.visibility = if (playerMinimized) View.VISIBLE else View.GONE
         videoCover.visibility = View.VISIBLE
         floatBack.visibility = View.GONE
         showControls()
@@ -2210,13 +2257,19 @@ class EngineXVideoCarActivity : CarActivity() {
                 if (item.streamUrl.isNotEmpty()) i to item else null
             }
             val pos = playable.indexOfFirst { it.first == index }
-            if (playable.size > 1 && pos >= 0) {
+            // При merged-дорожках очередь не ставим: MediaItem не умеет merge,
+            // очередь молча уронила бы аудио — идём в одиночный путь с merge.
+            if (playable.size > 1 && pos >= 0 && audioUrl == null) {
                 Log.i(TAG, "queue ${playable.size} items, start $pos")
-                // текущий элемент — с байтами обложки (art уже загружен в playAt):
-                // иначе карточка медиа в AA пустая, если хост не дотянулся до artworkUri
+                // Текущий элемент — со СВЕЖИМ url (не streamUrl из кэша каталога:
+                // протухший подписанный URL иначе возвращал бы те же 403 на повторе)
+                // и байтами обложки (art уже загружен в playAt).
+                queueItemIndices = playable.map { it.first }
                 val mediaItems = playable.mapIndexed { qp, pair ->
-                    if (qp == pos) pair.second.toMediaItem(art) else pair.second.toMediaItem()
+                    if (qp == pos) pair.second.copy(streamUrl = url).toMediaItem(art)
+                    else pair.second.toMediaItem()
                 }
+                PlaybackService.directQueueGeneration++
                 shared.setMediaItems(mediaItems, pos, savedPosFor(st))
                 shared.prepare()
                 shared.play()
@@ -2226,6 +2279,7 @@ class EngineXVideoCarActivity : CarActivity() {
         surface?.let { p.setVideoSurface(it) }
         applyQualityToPlayer(p, savedQualityHeight())
         val mediaItem = MediaItem.Builder()
+            .setMediaId(st.id)
             .setUri(url)
             .setMediaMetadata(
                 MediaMetadata.Builder()
@@ -2253,7 +2307,10 @@ class EngineXVideoCarActivity : CarActivity() {
             )
             val merged = androidx.media3.exoplayer.source.MergingMediaSource(
                 factory.createMediaSource(mediaItem),
-                factory.createMediaSource(androidx.media3.common.MediaItem.fromUri(audioUrl)),
+                factory.createMediaSource(
+                    androidx.media3.common.MediaItem.Builder()
+                        .setMediaId(st.id).setUri(audioUrl).build()
+                ),
             )
             p.setMediaSource(merged)
         } else {
@@ -2274,11 +2331,13 @@ class EngineXVideoCarActivity : CarActivity() {
         if (audioUrl == null && shared != null && items.size > 1) {
             val sharedPlayer = shared
             val enrichToken = playToken
+            val myGen = ++enrichGeneration
             val startIdx = index
             Thread {
                 val from = maxOf(0, startIdx - 3)
                 val to = minOf(items.size - 1, startIdx + 12)
                 val built = mutableListOf<androidx.media3.common.MediaItem>()
+                val builtIndices = mutableListOf<Int>()
                 var posInQueue = -1
                 for (i in from..to) {
                     val item = items.getOrNull(i) ?: continue
@@ -2295,18 +2354,28 @@ class EngineXVideoCarActivity : CarActivity() {
                     }
                     if (!u.isNullOrEmpty()) {
                         if (i == startIdx) posInQueue = built.size
+                        builtIndices += i
                         val copy = item.copy(streamUrl = u)
                         built += if (i == startIdx) copy.toMediaItem(art) else copy.toMediaItem()
                     }
                 }
                 if (built.size > 1 && posInQueue >= 0) {
                     handler.post {
-                        if (enrichToken != playToken) return@post
+                        if (enrichToken != playToken || myGen != enrichGeneration) return@post
+                        if (mode != Mode.PLAYER || usingVlc) return@post
+                        if (sharedPlayer !== PlaybackService.playerRef) return@post
                         if (items.getOrNull(index)?.id != st.id) return@post
+                        val wasPlaying = sharedPlayer.isPlaying || sharedPlayer.playWhenReady
                         val posNow = sharedPlayer.currentPosition
+                        val durNow = sharedPlayer.duration
+                        // Трек почти кончился — подмена очереди поставит его в конец и скипнет.
+                        if (durNow > 0 && durNow - posNow < 2_000L) return@post
+                        queueItemIndices = builtIndices.toList()
+                        PlaybackService.directQueueGeneration++
                         sharedPlayer.setMediaItems(built, posInQueue, posNow)
                         sharedPlayer.prepare()
-                        sharedPlayer.play()
+                        // Не воскрешаем воспроизведение, если пользователь поставил паузу.
+                        if (wasPlaying) sharedPlayer.play()
                         Log.i(TAG, "queue enriched: ${built.size} items around ${st.id}")
                     }
                 }
@@ -2375,6 +2444,7 @@ class EngineXVideoCarActivity : CarActivity() {
     /** Локальные файлы играем в VLC: ExoPlayer не тянет XviD/DivX, WMV и старые контейнеры.
      *  Рецепт из рабочей сборки: софтовый avcodec-декодер + setVideoView(SurfaceView). */
     private fun playVlc(url: String) {
+        enrichGeneration++
         try {
             (activePlayer())?.pause()
             player?.clearVideoSurface()
@@ -2410,6 +2480,11 @@ class EngineXVideoCarActivity : CarActivity() {
                         if (!vlcGotVout) {
                             // «закончилось» без единого кадра = битый файл, а не норм. конец
                             handler.post { statusView.text = "Ошибка источника: VLC не выдал кадр" }
+                        } else {
+                            // Нормальный конец через VLC — тот же автопереход, что у Exo.
+                            handler.post {
+                                if (usingVlc && mode == Mode.PLAYER) step(1, fromEnded = true)
+                            }
                         }
                     }
                     else -> Unit
@@ -2672,9 +2747,27 @@ class EngineXVideoCarActivity : CarActivity() {
         }
     }
 
+    /** Синхронизация UI плеера с элементом items[i] (переходы очереди, restore). */
+    private fun syncPlayerUi(i: Int) {
+        val item = items.getOrNull(i) ?: return
+        if (mode == Mode.PLAYER) {
+            titleView.text = item.title
+            subtitleView.text = item.subtitle
+            updateFavButton()
+            updateSubButton()
+            videoCover.visibility = View.VISIBLE
+            artView.visibility = View.VISIBLE
+            artView.load(Catalog.posterUrl(item) ?: android.R.drawable.ic_media_play)
+            applySurfaceForItem(item)
+            applyArtworkBackdrop(null)
+            if (::resolutionButton.isInitialized) resolutionButton.text = qualityBaseLabel
+        }
+    }
+
     /** Свернуть плеер в мини-виджет: воспроизведение не прерывается. */
     private fun minimizePlayer() {
         if (playerPanel.visibility != View.VISIBLE) return
+        playerMinimized = true
         playerPanel.visibility = View.GONE
         floatBack.visibility = View.GONE
         miniWidget.visibility = View.VISIBLE
@@ -2682,11 +2775,13 @@ class EngineXVideoCarActivity : CarActivity() {
 
     /** Вернуть плеер из мини-виджета. */
     private fun restorePlayer() {
+        playerMinimized = false
         miniWidget.visibility = View.GONE
         mode = Mode.PLAYER
         listView.visibility = View.GONE
         browserPanel.visibility = View.GONE
         playerPanel.visibility = View.VISIBLE
+        syncPlayerUi(index)
         showControls()
     }
 
@@ -2788,14 +2883,24 @@ class EngineXVideoCarActivity : CarActivity() {
         Log.i(TAG, "max video height: $h (net=${qualityPrefKey()})")
     }
 
-    private fun step(delta: Int) {
+    private fun step(delta: Int, fromEnded: Boolean = false) {
         if (items.isEmpty()) return
-        if (repeatMode == 1) {
+        // Ручные next/prev — явное действие пользователя: разворачиваем плеер
+        // и идём дальше даже в repeat-one (иначе кнопки «вперёд» мёртвые).
+        if (!fromEnded) playerMinimized = false
+        if (fromEnded && repeatMode == 1) {
             playAt(index)
             return
         }
-        val next = if (shuffle) {
-            items.indices.random()
+        val next = if (shuffle && delta > 0) {
+            // Случайно, но не текущий элемент (иначе «next» выглядит как повтор).
+            if (items.size > 1) {
+                var r = items.indices.random()
+                while (r == index) r = items.indices.random()
+                r
+            } else {
+                index
+            }
         } else {
             index + delta
         }
@@ -2943,6 +3048,12 @@ class EngineXVideoCarActivity : CarActivity() {
             2 -> "R*"
             else -> "R"
         }
+        // Единый источник правды — локальные флаги: shuffle пушим в плеер,
+        // repeat плеера держим OFF (иначе STATE_ENDED/step() и плеер расходятся).
+        try {
+            activePlayer()?.shuffleModeEnabled = shuffle
+            activePlayer()?.repeatMode = androidx.media3.common.Player.REPEAT_MODE_OFF
+        } catch (_: Exception) {}
     }
 
     /** Фон плеера в стиле Apple Music: градиент от доминирующего цвета обложки. */
@@ -2999,6 +3110,7 @@ class EngineXVideoCarActivity : CarActivity() {
     private fun goBack() {
         when (mode) {
             Mode.PLAYER -> {
+                enrichGeneration++
                 saveAkProgressCurrent()
                 saveVideoState("video_list")
                 (activePlayer())?.pause()
@@ -3025,6 +3137,8 @@ class EngineXVideoCarActivity : CarActivity() {
                     playerPanel.visibility = View.VISIBLE
                     miniWidget.visibility = View.GONE
                     floatBack.visibility = View.GONE
+                    playerMinimized = false
+                    syncPlayerUi(index)
                 }
                 Mode.FOLDERS -> {
                     mode = Mode.FOLDERS

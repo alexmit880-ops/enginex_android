@@ -87,12 +87,15 @@ class EngineXVideoCarActivity : CarActivity() {
         val load: () -> List<Station>,
     )
 
-    private enum class Mode { GROUPS, FOLDERS, COLLECTIONS, BOOKGENRES, LIST, PLAYER, BROWSER }
+    private enum class Mode { GROUPS, FOLDERS, COLLECTIONS, BOOKGENRES, LIST, PLAYER, BROWSER, SECT_EDIT, SECT_ACT }
 
     private val handler = Handler(Looper.getMainLooper())
     private var player: ExoPlayer? = null
     private var surface: Surface? = null
     private var groups: List<Group> = emptyList()
+    /** Полный исходный список разделов (до применения порядка/скрытия из настроек). */
+    private var baseGroups: List<Group> = emptyList()
+    private var editSectionTitle: String = ""
     private var groupIndex = 0
     private var groupTitle = ""
     private var items: List<Station> = emptyList()
@@ -227,6 +230,9 @@ class EngineXVideoCarActivity : CarActivity() {
     private var vlcFallbackUsed = false
     private var sharedListenerAttached = false
     private var lastAspectW = 0
+    /** Размер последнего видеокадра (для переприменения Fit/Fill без нового onVideoSizeChanged). */
+    private var lastVideoW = 0
+    private var lastVideoH = 0
     private var lastAspectH = 0
     private val posterCache = java.util.Collections.synchronizedMap(java.util.HashMap<String, ByteArray>())
 
@@ -239,6 +245,7 @@ class EngineXVideoCarActivity : CarActivity() {
     private lateinit var shuffleButton: TextView
     private lateinit var repeatButton: TextView
     private lateinit var resolutionButton: TextView
+    private lateinit var resizeButton: TextView
     private lateinit var topBar: LinearLayout
     private lateinit var centerControls: LinearLayout
     private lateinit var bottomBar: LinearLayout
@@ -344,6 +351,8 @@ class EngineXVideoCarActivity : CarActivity() {
                 surface?.let { (activePlayer())?.setVideoSurface(it) }
                 playerPanel.rootView?.invalidate()
                 playerPanel.postInvalidateOnAnimation()
+                lastVideoW = videoSize.width
+                lastVideoH = videoSize.height
                 applyAspect(videoSize.width, videoSize.height)
                 // Фактическое разрешение кадра рядом с дефолтом качества (как пикеры конкурентов).
                 if (::resolutionButton.isInitialized) {
@@ -623,7 +632,9 @@ class EngineXVideoCarActivity : CarActivity() {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = dp(6); bottomMargin = dp(4) }
         }
-        centerControls.addView(overlayButton("⏮", 64, 56, 20f) { step(-1) })
+        val prevBtn = overlayButton("⏮", 64, 56, 20f) { step(-1) }
+        attachHoldSeek(prevBtn, -10_000L)
+        centerControls.addView(prevBtn)
         playButton = overlayButton("▶", 80, 80, 30f) { toggle() }
         playButton.apply {
             background = android.graphics.drawable.GradientDrawable().apply {
@@ -634,7 +645,9 @@ class EngineXVideoCarActivity : CarActivity() {
             typeface = android.graphics.Typeface.DEFAULT_BOLD
         }
         centerControls.addView(playButton)
-        centerControls.addView(overlayButton("⏭", 64, 56, 20f) { step(1) })
+        val nextBtn = overlayButton("⏭", 64, 56, 20f) { step(1) }
+        attachHoldSeek(nextBtn, 10_000L)
+        centerControls.addView(nextBtn)
 
         // нижний блок (Apple Music): заголовок, подзаголовок, ползунок со временем,
         // главные кнопки, тихая строка второстепенных режимов
@@ -739,6 +752,12 @@ class EngineXVideoCarActivity : CarActivity() {
         secondaryRow.addView(repeatButton)
         resolutionButton = overlayButton("AUTO", 58, 40, 12f) { cycleResolution() }
         secondaryRow.addView(resolutionButton)
+        // Fit/Fill: вписать видео целиком или заполнить экран с обрезкой краёв.
+        resizeButton = overlayButton(
+            if (getSharedPreferences("enginex", MODE_PRIVATE).getBoolean("aa_resize_fill", false)) "Fill" else "Fit",
+            52, 40, 12f,
+        ) { cycleResize() }
+        secondaryRow.addView(resizeButton)
         secondaryRow.addView(overlayButton("⇄", 44, 40, 13f) { switchEngine() })
         eqButton = overlayButton("EQ", 64, 40, 12f) {
             if (!Pro.isPro(this)) {
@@ -1266,7 +1285,8 @@ class EngineXVideoCarActivity : CarActivity() {
                 list.add(Group("Аудиокниги", books = true) { emptyList() })
                 // Internet Archive теперь папкой внутри «Аудиокниги» (audiokniga_root)
                 list.add(Group("Браузер", web = "home") { emptyList() })
-                groups = list
+                baseGroups = list
+                groups = applySectionPrefs(list)
                 Log.i(TAG, "groups: ${groups.map { it.title }}")
                 showGroups()
                 val sp = getSharedPreferences("enginex", MODE_PRIVATE)
@@ -1291,6 +1311,85 @@ class EngineXVideoCarActivity : CarActivity() {
         }.start()
     }
 
+    /**
+     * Настройки разделов AA (как выбор папок у Prism): порядок и скрытие.
+     * Порядок — строка через запятую в prefs, скрытые — строковый набор.
+     * Неизвестные разделы сохраняют исходное относительное положение в конце.
+     */
+    private fun sectionOrder(): MutableList<String> {
+        val saved = getSharedPreferences("enginex", MODE_PRIVATE)
+            .getString("aa_group_order", "") ?: ""
+        val out = saved.split(",").map { it.trim() }.filter { it.isNotEmpty() }.toMutableList()
+        for (g in baseGroups) if (g.title !in out) out.add(g.title)
+        return out
+    }
+
+    private fun hiddenSections(): MutableSet<String> =
+        (getSharedPreferences("enginex", MODE_PRIVATE)
+            .getStringSet("aa_group_hidden", emptySet()) ?: emptySet()).toMutableSet()
+
+    private fun applySectionPrefs(all: List<Group>): List<Group> {
+        if (all.isEmpty()) return all
+        val order = sectionOrder()
+        val hidden = hiddenSections()
+        if (order.isEmpty()) return all
+        return all.filter { it.title !in hidden }
+            .sortedBy { order.indexOf(it.title).takeIf { i -> i >= 0 } ?: Int.MAX_VALUE }
+    }
+
+    private fun saveSectionPrefs(order: List<String>, hidden: Set<String>) {
+        getSharedPreferences("enginex", MODE_PRIVATE).edit()
+            .putString("aa_group_order", order.joinToString(","))
+            .putStringSet("aa_group_hidden", hidden)
+            .apply()
+        groups = applySectionPrefs(baseGroups)
+    }
+
+    private fun showSectionsEditor() {
+        mode = Mode.SECT_EDIT
+        listParent = Mode.SECT_EDIT
+        val order = sectionOrder()
+        val hidden = hiddenSections()
+        val rows = order.map { t ->
+            val pos = order.indexOf(t) + 1
+            if (t in hidden) "$pos. $t · скрыт" else "$pos. $t"
+        }
+        showList("Разделы AA", rows)
+    }
+
+    private fun showSectionActions(title: String) {
+        editSectionTitle = title
+        mode = Mode.SECT_ACT
+        listParent = Mode.SECT_ACT
+        val hiddenNow = title in hiddenSections()
+        showList(
+            title,
+            listOf("⬆ Выше", "⬇ Ниже", if (hiddenNow) "Показать" else "Скрыть", "Готово"),
+        )
+    }
+
+    private fun applySectionAction(pos: Int) {
+        val title = editSectionTitle
+        val order = sectionOrder()
+        val hidden = hiddenSections()
+        val idx = order.indexOf(title)
+        when (pos) {
+            0 -> if (idx > 0) {
+                val tmp = order[idx - 1]; order[idx - 1] = order[idx]; order[idx] = tmp
+            }
+            1 -> if (idx in 0 until order.size - 1) {
+                val tmp = order[idx + 1]; order[idx + 1] = order[idx]; order[idx] = tmp
+            }
+            2 -> if (title in hidden) hidden.remove(title) else hidden.add(title)
+            else -> {
+                showSectionsEditor()
+                return
+            }
+        }
+        saveSectionPrefs(order, hidden)
+        showSectionsEditor()
+    }
+
     private fun showGroups() {
         mode = Mode.GROUPS
         listParent = Mode.GROUPS
@@ -1298,7 +1397,7 @@ class EngineXVideoCarActivity : CarActivity() {
         miniWidget.visibility = View.GONE
         (activePlayer())?.pause()
         (activePlayer())?.clearVideoSurface()
-        showList("Видео", groups.map { it.title })
+        showList("Видео", groups.map { it.title } + "⚙ Разделы: порядок и видимость")
     }
 
     private fun showFolders(name: String, stations: List<Station>) {
@@ -1417,7 +1516,7 @@ class EngineXVideoCarActivity : CarActivity() {
                     art.load(url)
                 }
                 row.findViewWithTag<TextView>("title").text = st.title
-                row.findViewWithTag<TextView>("sub").text = st.subtitle
+                row.findViewWithTag<TextView>("sub").text = st.subtitle + Catalog.epgSuffix(st)
                 row.setOnLongClickListener {
                     showRowMenu(st)
                     true
@@ -1445,6 +1544,10 @@ class EngineXVideoCarActivity : CarActivity() {
     private fun onListClick(pos: Int) {
         when (mode) {
             Mode.GROUPS -> {
+                if (pos == groups.size) {
+                    showSectionsEditor()
+                    return
+                }
                 val group = groups.getOrNull(pos) ?: return
                 groupIndex = pos
                 groupTitle = group.title
@@ -1509,6 +1612,8 @@ class EngineXVideoCarActivity : CarActivity() {
                     return
                 }
                 if (c.kind == "tab_iptv") {
+                    Catalog.restoreEpgCache()
+                    Catalog.ensureEpgLoaded()
                     showFolders("IPTV", Catalog.iptvChannels.toList())
                     return
                 }
@@ -1647,6 +1752,12 @@ class EngineXVideoCarActivity : CarActivity() {
                     playAt(pos)
                 }
             }
+            Mode.SECT_EDIT -> {
+                val order = sectionOrder()
+                val t = order.getOrNull(pos) ?: return
+                showSectionActions(t)
+            }
+            Mode.SECT_ACT -> applySectionAction(pos)
             Mode.PLAYER, Mode.BROWSER -> Unit
         }
     }
@@ -2113,7 +2224,7 @@ class EngineXVideoCarActivity : CarActivity() {
         lastAspectW = 0
         lastAspectH = 0
         titleView.text = st.title
-        subtitleView.text = st.subtitle
+        subtitleView.text = st.subtitle + Catalog.epgSuffix(st)
         updateEqButton()
         updateFavButton()
         updateSubButton()
@@ -2271,6 +2382,7 @@ class EngineXVideoCarActivity : CarActivity() {
                 .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, false)
                 .build()
             applyQualityToPlayer(shared, savedQualityHeight())
+            applyResizeMode()
             if (!sharedListenerAttached) {
                 shared.addListener(videoListener)
                 sharedListenerAttached = true
@@ -2302,6 +2414,7 @@ class EngineXVideoCarActivity : CarActivity() {
         }
         surface?.let { p.setVideoSurface(it) }
         applyQualityToPlayer(p, savedQualityHeight())
+        applyResizeMode()
         val mediaItem = MediaItem.Builder()
             .setMediaId(st.id)
             .setUri(url)
@@ -2685,6 +2798,9 @@ class EngineXVideoCarActivity : CarActivity() {
             h = ch
             w = (ch.toFloat() * videoWidth / videoHeight).toInt()
         }
+        // Fill: поверхность на всю панель (рендер растянется/обрежется под экран).
+        val fill = getSharedPreferences("enginex", MODE_PRIVATE).getBoolean("aa_resize_fill", false)
+        if (fill) { w = cw; h = ch }
         // повторный ресайз той же Surface пересоздаёт её и может заморозить кадр
         if (w == lastAspectW && h == lastAspectH) return
         lastAspectW = w
@@ -2784,7 +2900,7 @@ class EngineXVideoCarActivity : CarActivity() {
         val item = items.getOrNull(i) ?: return
         if (mode == Mode.PLAYER) {
             titleView.text = item.title
-            subtitleView.text = item.subtitle
+            subtitleView.text = item.subtitle + Catalog.epgSuffix(item)
             updateFavButton()
             updateSubButton()
             videoCover.visibility = View.VISIBLE
@@ -2899,6 +3015,24 @@ class EngineXVideoCarActivity : CarActivity() {
                 if (h == 0) Int.MAX_VALUE else h,
             )
             .build()
+    }
+
+    /** Fit (целиком, с полями) ↔ Fill (на весь экран, края обрезаны). Выбор запоминается. */
+    private fun cycleResize() {
+        val sp = getSharedPreferences("enginex", MODE_PRIVATE)
+        val fill = !sp.getBoolean("aa_resize_fill", false)
+        sp.edit().putBoolean("aa_resize_fill", fill).apply()
+        resizeButton.text = if (fill) "Fill" else "Fit"
+        applyResizeMode()
+    }
+
+    private fun applyResizeMode() {
+        val fill = getSharedPreferences("enginex", MODE_PRIVATE).getBoolean("aa_resize_fill", false)
+        if (::resizeButton.isInitialized) resizeButton.text = if (fill) "Fill" else "Fit"
+        // Fill/Fit у нас — через размер поверхности (applyAspect): Fill = на всю панель.
+        lastAspectW = 0
+        lastAspectH = 0
+        if (lastVideoW > 0 && lastVideoH > 0) applyAspect(lastVideoW, lastVideoH)
     }
 
     private fun cycleResolution() {
@@ -3123,6 +3257,42 @@ class EngineXVideoCarActivity : CarActivity() {
         showStationList(groupTitle, items)
     }
 
+    /** Удержание next/prev в машине = перемотка (как в Prism): долгое нажатие
+     *  циклически двигает позицию, обычный тап остаётся шагом по очереди. */
+    private var holdSeekRunnable: Runnable? = null
+    private var holdSeekDeltaMs: Long = 0L
+    private var holdSeekStarted: Boolean = false
+
+    private fun attachHoldSeek(view: android.view.View, deltaMs: Long) {
+        view.setOnTouchListener { _, ev ->
+            when (ev.action) {
+                android.view.MotionEvent.ACTION_DOWN -> {
+                    holdSeekDeltaMs = deltaMs
+                    holdSeekStarted = false
+                    val r = object : Runnable {
+                        override fun run() {
+                            holdSeekStarted = true
+                            seekToMs((positionMs() + holdSeekDeltaMs).coerceAtLeast(0L))
+                            handler.postDelayed(this, 500)
+                        }
+                    }
+                    holdSeekRunnable = r
+                    handler.postDelayed(r, 450)
+                    false
+                }
+                android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
+                    holdSeekRunnable?.let { handler.removeCallbacks(it) }
+                    holdSeekRunnable = null
+                    val consumed = holdSeekStarted
+                    holdSeekStarted = false
+                    // Перемотка реально началась — обычный клик (шаг очереди) не выполняем.
+                    consumed && ev.action == android.view.MotionEvent.ACTION_UP
+                }
+                else -> false
+            }
+        }
+    }
+
     private fun cycleSleep() {
         sleepIdx = (sleepIdx + 1) % sleepMinutes.size
         handler.removeCallbacks(sleepAction)
@@ -3287,6 +3457,11 @@ class EngineXVideoCarActivity : CarActivity() {
                     showList("Аудиокниги", bookGenres)
                 }
                 else -> showGroups()
+            }
+            Mode.SECT_ACT -> showSectionsEditor()
+            Mode.SECT_EDIT -> {
+                groups = applySectionPrefs(baseGroups)
+                showGroups()
             }
             Mode.FOLDERS, Mode.BOOKGENRES -> showGroups()
             Mode.COLLECTIONS -> if (prevCollections.isNotEmpty()) {

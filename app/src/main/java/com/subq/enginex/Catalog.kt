@@ -22,6 +22,7 @@ data class Station(
     val artworkUrl: String?,
     val folder: String = "",
     val group: String = "",
+    val epgId: String = "",
 ) {
     override fun toString(): String =
         if (subtitle.isEmpty()) title else "$title · $subtitle"
@@ -654,6 +655,7 @@ object Catalog {
             subtitle = obj.optString("group"),
             streamUrl = url,
             artworkUrl = obj.optString("logo").ifEmpty { null },
+            epgId = obj.optString("epg"),
         )
     }
 
@@ -669,6 +671,7 @@ object Catalog {
                             .put("group", c.subtitle)
                             .put("url", c.streamUrl)
                             .put("logo", c.artworkUrl ?: "")
+                            .put("epg", c.epgId)
                     )
                 }
                 arr.put(JSONObject().put("name", name).put("channels", chArr))
@@ -744,6 +747,7 @@ object Catalog {
                         .put("group", c.subtitle)
                         .put("url", c.streamUrl)
                         .put("logo", c.artworkUrl ?: "")
+                        .put("epg", c.epgId)
                 )
             }
             iptvFile().writeText(arr.toString())
@@ -752,19 +756,36 @@ object Catalog {
         }
     }
 
+    @Volatile var iptvEpgUrl: String = ""
+
     fun parseM3u(text: String): List<Station> {
         val out = mutableListOf<Station>()
         var pendingName: String? = null
         var pendingGroup = ""
         var pendingLogo: String? = null
+        var pendingEpgId = ""
         val attrRe = Regex("""([\w-]+)="([^"]*)"""")
         for (raw in text.lineSequence()) {
             val line = raw.trim()
             when {
+                line.startsWith("#EXTM3U") -> {
+                    val attrs = attrRe.findAll(line).associate { it.groupValues[1] to it.groupValues[2] }
+                    val epg = attrs["x-tvg-url"]?.takeIf { it.isNotBlank() }
+                        ?: attrs["url-tvg"]?.takeIf { it.isNotBlank() }
+                    if (epg != null && epg != iptvEpgUrl) {
+                        iptvEpgUrl = epg
+                        try {
+                            prefs.edit().putString("iptv_epg_url", epg).apply()
+                        } catch (_: Exception) {}
+                        epgLoadedForUrl = ""
+                        ensureEpgLoaded()
+                    }
+                }
                 line.startsWith("#EXTINF") -> {
                     val attrs = attrRe.findAll(line).associate { it.groupValues[1] to it.groupValues[2] }
                     pendingGroup = attrs["group-title"].orEmpty()
                     pendingLogo = attrs["tvg-logo"]?.takeIf { it.isNotBlank() }
+                    pendingEpgId = attrs["tvg-id"].orEmpty()
                     pendingName = line.substringAfterLast(',', "").trim()
                         .ifEmpty { attrs["tvg-name"].orEmpty() }
                 }
@@ -777,15 +798,173 @@ object Catalog {
                             subtitle = pendingGroup,
                             streamUrl = line,
                             artworkUrl = pendingLogo,
+                            epgId = pendingEpgId,
                         )
                     )
                     pendingName = null
                     pendingGroup = ""
                     pendingLogo = null
+                    pendingEpgId = ""
                 }
             }
         }
         return sanitizeIptv(out)
+    }
+
+    // ---------------- EPG (lean): сейчас/далее по tvg-id ----------------
+
+    @Volatile private var epgLoadedForUrl: String = ""
+    @Volatile private var epgLoading = false
+    /** channel tvg-id -> (сейчас, далее) */
+    @Volatile var epgNowNext: Map<String, Pair<String, String>> = emptyMap()
+
+    /** Суффикс «сейчас/далее» для строки канала; пусто, если EPG нет. */
+    fun epgSuffix(st: Station): String {
+        if (st.epgId.isBlank()) return ""
+        val (now, next) = epgNowNext[st.epgId] ?: return ""
+        val parts = mutableListOf<String>()
+        if (now.isNotBlank()) parts.add("▶ $now")
+        if (next.isNotBlank()) parts.add("далее: $next")
+        return if (parts.isEmpty()) "" else " · " + parts.joinToString(" · ")
+    }
+
+    private fun epgTimeToMs(s: String): Long {
+        val clean = s.trim()
+        return try {
+            val fmt = java.text.SimpleDateFormat("yyyyMMddHHmmss Z", java.util.Locale.US)
+            fmt.parse(clean)?.time ?: 0L
+        } catch (e: Exception) {
+            try {
+                val fmt = java.text.SimpleDateFormat("yyyyMMddHHmmss", java.util.Locale.US)
+                fmt.parse(clean)?.time ?: 0L
+            } catch (_: Exception) {
+                0L
+            }
+        }
+    }
+
+    /** Скачать и распарсить EPG активного плейлиста (xml/gz), если ещё не загружен для этого URL. */
+    fun ensureEpgLoaded() {
+        val url = iptvEpgUrl.ifBlank {
+            try {
+                prefs.getString("iptv_epg_url", "") ?: ""
+            } catch (_: Exception) {
+                ""
+            }
+        }
+        if (url.isBlank() || url == epgLoadedForUrl || epgLoading) return
+        epgLoading = true
+        Thread {
+            try {
+                val conn = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+                conn.connectTimeout = 20_000
+                conn.readTimeout = 30_000
+                conn.setRequestProperty("User-Agent", "EngineXAndroid/0.1")
+                conn.setRequestProperty("Accept-Encoding", "gzip")
+                val rawIn = conn.inputStream
+                val probe = java.io.PushbackInputStream(rawIn, 2)
+                val b0 = probe.read(); val b1 = probe.read()
+                if (b0 >= 0 && b1 >= 0) probe.unread(byteArrayOf(b0.toByte(), b1.toByte()))
+                val gz = b0 == 0x1f && b1 == 0x8b
+                val input: java.io.InputStream =
+                    if (gz || conn.contentEncoding.equals("gzip", ignoreCase = true)) {
+                        java.util.zip.GZIPInputStream(probe)
+                    } else {
+                        probe
+                    }
+                val now = System.currentTimeMillis()
+                val found = mutableMapOf<String, Pair<String, String>>()
+                val parser = android.util.Xml.newPullParser()
+                parser.setFeature(
+                    org.xmlpull.v1.XmlPullParser.FEATURE_PROCESS_NAMESPACES, false
+                )
+                parser.setInput(input, "UTF-8")
+                var ev = parser.eventType
+                var chId = ""
+                var pStart = 0L; var pStop = 0L; var pTitle = ""
+                var inTitle = false
+                val sb = StringBuilder()
+                while (ev != org.xmlpull.v1.XmlPullParser.END_DOCUMENT) {
+                    when (ev) {
+                        org.xmlpull.v1.XmlPullParser.START_TAG -> when (parser.name) {
+                            "programme" -> {
+                                chId = parser.getAttributeValue(null, "channel") ?: ""
+                                pStart = epgTimeToMs(parser.getAttributeValue(null, "start") ?: "")
+                                pStop = epgTimeToMs(parser.getAttributeValue(null, "stop") ?: "")
+                                pTitle = ""
+                            }
+                            "title" -> { inTitle = true; sb.setLength(0) }
+                        }
+                        org.xmlpull.v1.XmlPullParser.TEXT -> if (inTitle) sb.append(parser.text)
+                        org.xmlpull.v1.XmlPullParser.END_TAG -> when (parser.name) {
+                            "title" -> { pTitle = sb.toString().trim(); inTitle = false }
+                            "programme" -> {
+                                if (chId.isNotEmpty() && pTitle.isNotEmpty() && pStart > 0) {
+                                    val cur = found[chId]
+                                    when {
+                                        now in pStart until pStop -> {
+                                            val next = cur?.second.orEmpty()
+                                            found[chId] = pTitle to next
+                                        }
+                                        pStart > now -> {
+                                            val curNow = cur?.first.orEmpty()
+                                            val curNext = cur?.second.orEmpty()
+                                            val best = when {
+                                                curNext.isEmpty() -> pStart
+                                                else -> pStart // порядок в файле обычно хронологический
+                                            }
+                                            if (curNext.isEmpty() || best < pStart) {
+                                                found[chId] = curNow to pTitle
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    ev = parser.next()
+                }
+                try { input.close() } catch (_: Exception) {}
+                conn.disconnect()
+                if (found.isNotEmpty()) {
+                    epgNowNext = found
+                    epgLoadedForUrl = url
+                    try {
+                        val arr = org.json.JSONArray()
+                        for ((id, pr) in found) {
+                            arr.put(JSONObject().put("id", id).put("now", pr.first).put("next", pr.second))
+                        }
+                        prefs.edit()
+                            .putString("epg_cache", arr.toString())
+                            .putLong("epg_cache_at", System.currentTimeMillis())
+                            .apply()
+                    } catch (_: Exception) {}
+                    android.util.Log.i("EngineXEpg", "epg loaded: ${found.size} channels")
+                }
+            } catch (e: Exception) {
+                android.util.Log.e("EngineXEpg", "epg load failed: ${e.message}")
+            } finally {
+                epgLoading = false
+            }
+        }.start()
+    }
+
+    /** Восстановить EPG-кэш из prefs (без сети) при старте. */
+    fun restoreEpgCache() {
+        if (epgNowNext.isNotEmpty()) return
+        try {
+            val raw = prefs.getString("epg_cache", "") ?: ""
+            if (raw.isEmpty()) return
+            val arr = JSONArray(raw)
+            val m = mutableMapOf<String, Pair<String, String>>()
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val id = o.optString("id")
+                if (id.isNotEmpty()) m[id] = o.optString("now") to o.optString("next")
+            }
+            if (m.isNotEmpty()) epgNowNext = m
+            iptvEpgUrl = prefs.getString("iptv_epg_url", "") ?: ""
+        } catch (_: Exception) {}
     }
 
     /** Дубли в списках: одинаковое имя + тот же поток. Одноимённые файлы из разных папок остаются. */

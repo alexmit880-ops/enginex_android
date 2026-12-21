@@ -43,6 +43,8 @@ class NowPlayingActivity : Activity() {
     private lateinit var btnRepeat: Button
     private lateinit var btnFav: Button
     private lateinit var btnQueue: Button
+    private lateinit var btnSleep: Button
+    private lateinit var btnEq: Button
     private lateinit var queueSection: View
     private lateinit var rowTimes: View
     private lateinit var btnClose: Button
@@ -145,6 +147,12 @@ class NowPlayingActivity : Activity() {
                     seekBar.visibility = View.GONE
                     rowTimes.visibility = View.GONE
                 }
+            }
+            if (::btnSleep.isInitialized) btnSleep.text = SleepTimer.buttonLabel(this@NowPlayingActivity)
+            if (::btnEq.isInitialized) {
+                val p = AudioFx.preset
+                val label = if (p == AudioFx.Preset.OFF) "EQ" else p.label
+                if (btnEq.text.toString() != label) btnEq.text = label
             }
             handler.postDelayed(this, 500)
         }
@@ -262,7 +270,7 @@ class NowPlayingActivity : Activity() {
             controller?.stop()
             finish()
         }
-        val btnEq = findViewById<Button>(R.id.btn_np_eq)
+        btnEq = findViewById(R.id.btn_np_eq)
         AudioFx.load(this)
         btnEq.text = if (AudioFx.preset == AudioFx.Preset.OFF) "EQ" else AudioFx.preset.label
         btnEq.setOnClickListener {
@@ -276,6 +284,13 @@ class NowPlayingActivity : Activity() {
             android.widget.Toast.makeText(
                 this, "Эквалайзер: ${p.label}", android.widget.Toast.LENGTH_SHORT,
             ).show()
+        }
+        btnSleep = findViewById(R.id.btn_np_sleep)
+        btnSleep.text = SleepTimer.buttonLabel(this)
+        btnSleep.setOnClickListener {
+            SleepTimer.cycle(this)
+            btnSleep.text = SleepTimer.buttonLabel(this)
+            Toast.makeText(this, SleepTimer.status(this), Toast.LENGTH_SHORT).show()
         }
 
         btnClose.setOnClickListener { finish() }
@@ -521,7 +536,7 @@ class NowPlayingActivity : Activity() {
             .setRenderersFactory(
                 androidx.media3.exoplayer.DefaultRenderersFactory(this).setMediaCodecSelector(selector)
             )
-            .setLoadControl(iptvLoadControl())
+            .setLoadControl(iptvLoadControl(this))
             .setSeekForwardIncrementMs(30_000)
             .setSeekBackIncrementMs(10_000)
             .setAudioAttributes(
@@ -1334,7 +1349,7 @@ class NowPlayingActivity : Activity() {
         lastArtUri = art
         if (art != null) {
             ivArt.background = placeholderFor(titleStr)
-            ivArt.load(art) {
+            ivArt.load(Catalog.artUrl(art.toString())) {
                 crossfade(true)
                 error(placeholderFor(titleStr))
             }

@@ -28,6 +28,32 @@ data class Station(
         if (subtitle.isEmpty()) title else "$title · $subtitle"
 }
 
+/** Уменьшенная обложка для мобильных данных (Wi-Fi не трогаем). Чистая функция для тестов. */
+fun smallArtworkUrl(url: String, mobileData: Boolean): String {
+    if (!mobileData || url.isBlank()) return url
+    var out = url
+    if (out.contains("ytimg.com", ignoreCase = true)) {
+        out = out.replace(
+            Regex("/(maxresdefault|sddefault|hqdefault)(_live|_webp)?\\.(jpg|jpeg|png|webp)", RegexOption.IGNORE_CASE),
+        ) { m -> "/mqdefault${m.groupValues[2]}.${m.groupValues[3]}" }
+    }
+    if (out.contains("mzstatic.com", ignoreCase = true)) {
+        out = out.replace(
+            Regex("/(\\d{2,4})x(\\d{2,4})bb\\.(png|jpg|jpeg)", RegexOption.IGNORE_CASE),
+        ) { m ->
+            val w = m.groupValues[1].toIntOrNull() ?: 0
+            val h = m.groupValues[2].toIntOrNull() ?: 0
+            if (maxOf(w, h) > 300) "/300x300bb.${m.groupValues[3]}" else m.value
+        }
+    }
+    if (out.contains("soundcloud", ignoreCase = true) ||
+        out.contains("sndcdn.com", ignoreCase = true)
+    ) {
+        out = out.replace("-t500x500.", "-t300x300.")
+    }
+    return out
+}
+
 fun Station.toMediaItem(artworkData: ByteArray? = null): MediaItem {
     val meta = MediaMetadata.Builder()
         .setTitle(title)
@@ -35,7 +61,7 @@ fun Station.toMediaItem(artworkData: ByteArray? = null): MediaItem {
         .setDisplayTitle(title)
         .setIsPlayable(true)
         .setIsBrowsable(false)
-    artworkUrl?.takeIf { it.isNotBlank() }?.let { meta.setArtworkUri(Uri.parse(it)) }
+    artworkUrl?.takeIf { it.isNotBlank() }?.let { meta.setArtworkUri(Uri.parse(Catalog.artUrl(it) ?: it)) }
     // байты обложки: виджет AA не зависит от того, дотянется ли хост до artworkUri
     artworkData?.let { meta.setArtworkData(it, MediaMetadata.PICTURE_TYPE_FRONT_COVER) }
     return MediaItem.Builder()
@@ -53,7 +79,7 @@ fun Station.toMetadataItem(): MediaItem {
         .setDisplayTitle(title)
         .setIsPlayable(true)
         .setIsBrowsable(false)
-    artworkUrl?.takeIf { it.isNotBlank() }?.let { meta.setArtworkUri(Uri.parse(it)) }
+    artworkUrl?.takeIf { it.isNotBlank() }?.let { meta.setArtworkUri(Uri.parse(Catalog.artUrl(it) ?: it)) }
     return MediaItem.Builder()
         .setMediaId(id)
         .setMediaMetadata(meta.build())
@@ -79,6 +105,10 @@ object Catalog {
     const val CAT_LOCAL_VIDEOS = "cat:local_videos"
     const val CAT_BOOKGENRE_PREFIX = "cat:bookgenre:"
     const val CAT_BOOKMEMORY = "cat:bookmemory"
+    const val CAT_PODCASTS = "cat:podcasts"
+    const val CAT_APP_PLAYLISTS = "cat:app_playlists"
+    const val APP_PLAYLIST_PREFIX = "apppl:"
+    const val PODCAST_SHOW_PREFIX = "podcastshow:"
     const val RADIO_GENRE_PREFIX = "radiogenre:"
 
     private lateinit var appContext: Context
@@ -2987,12 +3017,38 @@ object Catalog {
     }
 
     /** Обложка/постер станции с учётом сети. */
-    fun posterUrl(st: Station): String? =
-        if (st.id.startsWith("yt:")) {
+    fun posterUrl(st: Station): String? {
+        val raw = if (st.id.startsWith("yt:")) {
             ytThumbUrl(st.id.removePrefix("yt:")) ?: st.artworkUrl
         } else {
             st.artworkUrl
         }
+        return artUrl(raw)
+    }
+
+    /** Сотовые данные без Wi-Fi/Ethernet: экономим трафик на обложках. */
+    fun isMobileData(): Boolean {
+        if (!::appContext.isInitialized) return false
+        return try {
+            val cm = appContext.getSystemService(Context.CONNECTIVITY_SERVICE)
+                as? android.net.ConnectivityManager ?: return false
+            val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
+            caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR) &&
+                !caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) &&
+                !caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET)
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun artUrl(url: String?): String? {
+        if (url.isNullOrBlank()) return url
+        return try {
+            smallArtworkUrl(url, isMobileData())
+        } catch (_: Exception) {
+            url
+        }
+    }
 
     private fun resolveInvidiousAudio(videoId: String): String? {
         val text = invidiousGetText("videos/$videoId", "local=true") ?: return null
@@ -3515,7 +3571,12 @@ object Catalog {
             categoryItem(CAT_YTM, "YouTube Music"),
             categoryItem(CAT_RADIO, "Радио Live"),
             categoryItem(CAT_SOMA, "SomaFM"),
+            categoryItem(CAT_PODCASTS, "Подкасты"),
         )
+        if (::appContext.isInitialized) {
+            val playlists = runCatching { AppPlaylists.all(appContext) }.getOrDefault(emptyList())
+            if (playlists.isNotEmpty()) out.add(categoryItem(CAT_APP_PLAYLISTS, "Мои плейлисты"))
+        }
         if (recentStations().isNotEmpty()) out.add(categoryItem(CAT_RECENT, "Недавние"))
         if (proUnlocked() && iptvChannels.isNotEmpty()) {
             out.add(categoryItem(CAT_IPTV, "IPTV"))
@@ -3559,8 +3620,24 @@ object Catalog {
             .map { st ->
                 if (isRemoteId(st.id)) st.toMetadataItem() else st.toMediaItem()
             }
+        CAT_PODCASTS -> Podcasts.cachedTop(appContext).map { show ->
+            categoryItem(PODCAST_SHOW_PREFIX + show.id, show.title)
+        }
+        CAT_APP_PLAYLISTS -> AppPlaylists.all(appContext).map { pl ->
+            categoryItem(APP_PLAYLIST_PREFIX + pl.id, (if (pl.pinned) "📌 " else "") + pl.name)
+        }
         else -> {
-            if (mediaId.startsWith(RADIO_GENRE_PREFIX)) {
+            if (mediaId.startsWith(PODCAST_SHOW_PREFIX)) {
+                val showId = mediaId.removePrefix(PODCAST_SHOW_PREFIX)
+                val show = Podcasts.cachedTop(appContext).firstOrNull { it.id == showId }
+                    ?: PodcastShow(showId, "Подкаст", "", "", "")
+                Podcasts.episodes(appContext, show).map { it.toMediaItem() }
+            } else if (mediaId.startsWith(APP_PLAYLIST_PREFIX)) {
+                val pl = AppPlaylists.byId(appContext, mediaId.removePrefix(APP_PLAYLIST_PREFIX))
+                pl?.songs.orEmpty().map { st ->
+                    if (isRemoteId(st.id)) st.toMetadataItem() else st.toMediaItem()
+                }
+            } else if (mediaId.startsWith(RADIO_GENRE_PREFIX)) {
                 val g = mediaId.removePrefix(RADIO_GENRE_PREFIX)
                 radioStationsNow().filter { radioGroupOf(it) == g }.map { it.toMediaItem() }
             } else if (mediaId.startsWith(IPTV_GROUP_PREFIX)) {
@@ -3580,13 +3657,21 @@ object Catalog {
         }
         return when (mediaId) {
         ROOT_ID -> rootItem()
-        CAT_RADIO, CAT_SOMA, CAT_IPTV, CAT_FAVS, CAT_WAVE, CAT_YTM, CAT_CHART, CAT_RECENT ->
-            rootChildren().firstOrNull { it.mediaId == mediaId }
+        CAT_RADIO, CAT_SOMA, CAT_IPTV, CAT_FAVS, CAT_WAVE, CAT_YTM, CAT_CHART, CAT_RECENT,
+        CAT_PODCASTS, CAT_APP_PLAYLISTS,
+        -> rootChildren().firstOrNull { it.mediaId == mediaId } ?: categoryItem(mediaId, "EngineX")
         CAT_RADIO_ALL -> categoryItem(CAT_RADIO_ALL, "Все станции")
         CAT_RADIO_RU -> categoryItem(CAT_RADIO_RU, "Русские станции")
         else -> {
             if (mediaId.startsWith(RADIO_GENRE_PREFIX)) {
                 categoryItem(mediaId, mediaId.removePrefix(RADIO_GENRE_PREFIX))
+            } else if (mediaId.startsWith(PODCAST_SHOW_PREFIX)) {
+                val showId = mediaId.removePrefix(PODCAST_SHOW_PREFIX)
+                val title = Podcasts.cachedTop(appContext).firstOrNull { it.id == showId }?.title ?: "Подкаст"
+                categoryItem(mediaId, title)
+            } else if (mediaId.startsWith(APP_PLAYLIST_PREFIX)) {
+                val pl = AppPlaylists.byId(appContext, mediaId.removePrefix(APP_PLAYLIST_PREFIX))
+                categoryItem(mediaId, pl?.name ?: "Плейлист")
             } else if (mediaId.startsWith(IPTV_GROUP_PREFIX)) {
                 val g = mediaId.removePrefix(IPTV_GROUP_PREFIX)
                 categoryItem(mediaId, g.ifEmpty { "Без жанра" })

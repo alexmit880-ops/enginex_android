@@ -115,6 +115,9 @@ class EngineXVideoCarActivity : CarActivity() {
     private var listParent = Mode.GROUPS
     private var prevList: List<Station> = emptyList()
     private var prevTitle = ""
+    // Стек позиций списка плиток: showList ставит новый адаптер и скролл уезжает
+    // наверх (на Главной сверху «🕘 История») — при возврате восстанавливаем место тапа.
+    private val savedCollectionStack = mutableListOf<Pair<String, Int>>()
     private val bookGenres = listOf(
         "🔍 Поиск вручную",
         "Популярное",
@@ -254,15 +257,41 @@ class EngineXVideoCarActivity : CarActivity() {
     private lateinit var sleepButton: TextView
     private val speeds = listOf(0.75f, 1f, 1.25f, 1.5f, 2f)
     private var speedIdx = 1
-    private val sleepMinutes = listOf(0, 15, 30, 60)
-    private var sleepIdx = 0
-    private val sleepAction = Runnable {
-        Log.i(TAG, "sleep timer: pause")
-        if (usingVlc) vlcPlayer?.pause() else (activePlayer())?.pause()
-        sleepIdx = 0
-        handler.post {
-            if (::sleepButton.isInitialized) sleepButton.text = "⏲"
+    /** Таймер сна общий с телефоном (SleepTimer): тик раз в секунду до паузы. */
+    private val sleepTick = object : Runnable {
+        override fun run() {
+            val ctx = this@EngineXVideoCarActivity
+            if (SleepTimer.consumeIfExpired(ctx)) {
+                Log.i(TAG, "sleep timer: pause")
+                if (usingVlc) vlcPlayer?.pause() else (activePlayer())?.pause()
+                flashStatus("Таймер сна: пауза")
+            }
+            if (::sleepButton.isInitialized) sleepButton.text = SleepTimer.buttonLabel(ctx)
+            handler.postDelayed(this, 1_000)
         }
+    }
+    /** Долгий буфер видео (8 с) — ступенчато снижаем качество, как у SmartTube. */
+    private val bufferWatchdog = Runnable {
+        if (mode != Mode.PLAYER) return@Runnable
+        val p = activePlayer() ?: return@Runnable
+        if (p.playbackState != Player.STATE_BUFFERING || !p.playWhenReady) return@Runnable
+        val st = items.getOrNull(index) ?: return@Runnable
+        if (!st.id.startsWith("yt:") && !st.id.startsWith("rutube:")) return@Runnable
+        val cur = qualityResolutions.getOrNull(resIndex) ?: 0
+        val next = when (cur) {
+            0, 1080 -> 720
+            720 -> 360
+            else -> return@Runnable
+        }
+        resIndex = qualityResolutions.indexOf(next)
+        qualityBaseLabel = next.toString()
+        if (::resolutionButton.isInitialized) resolutionButton.text = qualityBaseLabel
+        try {
+            getSharedPreferences("enginex", MODE_PRIVATE).edit().putInt(qualityPrefKey(), next).apply()
+        } catch (_: Exception) {}
+        applyQualityToPlayer(p, next)
+        flashStatus("Долгий буфер — качество ${next}p")
+        Log.i(TAG, "long buffering: downgrade to ${next}p (${st.title})")
     }
     private var controlsVisible = true
     private val hideControls = Runnable {
@@ -385,9 +414,23 @@ class EngineXVideoCarActivity : CarActivity() {
         }
 
         override fun onPlaybackStateChanged(state: Int) {
+            if (state == Player.STATE_BUFFERING) {
+                handler.removeCallbacks(bufferWatchdog)
+                handler.postDelayed(bufferWatchdog, 8_000L)
+                return
+            }
+            handler.removeCallbacks(bufferWatchdog)
             if (state != Player.STATE_ENDED) return
             if (mode == Mode.PLAYER) {
-                step(1, fromEnded = true)
+                if (SleepTimer.consumeEndOfTrack(this@EngineXVideoCarActivity)) {
+                    (activePlayer())?.pause()
+                    flashStatus("Таймер сна: пауза после трека")
+                    if (::sleepButton.isInitialized) {
+                        sleepButton.text = SleepTimer.buttonLabel(this@EngineXVideoCarActivity)
+                    }
+                } else {
+                    step(1, fromEnded = true)
+                }
             } else {
                 // Вне экрана плеера (список/минимум без панели): тихо идём дальше
                 // по очереди плеера, не насилуя UI («Моя волна» не должна вспрыгивать).
@@ -800,6 +843,20 @@ class EngineXVideoCarActivity : CarActivity() {
             showControls()
         }
         secondaryRow.addView(subButton)
+        // Быстрое добавление текущего трека в плейлист (один тап, для машины).
+        secondaryRow.addView(overlayButton("＋", 44, 40, 15f) {
+            val st = items.getOrNull(index)
+            if (st == null) {
+                flashStatus("Нет трека для добавления")
+            } else {
+                val (name, added) = AppPlaylists.quickAdd(applicationContext, st)
+                flashStatus(
+                    if (added) "＋ В «$name»: ${st.title}"
+                    else "Уже в «$name»: ${st.title}"
+                )
+            }
+            showControls()
+        })
         speedButton = overlayButton("1x", 52, 40, 13f) { cycleSpeed() }
         secondaryRow.addView(speedButton)
         // Книжные закладки: тап — добавить/убрать на текущей позиции, долгий —
@@ -810,7 +867,7 @@ class EngineXVideoCarActivity : CarActivity() {
             true
         }
         secondaryRow.addView(bookmarkButton)
-        sleepButton = overlayButton("⏲", 52, 40, 13f) { cycleSleep() }
+        sleepButton = overlayButton(SleepTimer.buttonLabel(this), 60, 40, 12f) { cycleSleep() }
         secondaryRow.addView(sleepButton)
         secondaryRow.addView(overlayButton("⌫", 52, 40, 13f) { goBack() })
         bottomBar.addView(secondaryRow)
@@ -1283,6 +1340,8 @@ class EngineXVideoCarActivity : CarActivity() {
                 list.add(Group("RuTube", rutube = true) { emptyList() })
                 list.add(Group("SoundCloud", tiles = "soundcloud") { emptyList() })
                 list.add(Group("Аудиокниги", books = true) { emptyList() })
+                list.add(Group("Подкасты", tiles = "podcasts") { emptyList() })
+                list.add(Group("Мои плейлисты", tiles = "app_playlists") { emptyList() })
                 // Internet Archive теперь папкой внутри «Аудиокниги» (audiokniga_root)
                 list.add(Group("Браузер", web = "home") { emptyList() })
                 baseGroups = list
@@ -1393,6 +1452,14 @@ class EngineXVideoCarActivity : CarActivity() {
     private fun showGroups() {
         mode = Mode.GROUPS
         listParent = Mode.GROUPS
+        // Корень: прежняя навигация больше не нужна, иначе «назад» из свежего
+        // раздела (напр. Подкасты от корня) уводит в устаревший список плиток.
+        prevCollections = emptyList()
+        prevTilesTitle = ""
+        prevTilesWebRow = false
+        prevList = emptyList()
+        prevTitle = ""
+        savedCollectionStack.clear()
         playerPanel.visibility = View.GONE
         miniWidget.visibility = View.GONE
         (activePlayer())?.pause()
@@ -1598,12 +1665,40 @@ class EngineXVideoCarActivity : CarActivity() {
                 showStationList(pair.first, items)
             }
             Mode.COLLECTIONS -> {
+                // Запоминаем, откуда тапнули: «назад» вернёт скролл на эту строку,
+                // а не наверх списка («🕘 История» на Главной / первое шоу).
+                savedCollectionStack.add(tilesTitle to pos)
                 val offset = if (tilesWebRow) 1 else 0
                 if (tilesWebRow && pos == 0) {
                     openBrowser("https://rutube.ru/")
                     return
                 }
                 val c = collections.getOrNull(pos - offset) ?: return
+                if (c.kind == "tab_podcasts") {
+                    prevCollections = collections
+                    prevTilesTitle = tilesTitle
+                    prevTilesWebRow = tilesWebRow
+                    openTiles("podcasts")
+                    return
+                }
+                if (c.kind == "noop") return
+                if (c.kind == "app_playlist") {
+                    val pl = AppPlaylists.byId(applicationContext, c.key)
+                    if (pl == null) {
+                        flashStatus("Плейлист не найден")
+                        return
+                    }
+                    if (pl.songs.isEmpty()) {
+                        flashStatus("Плейлист пуст — нажмите ＋ на плеере или добавьте треки на телефоне")
+                        return
+                    }
+                    items = pl.songs
+                    groupTitle = pl.name
+                    listParent = Mode.COLLECTIONS
+                    mode = Mode.LIST
+                    showStationList(pl.name, items)
+                    return
+                }
                 if (c.kind == "tab_radio") {
                     prevCollections = collections
                     prevTilesTitle = tilesTitle
@@ -1682,6 +1777,14 @@ class EngineXVideoCarActivity : CarActivity() {
                             "yt_charts" -> Catalog.youtubeChartsTop()
                             "yt_search" -> Catalog.searchYouTube(c.key)
                             "sc_search" -> Catalog.searchSoundCloud(c.key)
+                            "podcast_feed" -> {
+                                val cb = Podcasts.cachedTop(applicationContext)
+                                    .firstOrNull { it.id == c.key }
+                                val show = cb ?: PodcastShow(
+                                    c.key, c.title.removePrefix("🎙 "), c.subtitle, "", "",
+                                )
+                                Podcasts.episodes(applicationContext, show)
+                            }
                             "ia_search" -> Catalog.archiveAudioSearch(c.key)
                             "ak_continue" -> Catalog.akInProgressStations()
                             "ia_continue" -> Catalog.memoryBookStations()
@@ -1704,7 +1807,12 @@ class EngineXVideoCarActivity : CarActivity() {
                         if (loaded.isEmpty()) {
                             showList(
                                 c.title,
-                                listOf("Пусто", "Источник не отдал треки — попробуйте другую подборку"),
+                                if (c.kind == "podcast_feed") listOf(
+                                    "Выпуски не загрузились",
+                                    "Проверьте сеть и попробуйте снова",
+                                ) else listOf(
+                                    "Пусто", "Источник не отдал треки — попробуйте другую подборку",
+                                ),
                             )
                         } else {
                             showStationList(c.title, items)
@@ -1931,6 +2039,7 @@ class EngineXVideoCarActivity : CarActivity() {
     private var rowMenuTitle: TextView? = null
     private var rowMenuFav: TextView? = null
     private var rowMenuSub: TextView? = null
+    private var rowMenuAdd: TextView? = null
     private var rowMenuStation: Station? = null
 
     @Volatile private var groupLoadToken: Long = 0L
@@ -2029,6 +2138,18 @@ class EngineXVideoCarActivity : CarActivity() {
             }
         }
         card.addView(rowMenuSub)
+        rowMenuAdd = menuButton("") {
+            val st = rowMenuStation
+            if (st != null) {
+                val (name, added) = AppPlaylists.quickAdd(applicationContext, st)
+                panel.visibility = View.GONE
+                flashStatus(
+                    if (added) "＋ В «$name»: ${st.title}"
+                    else "Уже в «$name»: ${st.title}"
+                )
+            }
+        }
+        card.addView(rowMenuAdd)
         card.addView(
             TextView(this).apply {
                 text = "Нажмите вне меню, чтобы закрыть"
@@ -2066,6 +2187,14 @@ class EngineXVideoCarActivity : CarActivity() {
             rowMenuSub?.text =
                 if (subscribed) "Отписаться от автора: ${sub.name}"
                 else "Подписаться на автора: ${sub.name}"
+        }
+        if (st.id.startsWith("podcastshow:")) {
+            rowMenuAdd?.visibility = View.GONE
+        } else {
+            rowMenuAdd?.visibility = View.VISIBLE
+            rowMenuAdd?.text = "＋ Быстрое добавление: «${
+                AppPlaylists.quickPlaylistName(applicationContext)
+            }»"
         }
         rowMenuPanel?.visibility = View.VISIBLE
         rowMenuPanel?.bringToFront()
@@ -2127,7 +2256,7 @@ class EngineXVideoCarActivity : CarActivity() {
      *  последний кадр предыдущего видео), видео-адаптивные — INVISIBLE до первого кадра (w>0 покажет). */
     /** Аудио-тип элемента: поверхность прячем и отвязываем (единый предикат для всех веток). */
     private fun isAudioOnlyId(id: String): Boolean =
-        id.startsWith("bookfile:") || id.startsWith("local:") ||
+        id.startsWith("bookfile:") || id.startsWith("local:") || id.startsWith("podcast:") ||
             id.startsWith("radio:") || id.startsWith("somafm:") || id.startsWith("soundcloud:")
 
     private fun applySurfaceForItem(st: Station) {
@@ -2160,6 +2289,7 @@ class EngineXVideoCarActivity : CarActivity() {
 
     private fun playAt(pos: Int) {
         if (items.isEmpty()) return
+        handler.removeCallbacks(bufferWatchdog)
         if (!Pro.isPro(this)) {
             // Видео в Android Auto — платная функция Pro.
             showProPaywall()
@@ -2624,7 +2754,17 @@ class EngineXVideoCarActivity : CarActivity() {
                         } else {
                             // Нормальный конец через VLC — тот же автопереход, что у Exo.
                             handler.post {
-                                if (usingVlc && mode == Mode.PLAYER) step(1, fromEnded = true)
+                                if (usingVlc && mode == Mode.PLAYER) {
+                                    if (SleepTimer.consumeEndOfTrack(this@EngineXVideoCarActivity)) {
+                                        vlcPlayer?.pause()
+                                        flashStatus("Таймер сна: пауза после трека")
+                                        if (::sleepButton.isInitialized) {
+                                            sleepButton.text = SleepTimer.buttonLabel(this@EngineXVideoCarActivity)
+                                        }
+                                    } else {
+                                        step(1, fromEnded = true)
+                                    }
+                                }
                             }
                         }
                     }
@@ -2681,11 +2821,7 @@ class EngineXVideoCarActivity : CarActivity() {
             .setFlags(androidx.media3.datasource.cache.CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
         val dataFactory = DefaultDataSource.Factory(applicationContext, cacheFactory)
         val p = ExoPlayer.Builder(applicationContext)
-            .setLoadControl(
-                androidx.media3.exoplayer.DefaultLoadControl.Builder()
-                    .setBufferDurationsMs(15_000, 120_000, 2_500, 5_000)
-                    .build()
-            )
+            .setLoadControl(PlaybackTuning.newLoadControl(applicationContext))
             .setMediaSourceFactory(DefaultMediaSourceFactory(dataFactory))
             .setAudioAttributes(
                 AudioAttributes.Builder()
@@ -3294,18 +3430,11 @@ class EngineXVideoCarActivity : CarActivity() {
     }
 
     private fun cycleSleep() {
-        sleepIdx = (sleepIdx + 1) % sleepMinutes.size
-        handler.removeCallbacks(sleepAction)
-        val m = sleepMinutes[sleepIdx]
-        if (m == 0) {
-            sleepButton.text = "⏲"
-            statusView.text = ""
-        } else {
-            sleepButton.text = "⏲${m}м"
-            flashStatus("Сон через $m мин")
-            handler.postDelayed(sleepAction, m * 60_000L)
-        }
-        Log.i(TAG, "sleep timer: $m min")
+        val m = SleepTimer.cycle(this)
+        if (::sleepButton.isInitialized) sleepButton.text = SleepTimer.buttonLabel(this)
+        flashStatus(SleepTimer.status(this))
+        if (m == SleepTimer.Mode.OFF) statusView.text = ""
+        Log.i(TAG, "sleep timer: ${m.name}")
     }
 
     /** Подпись кнопки EQ = текущий пресет (или просто «EQ», когда выключен). */
@@ -3673,6 +3802,23 @@ class EngineXVideoCarActivity : CarActivity() {
                     Catalog.OnlineCollection("home:library", "tab_library", "🎧 Медиатека", "аудио и видео с телефона", "#00bfa5", ""),
                     Catalog.OnlineCollection("home:books", "home_books", "📚 Аудиокниги", "книги и продолжить слушать", "#8d6e63", ""),
                 )
+                // Закреплённые плейлисты — сразу на Главной AA (pins как у SimpMusic).
+                for (pl in AppPlaylists.pinned(applicationContext).asReversed()) {
+                    homeTiles.add(
+                        1,
+                        Catalog.OnlineCollection(
+                            "home:pl:${pl.id}", "app_playlist",
+                            "📌 ${pl.name} · ${pl.songs.size}",
+                            "плейлист · ${pl.songs.size} треков", "#00897b", pl.id,
+                        ),
+                    )
+                }
+                homeTiles.add(
+                    Catalog.OnlineCollection(
+                        "home:podcasts", "tab_podcasts", "🎙 Подкасты",
+                        "топ России · Apple Podcasts", "#7c3aed", "",
+                    ),
+                )
                 // Continue watching для видео: последний элемент с сохранённой позицией.
                 try {
                     val sp = getSharedPreferences("enginex", MODE_PRIVATE)
@@ -3714,6 +3860,62 @@ class EngineXVideoCarActivity : CarActivity() {
                     Catalog.OnlineCollection("radio:live", "radio_live", "Радио Live", "все станции", "#0091ea", ""),
                     Catalog.OnlineCollection("radio:soma2", "radio_soma", "SomaFM", "все каналы SomaFM", "#ff6d00", "soma"),
                 )
+            }
+            "podcasts" -> {
+                tilesTitle = "Подкасты · топ России"
+                val shows = Podcasts.cachedTop(applicationContext)
+                if (!Podcasts.isCacheFresh(applicationContext)) {
+                    Thread {
+                        val fresh = runCatching { Podcasts.topShows(applicationContext) }
+                            .getOrDefault(emptyList())
+                        handler.post {
+                            if (mode == Mode.COLLECTIONS && tilesTitle == "Подкасты · топ России" &&
+                                fresh.isNotEmpty()
+                            ) {
+                                collections = fresh.map { s ->
+                                    Catalog.OnlineCollection(
+                                        "pod:${s.id}", "podcast_feed", "🎙 ${s.title}",
+                                        listOf(s.artist, s.genre)
+                                            .filter { it.isNotBlank() }
+                                            .distinct().joinToString(" · "),
+                                        "#7c3aed", s.id,
+                                    )
+                                }
+                                showCollections()
+                            }
+                        }
+                    }.start()
+                }
+                shows.map { s ->
+                    Catalog.OnlineCollection(
+                        "pod:${s.id}", "podcast_feed", "🎙 ${s.title}",
+                        listOf(s.artist, s.genre)
+                            .filter { it.isNotBlank() }
+                            .distinct().joinToString(" · "),
+                        "#7c3aed", s.id,
+                    )
+                }
+            }
+            "app_playlists" -> {
+                tilesTitle = "Мои плейлисты"
+                val pls = AppPlaylists.all(applicationContext)
+                if (pls.isEmpty()) {
+                    listOf(
+                        Catalog.OnlineCollection(
+                            "apl:none", "noop", "Пока нет плейлистов",
+                            "＋ на плеере или долгий тап по треку → в плейлист",
+                            "#00897b", "",
+                        ),
+                    )
+                } else {
+                    pls.map { pl ->
+                        Catalog.OnlineCollection(
+                            "apl:${pl.id}", "app_playlist",
+                            (if (pl.pinned) "📌 " else "🎵 ") + "${pl.name} · ${pl.songs.size}",
+                            "плейлист · ${pl.songs.size} треков", "#00897b", pl.id,
+                        )
+                    }
+                }
             }
             "library" -> {
                 tilesTitle = "Медиатека"
@@ -3812,6 +4014,17 @@ class EngineXVideoCarActivity : CarActivity() {
         val rows = (if (tilesWebRow) listOf("🔍 Поиск") else emptyList()) +
             collections.map { it.title }
         showList(tilesTitle, rows)
+        val top = savedCollectionStack.lastOrNull()
+        if (top != null && top.first == tilesTitle && top.second in rows.indices) {
+            savedCollectionStack.removeAt(savedCollectionStack.lastIndex)
+            val target = top.second
+            listView.post {
+                try {
+                    listView.setSelection(target)
+                } catch (_: Exception) {
+                }
+            }
+        }
     }
 
     private fun openRutube() {
@@ -4124,6 +4337,9 @@ class EngineXVideoCarActivity : CarActivity() {
         super.onResume()
         // пара к onPause: без onResume WebView замерзает после сворачивания/возврата
         if (::webView.isInitialized) webView.onResume()
+        handler.removeCallbacks(sleepTick)
+        handler.post(sleepTick)
+        if (::sleepButton.isInitialized) sleepButton.text = SleepTimer.buttonLabel(this)
         // возврат тапом по карточке/иконке виджета: свёрнутый плеер показываем сразу
         if (mode == Mode.PLAYER && ::playerPanel.isInitialized &&
             playerPanel.visibility != View.VISIBLE

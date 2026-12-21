@@ -205,7 +205,7 @@ class CarVideoActivity : Activity() {
     private fun ensurePlayer(): ExoPlayer {
         player?.let { return it }
         val p = ExoPlayer.Builder(this)
-            .setLoadControl(iptvLoadControl())
+            .setLoadControl(iptvLoadControl(this))
             .setAudioAttributes(
                 androidx.media3.common.AudioAttributes.Builder()
                     .setUsage(androidx.media3.common.C.USAGE_MEDIA)

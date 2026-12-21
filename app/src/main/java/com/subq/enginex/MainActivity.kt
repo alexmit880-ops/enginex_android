@@ -53,20 +53,24 @@ import androidx.media3.ui.PlayerView
 import coil.load
 import com.google.common.util.concurrent.MoreExecutors
 
-/** Буферизация видео/IPTV: старт за 2.5 c, после ребуфера — 5 c (не радио-нежность). */
-fun iptvLoadControl(): androidx.media3.exoplayer.DefaultLoadControl =
-    androidx.media3.exoplayer.DefaultLoadControl.Builder()
-        .setBufferDurationsMs(30_000, 60_000, 2_500, 5_000)
-        .setPrioritizeTimeOverSizeThresholds(true)
-        .build()
+/** Буферизация видео/IPTV: профиль из настроек (по умолчанию старт 2.5 c, ребуфер 5 c). */
+fun iptvLoadControl(context: Context): androidx.media3.exoplayer.LoadControl =
+    PlaybackTuning.newLoadControl(context)
 
 
 class MainActivity : Activity() {
 
-    private enum class Mode { HOME, RADIO, LIBRARY, IPTV, YOUTUBE, RUTUBE, SOUNDCLOUD, AUDIUS, ARCHIVE, JAMENDO, WAVE, FAVS, SUBS, REPLAY }
+    private enum class Mode { HOME, RADIO, LIBRARY, IPTV, YOUTUBE, RUTUBE, SOUNDCLOUD, AUDIUS, ARCHIVE, JAMENDO, WAVE, FAVS, SUBS, REPLAY, PLAYLISTS, PLAYLIST_ITEMS, PODCASTS, PODCAST_EPISODES }
 
     private var controller: MediaController? = null
     private var mode = Mode.HOME
+    private var appPlaylistId: String = ""
+    private var appPlaylistTitle: String = ""
+    private var podcastShows: List<PodcastShow> = emptyList()
+    private var podcastEpisodes: List<Station> = emptyList()
+    private var podcastShowId: String = ""
+    private var podcastShowTitle: String = ""
+    private var podcastLoading: Boolean = false
     private var libraryVideo = false
     private var videoFolder: String? = null // null = все папки (сегмент Видео)
     private var videoOnlyRu = false // только видео с русской озвучкой (бейдж из DubPref)
@@ -265,7 +269,7 @@ class MainActivity : Activity() {
         sectionTitle = findViewById(R.id.section_title)
         playerView = findViewById(R.id.player_view)
         localPlayer = ExoPlayer.Builder(this)
-            .setLoadControl(iptvLoadControl())
+            .setLoadControl(iptvLoadControl(this))
             .setAudioAttributes(
                 androidx.media3.common.AudioAttributes.Builder()
                     .setUsage(androidx.media3.common.C.USAGE_MEDIA)
@@ -388,7 +392,7 @@ class MainActivity : Activity() {
                     val art = mediaItem?.mediaMetadata?.artworkUri
                     if (art != null) {
                         ivNow.setBackgroundColor(Color.TRANSPARENT)
-                        ivNow.load(art) { crossfade(true) }
+                        ivNow.load(Catalog.artUrl(art.toString())) { crossfade(true) }
                     } else {
                         ivNow.setImageDrawable(null)
                         ivNow.setBackgroundColor(Color.parseColor(paletteColor(title)))
@@ -539,7 +543,13 @@ class MainActivity : Activity() {
         listView.setOnItemClickListener { _, _, position, _ -> playAt(position) }
         listView.setOnItemLongClickListener { _, view, position, _ ->
             val st = items.getOrNull(position) ?: return@setOnItemLongClickListener true
-            showStationPopup(view, st)
+            if (mode == Mode.PLAYLISTS && st.id.startsWith("apppl:")) {
+                showPlaylistMenu(st.id.removePrefix("apppl:"))
+            } else if (mode == Mode.PLAYLISTS && st.id == "appplnew") {
+                askNewPlaylist(null)
+            } else {
+                showStationPopup(view, st)
+            }
             true
         }
 
@@ -620,7 +630,7 @@ class MainActivity : Activity() {
                             val art = mediaItem?.mediaMetadata?.artworkUri
                             if (art != null) {
                                 ivNow.setBackgroundColor(Color.TRANSPARENT)
-                                ivNow.load(art) { crossfade(true) }
+                                ivNow.load(Catalog.artUrl(art.toString())) { crossfade(true) }
                             } else {
                                 ivNow.setImageDrawable(null)
                                 ivNow.setBackgroundColor(Color.parseColor(paletteColor(title)))
@@ -683,6 +693,18 @@ class MainActivity : Activity() {
                 }
             }.start()
         }
+        if (newMode == Mode.PODCASTS && !podcastLoading) {
+            podcastLoading = true
+            if (podcastShows.isEmpty()) podcastShows = Podcasts.cachedTop(this)
+            Thread {
+                val shows = Podcasts.topShows(applicationContext)
+                runOnUiThread {
+                    podcastShows = shows
+                    podcastLoading = false
+                    if (mode == Mode.PODCASTS) refreshList()
+                }
+            }.start()
+        }
         findViewById<View>(R.id.row_youtube).visibility =
             if (mode == Mode.YOUTUBE || mode == Mode.RUTUBE || mode == Mode.SOUNDCLOUD || mode == Mode.AUDIUS || mode == Mode.ARCHIVE || mode == Mode.JAMENDO) View.VISIBLE else View.GONE
         findViewById<View>(R.id.row_iptv).visibility =
@@ -718,6 +740,10 @@ class MainActivity : Activity() {
             Mode.FAVS -> "Избранное"
             Mode.SUBS -> "Подписки"
             Mode.REPLAY -> "Replay · топ за 30 дней"
+            Mode.PLAYLISTS -> "Мои плейлисты"
+            Mode.PLAYLIST_ITEMS -> appPlaylistTitle.ifBlank { "Плейлист" }
+            Mode.PODCASTS -> "Подкасты · топ России"
+            Mode.PODCAST_EPISODES -> podcastShowTitle.ifBlank { "Подкаст" }
         }
         val tabs = listOf(
             R.id.btn_tab_home to Mode.HOME,
@@ -1222,6 +1248,10 @@ class MainActivity : Activity() {
             Mode.FAVS -> Catalog.favoriteStations()
             Mode.SUBS -> subsCache
             Mode.REPLAY -> Catalog.replayStations(30)
+            Mode.PLAYLISTS -> appPlaylistRows()
+            Mode.PLAYLIST_ITEMS -> AppPlaylists.byId(this, appPlaylistId)?.songs.orEmpty()
+            Mode.PODCASTS -> podcastShows.map { it.toStation() }
+            Mode.PODCAST_EPISODES -> podcastEpisodes
         }
         val showGrid = mode == Mode.LIBRARY && !libraryVideo && (libTab == 5 || libTab == 6) && libGroupKind == 0
         val showEmpty = !showGrid && items.isEmpty()
@@ -1268,6 +1298,10 @@ class MainActivity : Activity() {
             Mode.SUBS -> if (items.isEmpty()) "Подписки: загружаю свежие треки авторов…" else "Подписки: ${items.size} треков — долгий тап = подписка/отписка"
             Mode.REPLAY -> if (items.isEmpty()) "Replay пуст: послушайте что-нибудь за последние 30 дней"
                 else "Replay за 30 дней: ${items.size} треков по времени прослушивания"
+            Mode.PLAYLISTS -> "Плейлистов: ${items.count { it.id.startsWith("apppl:") }} · 📌 закреплённые видны на главной AA · долгий тап = меню"
+            Mode.PLAYLIST_ITEMS -> if (items.isEmpty()) "Плейлист пуст" else "${appPlaylistTitle}: ${items.size} треков"
+            Mode.PODCASTS -> if (podcastLoading && items.isEmpty()) "Загружаю подкасты…" else "Топ подкастов России: ${items.size} · тап = свежие выпуски"
+            Mode.PODCAST_EPISODES -> if (items.isEmpty()) "Выпусков нет" else "$podcastShowTitle: ${items.size} выпусков"
         }
     }
 
@@ -1289,6 +1323,14 @@ class MainActivity : Activity() {
             "◉\n\nЗагружаю станции…"
         Mode.REPLAY ->
             "📊\n\nЗа последние 30 дней пока ничего не послушано\nСтатистика появится после прослушивания"
+        Mode.PLAYLIST_ITEMS ->
+            "🎵\n\nПлейлист пока пуст\nДолгий тап по треку → «В плейлист…»"
+        Mode.PODCASTS ->
+            "🎙\n\nПодкасты загружаются…\nЕсли сети нет — появится сохранённый список"
+        Mode.PODCAST_EPISODES ->
+            "🎙\n\nВыпусков пока нет\nПопробуйте открыть подкаст позже"
+        Mode.PLAYLISTS ->
+            "🎵\n\nПлейлистов пока нет\nНажмите «＋ Новый плейлист»"
     }
 
     // ---------------- карточки «как на главной YouTube Music» ----------------
@@ -1346,7 +1388,7 @@ class MainActivity : Activity() {
                         FrameLayout.LayoutParams.MATCH_PARENT,
                     )
                     scaleType = ImageView.ScaleType.CENTER_CROP
-                    load(artworkUrl) { crossfade(true) }
+                    load(Catalog.artUrl(artworkUrl)) { crossfade(true) }
                 }
                 box.addView(iv)
             }
@@ -1403,6 +1445,22 @@ class MainActivity : Activity() {
                 runYtSearch(pickQuery)
             }
         }
+        val shows = podcastShows.ifEmpty { runCatching { Podcasts.cachedTop(this) }.getOrDefault(emptyList()) }
+        card(
+            "🎙 Подкасты",
+            if (shows.isEmpty()) "топ России" else "топ России · ${shows.size} шоу",
+            "#7c3aed",
+            shows.firstOrNull()?.artworkUrl,
+        ) { setMode(Mode.PODCASTS) }
+        val playlists = AppPlaylists.all(this)
+        val firstArt = playlists.firstOrNull()?.songs?.firstOrNull()?.artworkUrl
+        card(
+            "🎵 Мои плейлисты",
+            if (playlists.isEmpty()) "создать и закрепить в AA"
+            else "${playlists.size} · 📌 ${playlists.count { it.pinned }} на главной AA",
+            "#00897b",
+            firstArt,
+        ) { setMode(Mode.PLAYLISTS) }
     }
 
     // ---------------- воспроизведение ----------------
@@ -1429,7 +1487,7 @@ class MainActivity : Activity() {
         val art = st.artworkUrl
         if (!art.isNullOrBlank()) {
             ivNow.setBackgroundColor(Color.TRANSPARENT)
-            ivNow.load(art) { crossfade(true) }
+            ivNow.load(Catalog.artUrl(art)) { crossfade(true) }
         } else {
             ivNow.setImageDrawable(null)
             ivNow.setBackgroundColor(Color.parseColor(paletteColor(st.title)))
@@ -1479,6 +1537,8 @@ class MainActivity : Activity() {
             Mode.FAVS -> "fav"
             Mode.SUBS -> "subs"
             Mode.REPLAY -> "replay"
+            Mode.PLAYLISTS, Mode.PLAYLIST_ITEMS -> "playlist"
+            Mode.PODCASTS, Mode.PODCAST_EPISODES -> "podcast"
         }
         Catalog.recordEvent(st, "play", 0, prevVia)
         if (st.id.startsWith("radio:")) Catalog.reportRadioClick(st)
@@ -1540,6 +1600,18 @@ class MainActivity : Activity() {
         val st = items.getOrNull(position) ?: return
         if (st.id.startsWith("iptv:") && !Pro.isPro(this)) {
             showProPaywall()
+            return
+        }
+        if (st.id == "appplnew") {
+            askNewPlaylist(null)
+            return
+        }
+        if (st.id.startsWith("apppl:")) {
+            openAppPlaylist(st.id.removePrefix("apppl:"))
+            return
+        }
+        if (st.id.startsWith("podcastshow:")) {
+            openPodcast(st)
             return
         }
         if (st.id == "libback") {
@@ -1707,6 +1779,171 @@ class MainActivity : Activity() {
 
     // ---------------- синхронизация избранного через OneDrive ----------------
 
+    // ---------------- свои плейлисты и подкасты ----------------
+
+    private fun appPlaylistRows(): List<Station> {
+        val out = mutableListOf<Station>()
+        out += Station(
+            id = "appplnew",
+            title = "＋ Новый плейлист",
+            subtitle = "Создать плейлист для телефона и Android Auto",
+            streamUrl = "",
+            artworkUrl = null,
+            folder = "app_playlists",
+        )
+        val quickId = AppPlaylists.quickPlaylist(this)?.id
+        for (pl in AppPlaylists.all(this)) {
+            val firstArt = pl.songs.firstOrNull { !it.artworkUrl.isNullOrBlank() }?.artworkUrl
+            val marks = buildList {
+                if (pl.pinned) add("📌 на главной AA")
+                if (pl.id == quickId) add("＋ быстрое добавление")
+            }
+            out += Station(
+                id = "apppl:" + pl.id,
+                title = pl.name,
+                subtitle = "${pl.songs.size} треков" +
+                    (if (marks.isEmpty()) "" else " · " + marks.joinToString(" · ")),
+                streamUrl = "",
+                artworkUrl = firstArt,
+                folder = "app_playlists",
+            )
+        }
+        return out
+    }
+
+    private fun openAppPlaylist(id: String) {
+        val pl = AppPlaylists.byId(this, id)
+        if (pl == null) {
+            status.text = "Плейлист не найден"
+            refreshList()
+            return
+        }
+        appPlaylistId = id
+        appPlaylistTitle = pl.name
+        setMode(Mode.PLAYLIST_ITEMS)
+    }
+
+    private fun openPodcast(st: Station) {
+        val showId = st.id.removePrefix(PodcastShow.SHOW_ID_PREFIX)
+        val show = podcastShows.firstOrNull { it.id == showId }
+            ?: PodcastShow(showId, st.title, st.subtitle, "", st.artworkUrl.orEmpty())
+        podcastShowId = showId
+        podcastShowTitle = st.title
+        podcastEpisodes = emptyList()
+        setMode(Mode.PODCAST_EPISODES)
+        status.text = "Загружаю выпуски: ${st.title}…"
+        Thread {
+            val eps = Podcasts.episodes(applicationContext, show)
+            runOnUiThread {
+                if (mode == Mode.PODCAST_EPISODES && podcastShowId == showId) {
+                    podcastEpisodes = eps
+                    refreshList()
+                    if (eps.isEmpty()) status.text = "Выпуски не загрузились (нет сети?)"
+                }
+            }
+        }.start()
+    }
+
+    private fun askNewPlaylist(station: Station?) {
+        val edit = EditText(this)
+        edit.hint = "Название плейлиста"
+        edit.inputType = android.text.InputType.TYPE_CLASS_TEXT
+        AlertDialog.Builder(this)
+            .setTitle(if (station == null) "Новый плейлист" else "В новый плейлист")
+            .setView(edit)
+            .setPositiveButton("Создать") { _, _ ->
+                val pl = AppPlaylists.create(this, edit.text.toString(), station)
+                status.text = if (station == null) "Создан плейлист: ${pl.name}"
+                    else "Создан «${pl.name}» и добавлен трек: ${station.title}"
+                if (mode == Mode.PLAYLISTS || mode == Mode.PLAYLIST_ITEMS) refreshList()
+            }
+            .setNegativeButton("Отмена", null)
+            .show()
+    }
+
+    private fun askRenamePlaylist(pl: AppPlaylist) {
+        val edit = EditText(this)
+        edit.setText(pl.name)
+        edit.inputType = android.text.InputType.TYPE_CLASS_TEXT
+        AlertDialog.Builder(this)
+            .setTitle("Переименовать плейлист")
+            .setView(edit)
+            .setPositiveButton("Сохранить") { _, _ ->
+                AppPlaylists.rename(this, pl.id, edit.text.toString())
+                if (appPlaylistId == pl.id) appPlaylistTitle = edit.text.toString().trim().ifEmpty { pl.name }
+                status.text = "Плейлист переименован"
+                refreshList()
+            }
+            .setNegativeButton("Отмена", null)
+            .show()
+    }
+
+    private fun confirmDeletePlaylist(pl: AppPlaylist) {
+        AlertDialog.Builder(this)
+            .setTitle("Удалить плейлист «${pl.name}»?")
+            .setMessage("Треки останутся в медиатеке и избранном, удалится только этот список.")
+            .setPositiveButton("Удалить") { _, _ ->
+                AppPlaylists.delete(this, pl.id)
+                status.text = "Удалён плейлист: ${pl.name}"
+                if (appPlaylistId == pl.id) setMode(Mode.PLAYLISTS) else refreshList()
+            }
+            .setNegativeButton("Отмена", null)
+            .show()
+    }
+
+    private fun addToPlaylistDialog(st: Station) {
+        val playlists = AppPlaylists.all(this)
+        val labels = playlists.map { "${it.name} (${it.songs.size})" } + "＋ Новый плейлист…"
+        AlertDialog.Builder(this)
+            .setTitle("Добавить: ${st.title}")
+            .setItems(labels.toTypedArray()) { _, which ->
+                if (which == playlists.size) {
+                    askNewPlaylist(st)
+                } else {
+                    val pl = playlists[which]
+                    val added = AppPlaylists.addStation(this, pl.id, st)
+                    status.text = if (added) "Добавлено в «${pl.name}»: ${st.title}"
+                        else "Уже в «${pl.name}»: ${st.title}"
+                    if (mode == Mode.PLAYLISTS) refreshList()
+                }
+            }
+            .setNegativeButton("Отмена", null)
+            .show()
+    }
+
+    private fun showPlaylistMenu(id: String) {
+        val pl = AppPlaylists.byId(this, id) ?: return
+        val quick = AppPlaylists.quickPlaylist(this)?.id == id
+        val actions = listOf(
+            "Открыть",
+            if (pl.pinned) "Открепить от главной AA" else "📌 Закрепить на главной AA",
+            if (quick) "＋ Быстрое добавление ✓" else "＋ Сделать плейлистом быстрого добавления",
+            "Переименовать",
+            "Удалить",
+        )
+        AlertDialog.Builder(this)
+            .setTitle("${pl.name} · ${pl.songs.size} треков")
+            .setItems(actions.toTypedArray()) { _, which ->
+                when (which) {
+                    0 -> openAppPlaylist(pl.id)
+                    1 -> {
+                        val pinned = AppPlaylists.togglePin(this, pl.id)
+                        status.text = if (pinned) "Закреплён на главной AA: ${pl.name}"
+                            else "Откреплён: ${pl.name}"
+                        refreshList()
+                    }
+                    2 -> {
+                        AppPlaylists.setQuick(this, pl.id)
+                        status.text = "Быстрое добавление → «${pl.name}»"
+                        refreshList()
+                    }
+                    3 -> askRenamePlaylist(pl)
+                    4 -> confirmDeletePlaylist(pl)
+                }
+            }
+            .show()
+    }
+
     private fun showStationPopup(anchor: View, st: Station) {
         val popup = android.widget.PopupMenu(this, anchor)
         val nowFav = Catalog.isFavorite(st.id)
@@ -1724,6 +1961,12 @@ class MainActivity : Activity() {
                 if (subscribed) "Отписаться от автора: ${sub.name}"
                 else "Подписаться на автора: ${sub.name}",
             )
+        }
+        if (!st.id.startsWith(PodcastShow.SHOW_ID_PREFIX)) {
+            popup.menu.add(0, 3, 0, "＋ В плейлист…")
+        }
+        if (mode == Mode.PLAYLIST_ITEMS) {
+            popup.menu.add(0, 4, 0, "Убрать из этого плейлиста")
         }
         popup.setOnMenuItemClickListener { item ->
             when (item.itemId) {
@@ -1746,6 +1989,13 @@ class MainActivity : Activity() {
                             else "Отписка от автора «${sub.name}»"
                         if (mode == Mode.SUBS) setMode(Mode.SUBS)
                     }
+                }
+                3 -> addToPlaylistDialog(st)
+                4 -> {
+                    val removed = AppPlaylists.removeStation(this, appPlaylistId, st.id)
+                    status.text = if (removed) "Убрано из «$appPlaylistTitle»: ${st.title}"
+                        else "Трек уже отсутствует в плейлисте"
+                    refreshList()
                 }
             }
             true
@@ -1813,6 +2063,12 @@ class MainActivity : Activity() {
         if (hasStored) popup.menu.add(0, 3, nextOrder++, "Отключить автосинхронизацию")
         popup.menu.add(0, 4, nextOrder++, "Состояние источников YouTube")
         popup.menu.add(0, 6, nextOrder++, "Импортировать плейлист по ссылке…")
+        val buf = PlaybackTuning.profile(this)
+        popup.menu.add(0, 7, nextOrder++, "Буфер: ${buf.label} (${buf.summary})")
+        popup.menu.add(
+            0, 8, nextOrder++,
+            "Автопауза при mute: ${if (PlaybackTuning.autoPauseOnMute(this)) "вкл" else "выкл"}",
+        )
         popup.menu.add(0, 2, nextOrder, "О приложении")
         popup.setOnMenuItemClickListener { item ->
             when (item.itemId) {
@@ -1820,6 +2076,16 @@ class MainActivity : Activity() {
                 1 -> pickSyncFile()
                 4 -> showSourcesStatus()
                 6 -> askPlaylistUrl()
+                7 -> {
+                    val p = PlaybackTuning.cycle(this)
+                    PlaybackService.reloadForBuffer()
+                    status.text = "Буфер: ${p.label} · ${p.summary}"
+                }
+                8 -> {
+                    val on = PlaybackTuning.toggleAutoPauseOnMute(this)
+                    status.text = if (on) "Автопауза при выключенном звуке: вкл"
+                        else "Автопауза при выключенном звуке: выкл"
+                }
                 3 -> {
                     forgetSyncUri()
                     status.text = "Автосинхронизация отключена"
@@ -2004,7 +2270,7 @@ class MainActivity : Activity() {
             // IPTV: логотипы не грузим - медленные/битые URL тормозят скролл
             if (!st.id.startsWith("iptv:") && !art.isNullOrBlank()) {
                 iv.setBackgroundColor(Color.TRANSPARENT)
-                iv.load(art) { crossfade(true) }
+                iv.load(Catalog.artUrl(art)) { crossfade(true) }
             } else {
                 iv.setImageDrawable(null)
                 iv.setBackgroundColor(Color.parseColor(paletteColor(st.title)))
@@ -2375,6 +2641,15 @@ class MainActivity : Activity() {
     }
 
     override fun onBackPressed() {
+        // Свои разделы: сначала шаг назад внутри плейлистов/подкастов.
+        if (mode == Mode.PODCAST_EPISODES) {
+            setMode(Mode.PODCASTS)
+            return
+        }
+        if (mode == Mode.PLAYLIST_ITEMS) {
+            setMode(Mode.PLAYLISTS)
+            return
+        }
         // В группе библиотеки Back = шаг назад по спискам, как строка «libback»
         if (!libBackStep()) super.onBackPressed()
     }

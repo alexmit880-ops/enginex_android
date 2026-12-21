@@ -42,6 +42,13 @@ class PlaybackService : MediaLibraryService() {
          */
         @Volatile var directQueueGeneration: Long = 0L
 
+        /** Перезапуск плеера после смены профиля буфера (регистрируется сервисом). */
+        @Volatile private var bufferReloader: (() -> Unit)? = null
+
+        fun reloadForBuffer() {
+            bufferReloader?.invoke()
+        }
+
         /**
          * Общий дисковый кэш медиа (200 МБ): буферизованные сегменты не качаются
          * заново при повторах/переходах очереди — переходы становятся бесшовными.
@@ -122,10 +129,122 @@ class PlaybackService : MediaLibraryService() {
         }
     }
 
-    override fun onCreate() {
-        super.onCreate()
-        Catalog.init(this)
-        Catalog.syncNow(this)
+    private var exo: ExoPlayer? = null
+    private var wasMediaMuted: Boolean? = null
+    private var pausedByMute: Boolean = false
+
+    private val playerListener = object : Player.Listener {
+        private var consecutiveErrors = 0
+        private var readySinceMs = 0L
+
+        override fun onPlayerError(error: PlaybackException) {
+            val p = exo ?: return
+            val item = p.currentMediaItem
+            android.util.Log.e(
+                "EngineXPlay",
+                "error id=${item?.mediaId} uri=${item?.localConfiguration?.uri} " +
+                    "code=${error.errorCodeName} cause=${error.cause?.javaClass?.simpleName}:${error.cause?.message?.take(160)}",
+            )
+            // IPTV не скипаем как радио: HLS даёт транзиентные ошибки,
+            // канал надо показать ошибкой, а не перескочить на следующий.
+            // Видео-типы (yt/rutube/soundcloud/localvideo) принадлежат
+            // videoListener проекционного сервиса (резолв/VLC-фолбэк там) —
+            // авто-скип здесь воевал бы с ним за каждый элемент очереди.
+            val errId = item?.mediaId.orEmpty()
+            if (errId.startsWith("iptv:") || errId.startsWith("yt:") ||
+                errId.startsWith("rutube:") || errId.startsWith("soundcloud:") ||
+                errId.startsWith("localvideo:")
+            ) {
+                return
+            }
+            // Счётчик сбрасывается только после устойчивого READY (>3 с):
+            // ready-then-error элементы иначе скипались бы бесконечно.
+            if (readySinceMs > 0 && System.currentTimeMillis() - readySinceMs > 3_000L) {
+                consecutiveErrors = 0
+            }
+            readySinceMs = 0L
+            consecutiveErrors++
+            if (consecutiveErrors <= 3 && p.hasNextMediaItem()) {
+                p.seekToNextMediaItem()
+                p.prepare()
+                p.play()
+            }
+        }
+
+        override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
+            exo?.let { DubPref.applyToPlayer(it, this@PlaybackService) }
+        }
+
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            readySinceMs = 0L
+            val id = mediaItem?.mediaId
+            if (!id.isNullOrEmpty() && !id.startsWith("cat:") && id != Catalog.ROOT_ID) {
+                mediaItem?.let { Catalog.recordRecentItem(it) }
+                session?.notifyChildrenChanged(Catalog.CAT_RECENT, 0, null)
+            }
+            // Таймер сна «конец трека»: следующий трек не играет.
+            if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO &&
+                SleepTimer.consumeEndOfTrack(this@PlaybackService)
+            ) {
+                exo?.let { if (it.playWhenReady || it.isPlaying) it.pause() }
+                android.util.Log.i("EngineXPlay", "sleep timer: pause after track")
+            }
+        }
+
+        override fun onPlaybackStateChanged(state: Int) {
+            if (state == Player.STATE_READY && readySinceMs == 0L) {
+                readySinceMs = System.currentTimeMillis()
+            }
+            if (state != Player.STATE_READY) readySinceMs = 0L
+            if (state == Player.STATE_ENDED && SleepTimer.consumeEndOfTrack(this@PlaybackService)) {
+                exo?.let { if (it.playWhenReady) it.pause() }
+            }
+        }
+    }
+
+    /** Таймер сна (дедлайн) и автопауза при выключенном медиа-потоке (mute). */
+    private val timerTicker = object : Runnable {
+        override fun run() {
+            val svc = this@PlaybackService
+            val p = playerRef
+            if (SleepTimer.consumeIfExpired(svc)) {
+                p?.let {
+                    if (it.playWhenReady || it.isPlaying) {
+                        it.pause()
+                        android.util.Log.i("EngineXPlay", "sleep timer: pause")
+                    }
+                }
+            }
+            val muted = PlaybackTuning.isMediaMuted(svc)
+            val was = wasMediaMuted
+            wasMediaMuted = muted
+            if (was != muted) {
+                if (muted) {
+                    if (PlaybackTuning.autoPauseOnMute(svc) && p != null && p.isPlaying) {
+                        pausedByMute = true
+                        p.pause()
+                        android.util.Log.i("EngineXPlay", "mute on: paused")
+                    } else {
+                        pausedByMute = false
+                    }
+                } else if (pausedByMute) {
+                    pausedByMute = false
+                    val cur = playerRef
+                    if (cur != null && cur.playbackState != Player.STATE_IDLE &&
+                        cur.playbackState != Player.STATE_ENDED
+                    ) {
+                        requestAudioFocus(svc)
+                        cur.play()
+                        android.util.Log.i("EngineXPlay", "mute off: resumed")
+                    }
+                }
+            }
+            if (pausedByMute && p?.isPlaying == true) pausedByMute = false
+            handler.postDelayed(this, 700)
+        }
+    }
+
+    private fun buildPlayer(): ExoPlayer {
         // UA как у ffmpeg/mpv: часть стримов (SomaFM) режет запросы с чужими UA (403).
         // DNS через DoH: в этой сети системный DNS не резолвит youtube/googlevideo.
         val okClient = okhttp3.OkHttpClient.Builder().dns(DohDns()).build()
@@ -137,11 +256,7 @@ class PlaybackService : MediaLibraryService() {
             .setFlags(androidx.media3.datasource.cache.CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
         val dataFactory = androidx.media3.datasource.DefaultDataSource.Factory(this, cacheFactory)
         val player = ExoPlayer.Builder(this)
-            .setLoadControl(
-                androidx.media3.exoplayer.DefaultLoadControl.Builder()
-                    .setBufferDurationsMs(15_000, 120_000, 2_500, 5_000)
-                    .build()
-            )
+            .setLoadControl(PlaybackTuning.newLoadControl(this))
             .setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(dataFactory))
             .setAudioAttributes(
                 androidx.media3.common.AudioAttributes.Builder()
@@ -159,65 +274,42 @@ class PlaybackService : MediaLibraryService() {
             .setPreferredAudioLanguages("ru", "en")
             .setPreferredTextLanguages("ru", "en")
             .build()
-        player.addListener(
-            object : Player.Listener {
-                private var consecutiveErrors = 0
-                private var readySinceMs = 0L
+        player.addListener(playerListener)
+        return player
+    }
 
-                override fun onPlayerError(error: PlaybackException) {
-                    val item = player.currentMediaItem
-                    android.util.Log.e(
-                        "EngineXPlay",
-                        "error id=${item?.mediaId} uri=${item?.localConfiguration?.uri} " +
-                            "code=${error.errorCodeName} cause=${error.cause?.javaClass?.simpleName}:${error.cause?.message?.take(160)}",
-                    )
-                    // IPTV не скипаем как радио: HLS даёт транзиентные ошибки,
-                    // канал надо показать ошибкой, а не перескочить на следующий.
-                    // Видео-типы (yt/rutube/soundcloud/localvideo) принадлежат
-                    // videoListener проекционного сервиса (резолв/VLC-фолбэк там) —
-                    // авто-скип здесь воевал бы с ним за каждый элемент очереди.
-                    val errId = player.currentMediaItem?.mediaId.orEmpty()
-                    if (errId.startsWith("iptv:") || errId.startsWith("yt:") ||
-                        errId.startsWith("rutube:") || errId.startsWith("soundcloud:") ||
-                        errId.startsWith("localvideo:")
-                    ) {
-                        return
-                    }
-                    // Счётчик сбрасывается только после устойчивого READY (>3 с):
-                    // ready-then-error элементы иначе скипались бы бесконечно.
-                    if (readySinceMs > 0 && System.currentTimeMillis() - readySinceMs > 3_000L) {
-                        consecutiveErrors = 0
-                    }
-                    readySinceMs = 0L
-                    consecutiveErrors++
-                    if (consecutiveErrors <= 3 && player.hasNextMediaItem()) {
-                        player.seekToNextMediaItem()
-                        player.prepare()
-                        player.play()
-                    }
-                }
+    /** Применить новый профиль буфера: пересоздаём ExoPlayer с той же очередью и позицией. */
+    private fun reloadForBufferProfile() {
+        val old = exo ?: return
+        val ses = session ?: return
+        val items = (0 until old.mediaItemCount).map { old.getMediaItemAt(it) }
+        val idx = old.currentMediaItemIndex.coerceIn(0, (items.size - 1).coerceAtLeast(0))
+        val pos = old.currentPosition.coerceAtLeast(0L)
+        val wasPlaying = old.isPlaying
+        val pwr = old.playWhenReady
+        saveProgress()
+        val fresh = buildPlayer()
+        exo = fresh
+        if (items.isNotEmpty()) {
+            fresh.setMediaItems(items, idx, pos)
+            fresh.prepare()
+        }
+        fresh.playWhenReady = pwr
+        ses.setPlayer(fresh)
+        playerRef = fresh
+        AudioFx.attach(fresh)
+        old.removeListener(playerListener)
+        old.release()
+        if (wasPlaying) fresh.play()
+        android.util.Log.i("EngineXPlay", "buffer profile: ${PlaybackTuning.profile(this).label}")
+    }
 
-                override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
-                    DubPref.applyToPlayer(player, this@PlaybackService)
-                }
-
-                override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-                    readySinceMs = 0L
-                    val id = mediaItem?.mediaId
-                    if (!id.isNullOrEmpty() && !id.startsWith("cat:") && id != Catalog.ROOT_ID) {
-                        mediaItem?.let { Catalog.recordRecentItem(it) }
-                        session?.notifyChildrenChanged(Catalog.CAT_RECENT, 0, null)
-                    }
-                }
-
-                override fun onPlaybackStateChanged(state: Int) {
-                    if (state == Player.STATE_READY && readySinceMs == 0L) {
-                        readySinceMs = System.currentTimeMillis()
-                    }
-                    if (state != Player.STATE_READY) readySinceMs = 0L
-                }
-            }
-        )
+    override fun onCreate() {
+        super.onCreate()
+        Catalog.init(this)
+        Catalog.syncNow(this)
+        val player = buildPlayer()
+        exo = player
         val sessionIntent = android.app.PendingIntent.getActivity(
             this, 0,
             android.content.Intent(this, MainActivity::class.java)
@@ -236,7 +328,9 @@ class PlaybackService : MediaLibraryService() {
             session?.notifyChildrenChanged(Catalog.CAT_FAVS, 0, null)
         }
         Catalog.prewarmAutoBrowse()
+        bufferReloader = { reloadForBufferProfile() }
         handler.postDelayed(progressSaver, 10_000)
+        handler.postDelayed(timerTicker, 700)
     }
 
     private fun isTrustedBrowser(controllerInfo: MediaSession.ControllerInfo): Boolean {
@@ -270,6 +364,10 @@ class PlaybackService : MediaLibraryService() {
         AudioFx.releaseAll()
         Catalog.onFavoritesChanged = null
         handler.removeCallbacks(progressSaver)
+        handler.removeCallbacks(timerTicker)
+        bufferReloader = null
+        wasMediaMuted = null
+        pausedByMute = false
         saveProgress()
         if (playerRef === session?.player) playerRef = null
         session?.let {
@@ -374,8 +472,10 @@ class PlaybackService : MediaLibraryService() {
                     MediaSession.MediaItemsWithStartPosition(mediaItems, fixedStartIndex, pos)
                 )
             }
-            val task = Callable {
-                val pool = Executors.newFixedThreadPool(4)
+            val pool = Executors.newFixedThreadPool(4)
+            val resultFuture =
+                com.google.common.util.concurrent.SettableFuture.create<MediaSession.MediaItemsWithStartPosition>()
+            executor.execute {
                 try {
                     val futures = mediaItems.map { item ->
                         if (!Catalog.isRemoteId(item.mediaId)) {
@@ -399,25 +499,27 @@ class PlaybackService : MediaLibraryService() {
                         }
                     }
                     if (genAtEntry != directQueueGeneration) {
-                        // Видео-сервис уже поставил свою очередь напрямую — не затираем
-                        // её устаревшим результатом этого резолва.
-                        val p = playerRef
-                        val snapshot = if (p != null) {
-                            (0 until p.mediaItemCount).map { p.getMediaItemAt(it) }
-                        } else {
-                            resolved
-                        }
-                        val curIdx = if (p != null) p.currentMediaItemIndex.coerceIn(0, (snapshot.size - 1).coerceAtLeast(0)) else 0
-                        val curPos = p?.currentPosition ?: startPositionMs
-                        MediaSession.MediaItemsWithStartPosition(snapshot, curIdx, curPos)
+                        // Видео-сервис уже поставил свою очередь напрямую — отменяем future
+                        // (cancelled future -> Media3 1.11.1 RESULT_INFO_SKIPPED, плеер не трогается).
+                        resultFuture.cancel(false)
                     } else {
-                        MediaSession.MediaItemsWithStartPosition(resolved, fixedStartIndex, startPositionMs)
+                        resultFuture.set(
+                            MediaSession.MediaItemsWithStartPosition(
+                                resolved, fixedStartIndex, startPositionMs,
+                            )
+                        )
+                    }
+                } catch (e: Exception) {
+                    if (genAtEntry != directQueueGeneration) {
+                        resultFuture.cancel(false)
+                    } else {
+                        resultFuture.setException(e)
                     }
                 } finally {
                     pool.shutdown()
                 }
             }
-            return Futures.submit(task, executor)
+            return resultFuture
         }
 
         override fun onSearch(

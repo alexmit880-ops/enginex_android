@@ -14,7 +14,7 @@ import java.util.Locale
  */
 object SponsorBlock {
     val CATEGORIES = listOf(
-        "sponsor", "selfpromo", "interaction", "intro", "outro", "music_offtopic",
+        "sponsor", "selfpromo", "interaction", "intro", "outro", "music_offtopic", "hook",
     )
 
     data class Seg(val start: Double, val end: Double)

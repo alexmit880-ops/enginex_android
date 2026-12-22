@@ -1138,6 +1138,42 @@ object Catalog {
 
     fun isFavorite(id: String): Boolean = favorites().any { it.id == id }
 
+    // ---------------- Блокировка артиста (десктоп 1.2.64) ----------------
+
+    /** Нормализованное имя артиста для блокировки; пусто — блокировать нечего. */
+    fun blockedArtistKey(st: Station): String = songArtist(st).trim().lowercase()
+
+    fun blockedArtists(): Set<String> =
+        (prefs.getStringSet("blocked_artists", emptySet()) ?: emptySet()).map { it.lowercase() }.toSet()
+
+    fun isBlockedArtist(st: Station): Boolean {
+        val key = blockedArtistKey(st)
+        return key.isNotEmpty() && key in blockedArtists()
+    }
+
+    /** Переключает блокировку артиста станции; возвращает новое состояние (true = заблокирован). */
+    fun toggleBlockedArtist(st: Station): Boolean {
+        val key = blockedArtistKey(st)
+        if (key.isEmpty()) return false
+        val all = blockedArtists().toMutableSet()
+        val nowBlocked = if (key in all) {
+            all.remove(key)
+            false
+        } else {
+            all.add(key)
+            true
+        }
+        prefs.edit().putStringSet("blocked_artists", all).apply()
+        return nowBlocked
+    }
+
+    /** Убирает треки заблокированных артистов (лента/радио/волна/похожие; ручной выбор не режется). */
+    fun filterBlockedArtists(list: List<Station>): List<Station> {
+        val blocked = blockedArtists()
+        if (blocked.isEmpty()) return list
+        return list.filter { blockedArtistKey(it) !in blocked }
+    }
+
     /** Сервис ставит колбэк notifyChildrenChanged, чтобы голова видела новое дерево. */
     @Volatile var onFavoritesChanged: (() -> Unit)? = null
 
@@ -1410,7 +1446,7 @@ object Catalog {
     }
 
     /** Главная: только последние 10 медиа (книги «продолжить» живут в разделе «Аудиокниги»). */
-    fun homeStations(): List<Station> = recentStations().take(10)
+    fun homeStations(): List<Station> = filterBlockedArtists(recentStations()).take(10)
 
     /** Audiokniga-online книги в процессе (ak_progress из синка/телефона). */
     fun akInProgressStations(): List<Station> = try {
@@ -3109,8 +3145,9 @@ object Catalog {
                 )
             )
         }
-        android.util.Log.e("EngineXYT", "radio for $seedVideoId: ${out.size} items")
-        return out
+        val filtered = filterBlockedArtists(out)
+        android.util.Log.e("EngineXYT", "radio for $seedVideoId: ${filtered.size} items (blocked filtered)")
+        return filtered
     }
 
     fun resolveYouTubeVideo(videoId: String): String? {
@@ -3434,8 +3471,9 @@ object Catalog {
             if (!added) break
             round++
         }
-        android.util.Log.e("EngineXWave", "wave seeds=$seeds items=${out.size}")
-        return out
+        val filtered = filterBlockedArtists(out)
+        android.util.Log.e("EngineXWave", "wave seeds=$seeds items=${filtered.size}")
+        return filtered
     }
 
     @Volatile

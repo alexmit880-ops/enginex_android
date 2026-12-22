@@ -115,8 +115,30 @@ class NewFeaturesTest {
         assertEquals(SleepTimer.Mode.MIN45, SleepTimer.cycle(ctx))
         assertEquals(SleepTimer.Mode.MIN60, SleepTimer.cycle(ctx))
         assertEquals(SleepTimer.Mode.END_OF_TRACK, SleepTimer.cycle(ctx))
+        assertEquals(SleepTimer.Mode.TRACKS_1, SleepTimer.cycle(ctx))
+        assertEquals(SleepTimer.Mode.TRACKS_2, SleepTimer.cycle(ctx))
+        assertEquals(SleepTimer.Mode.TRACKS_3, SleepTimer.cycle(ctx))
+        assertEquals(SleepTimer.Mode.TRACKS_5, SleepTimer.cycle(ctx))
+        assertEquals(SleepTimer.Mode.TRACKS_10, SleepTimer.cycle(ctx))
         assertEquals(SleepTimer.Mode.OFF, SleepTimer.cycle(ctx))
         assertTrue(SleepTimer.deadline(ctx) == 0L)
+    }
+
+    @Test
+    fun sleepTimer_tracksCountOnlyAutoTransitions() {
+        SleepTimer.set(ctx, SleepTimer.Mode.TRACKS_3)
+        assertEquals(3, SleepTimer.tracksLeft(ctx))
+        assertEquals("⏲ 3 тр.", SleepTimer.buttonLabel(ctx))
+        // ручной пропуск не считается
+        assertFalse(SleepTimer.consumeTrackTransition(ctx, auto = false))
+        assertEquals(3, SleepTimer.tracksLeft(ctx))
+        assertFalse(SleepTimer.consumeTrackTransition(ctx, auto = true))
+        assertEquals(2, SleepTimer.tracksLeft(ctx))
+        assertFalse(SleepTimer.consumeTrackTransition(ctx, auto = true))
+        assertTrue(SleepTimer.consumeTrackTransition(ctx, auto = true))
+        assertEquals(SleepTimer.Mode.OFF, SleepTimer.mode(ctx))
+        // минутный дедлайн у трековых режимов не работает
+        assertFalse(SleepTimer.consumeIfExpired(ctx, System.currentTimeMillis() + 3_600_000L))
     }
 
     @Test

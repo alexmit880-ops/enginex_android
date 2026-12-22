@@ -971,22 +971,6 @@
                 android:textColor="#9aa0a6"
                 android:textSize="10sp" />
 
-            <Button
-                android:id="@+id/btn_tab_audius"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:minWidth="72dp"
-                android:minHeight="0dp"
-                android:paddingLeft="6dp"
-                android:paddingRight="6dp"
-                android:paddingTop="2dp"
-                android:paddingBottom="2dp"
-                android:background="@null"
-                android:gravity="center"
-                android:maxLines="2"
-                android:text="♪\nAudius"
-                android:textColor="#9aa0a6"
-                android:textSize="10sp" />
 
             <Button
                 android:id="@+id/btn_tab_archive"
@@ -1005,22 +989,6 @@
                 android:textColor="#9aa0a6"
                 android:textSize="10sp" />
 
-            <Button
-                android:id="@+id/btn_tab_jamendo"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:minWidth="72dp"
-                android:minHeight="0dp"
-                android:paddingLeft="6dp"
-                android:paddingRight="6dp"
-                android:paddingTop="2dp"
-                android:paddingBottom="2dp"
-                android:background="@null"
-                android:gravity="center"
-                android:maxLines="2"
-                android:text="♫\nJamendo"
-                android:textColor="#9aa0a6"
-                android:textSize="10sp" />
 
             <Button
                 android:id="@+id/btn_tab_replay"

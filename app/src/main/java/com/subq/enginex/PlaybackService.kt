@@ -113,13 +113,18 @@ class PlaybackService : MediaLibraryService() {
     private fun savedPosition(mediaId: String): Long =
         getSharedPreferences(PROGRESS_PREFS, MODE_PRIVATE).getLong("pos:$mediaId", 0L)
 
-    /** Позиция аудиокниг/песен: сохраняем для local:*, сбрасываем в конце файла. */
+    /**
+     * Позиция: local/bookfile — всегда; остальные записи от 10 минут (паритет с
+     * десктопом 1.2.61: длинные записи/подкасты продолжают с места остановки).
+     * Сбрасываем в конце файла.
+     */
     private fun saveProgress() {
         val p = playerRef ?: return
         val id = p.currentMediaItem?.mediaId ?: return
-        if (!id.startsWith("local:") && !id.startsWith("bookfile:")) return
-        val pos = p.currentPosition
         val dur = p.duration
+        val bookOrLocal = id.startsWith("local:") || id.startsWith("bookfile:")
+        if (!bookOrLocal && dur < 600_000L) return
+        val pos = p.currentPosition
         if (id.startsWith("bookfile:")) BookMemory.updatePosition(this, id, pos)
         val prefs = getSharedPreferences(PROGRESS_PREFS, MODE_PRIVATE)
         if (dur > 0 && pos >= dur - 5_000) {
@@ -182,9 +187,11 @@ class PlaybackService : MediaLibraryService() {
                 mediaItem?.let { Catalog.recordRecentItem(it) }
                 session?.notifyChildrenChanged(Catalog.CAT_RECENT, 0, null)
             }
-            // Таймер сна «конец трека»: следующий трек не играет.
-            if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO &&
-                SleepTimer.consumeEndOfTrack(this@PlaybackService)
+            // Таймер сна «конец трека»/по трекам: следующий трек не играет.
+            // Ручной пропуск (не AUTO) треки не считает.
+            val auto = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO
+            if (auto && (SleepTimer.consumeEndOfTrack(this@PlaybackService) ||
+                SleepTimer.consumeTrackTransition(this@PlaybackService, auto = true))
             ) {
                 exo?.let { if (it.playWhenReady || it.isPlaying) it.pause() }
                 android.util.Log.i("EngineXPlay", "sleep timer: pause after track")
@@ -503,9 +510,12 @@ class PlaybackService : MediaLibraryService() {
                         // (cancelled future -> Media3 1.11.1 RESULT_INFO_SKIPPED, плеер не трогается).
                         resultFuture.cancel(false)
                     } else {
+                        // Длинные записи от 10 мин: продолжаем с сохранённой позиции (десктоп 1.2.61).
+                        val resumePos = if (startPositionMs > 0) startPositionMs
+                            else savedPosition(resolved.getOrNull(fixedStartIndex)?.mediaId.orEmpty())
                         resultFuture.set(
                             MediaSession.MediaItemsWithStartPosition(
-                                resolved, fixedStartIndex, startPositionMs,
+                                resolved, fixedStartIndex, resumePos,
                             )
                         )
                     }

@@ -2040,6 +2040,7 @@ class EngineXVideoCarActivity : CarActivity() {
     private var rowMenuFav: TextView? = null
     private var rowMenuSub: TextView? = null
     private var rowMenuAdd: TextView? = null
+    private var rowMenuBlock: TextView? = null
     private var rowMenuStation: Station? = null
 
     @Volatile private var groupLoadToken: Long = 0L
@@ -2150,6 +2151,18 @@ class EngineXVideoCarActivity : CarActivity() {
             }
         }
         card.addView(rowMenuAdd)
+        rowMenuBlock = menuButton("") {
+            val st = rowMenuStation
+            if (st != null) {
+                val blocked = Catalog.toggleBlockedArtist(st)
+                panel.visibility = View.GONE
+                flashStatus(
+                    if (blocked) "Автор «${Catalog.songArtist(st)}» заблокирован"
+                    else "Автор «${Catalog.songArtist(st)}» разблокирован"
+                )
+            }
+        }
+        card.addView(rowMenuBlock)
         card.addView(
             TextView(this).apply {
                 text = "Нажмите вне меню, чтобы закрыть"
@@ -2187,6 +2200,14 @@ class EngineXVideoCarActivity : CarActivity() {
             rowMenuSub?.text =
                 if (subscribed) "Отписаться от автора: ${sub.name}"
                 else "Подписаться на автора: ${sub.name}"
+        }
+        if (Catalog.blockedArtistKey(st).isEmpty()) {
+            rowMenuBlock?.visibility = View.GONE
+        } else {
+            rowMenuBlock?.visibility = View.VISIBLE
+            rowMenuBlock?.text =
+                if (Catalog.isBlockedArtist(st)) "Разблокировать автора: ${Catalog.songArtist(st)}"
+                else "Не показывать автора: ${Catalog.songArtist(st)}"
         }
         if (st.id.startsWith("podcastshow:")) {
             rowMenuAdd?.visibility = View.GONE
